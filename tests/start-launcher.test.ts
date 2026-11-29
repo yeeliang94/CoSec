@@ -136,6 +136,21 @@ describe.skipIf(process.platform === 'win32')('one-step launcher', () => {
     }
   });
 
+  it.each([
+    ['--trace-warnings', '--use-system-ca'],
+    ['--use-openssl-ca --trace-warnings', '--use-openssl-ca'],
+  ])('keeps one certificate store choice with NODE_OPTIONS %s', async (options, expected) => {
+    const { root } = fixture();
+    const child = launch(root, { CHECK_WEB_STORAGE: '1', NODE_OPTIONS: options });
+    await waitFor(listening);
+    await stop(child);
+    const checks = readFileSync(join(root, 'storage-checks'), 'utf8').trim().split('\n');
+    for (const line of checks) {
+      const used = JSON.parse(line).options.match(/--use-\w+-ca/g);
+      expect(used).toEqual([expected]);
+    }
+  });
+
   it('rejects MySQL settings before rewriting the old auth URL or migrating', async () => {
     const { root } = fixture();
     const settings =

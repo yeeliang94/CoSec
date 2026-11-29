@@ -3,7 +3,7 @@
 /* Sidebar focus: the default focus colour is under 3:1 on the navy rail. */
 .sidebar a:focus-visible,
 .sidebar button:focus-visible {
-  outline-color: #9cc3dd;
+  outline-color: var(--navigation-focus);
 }
 
 /* Quiet, left-aligned empty states on every page. */
@@ -49,11 +49,11 @@
 /* Rich editor toolbars: no fill, one hairline underneath. */
 .editor-toolbar,
 .template-toolbar {
-  background: var(--surface, #fff);
+  background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
 .editor-toolbar button.active {
-  background: var(--selection, #e1e9ee);
+  background: var(--selection);
 }
 
 /* People drawer loading skeleton. */

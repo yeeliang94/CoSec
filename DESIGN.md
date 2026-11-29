@@ -23,6 +23,7 @@ colors:
   navigation-muted: "#b7c4ce"
   navigation-hover: "#283c4b"
   navigation-divider: "#40515e"
+  navigation-focus: "#9cc3dd"
   tenant-text: "#59646d"
   placeholder: "#666f77"
   table-header-text: "#65707a"

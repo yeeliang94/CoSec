@@ -17,10 +17,12 @@ process.chdir(join(dirname(fileURLToPath(import.meta.url)), '..'));
 // Apply to setup, build, web and worker children without suppressing other warnings.
 // Bulk import calls the firm's model gateway: trust the operating system's certificates (the
 // Windows store on the office PC) and send requests through HTTPS_PROXY when one is set.
+// Node refuses two certificate store choices at once, so keep one the computer already sets.
+const caChoice = /(^|\s)--use-(openssl|bundled|system)-ca(\s|$)/;
 process.env.NODE_OPTIONS = [
   process.env.NODE_OPTIONS,
   '--no-experimental-webstorage',
-  '--use-system-ca',
+  caChoice.test(process.env.NODE_OPTIONS ?? '') ? '' : '--use-system-ca',
 ]
   .filter(Boolean)
   .join(' ');

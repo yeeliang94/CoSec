@@ -45,6 +45,9 @@
   --text-selection-ink: #172d38;
   --scrollbar-thumb: #b9c2c9;
   --scrollbar-track: #f3f5f6;
+  --navigation-heading: #e2e9ee;
+  --navigation-divider: #40515e;
+  --navigation-focus: #9cc3dd;
   --overlay-backdrop: rgba(28, 45, 57, 0.32);
   --shadow-menu: 0 16px 60px rgba(0, 0, 0, 0.15);
   --space-xs: 4px;
@@ -238,7 +241,7 @@ textarea,
 input,
 select,
 textarea {
-  font-size: calc(14px * var(--scale));
+  font-size: var(--text-body);
   font-weight: 400;
   line-height: 1.45;
   border: 1px solid var(--input-border);
@@ -682,7 +685,7 @@ input[name='registrationNumber'] {
 }
 .form-group > legend {
   margin-bottom: var(--space-lg);
-  font-size: calc(17px * var(--scale));
+  font-size: var(--text-section);
   font-weight: 600;
 }
 .form-stack.grouped-form {
@@ -723,7 +726,7 @@ input[name='registrationNumber'] {
   background: transparent;
   color: var(--muted);
   text-align: left;
-  font-size: calc(13px * var(--scale));
+  font-size: var(--text-small);
   font-weight: 400;
 }
 .guided-steps button:hover,
@@ -770,12 +773,12 @@ input[name='registrationNumber'] {
   border: 0;
   background: transparent;
   color: var(--primary);
-  font-size: calc(13px * var(--scale));
+  font-size: var(--text-small);
   font-weight: 500;
 }
 .guided-review dt {
   color: var(--muted);
-  font-size: calc(13px * var(--scale));
+  font-size: var(--text-small);
 }
 .guided-review dd {
   margin: var(--space-xs) 0 0;
@@ -2668,7 +2671,7 @@ dialog.confirm-dialog .actions {
 .year-end legend {
   padding: 0;
   margin-bottom: 6px;
-  font-size: calc(13px * var(--scale));
+  font-size: var(--text-small);
   font-weight: 500;
   line-height: 1.45;
 }
@@ -2756,8 +2759,8 @@ button.cancel-link {
   gap: 2px;
   margin-top: 10px;
   padding: 14px 13px 0;
-  border-top: 1px solid #40515e;
-  color: #e2e9ee;
+  border-top: 1px solid var(--navigation-divider);
+  color: var(--navigation-heading);
   font-weight: 500;
 }
 .sidebar-account .sidebar-signout {
@@ -2766,12 +2769,12 @@ button.cancel-link {
   border: 0;
   background: transparent;
   color: var(--navigation-text);
-  font-size: 12px;
+  font-size: var(--text-meta);
   font-weight: 400;
 }
 .sidebar-account .sidebar-signout:hover {
   background: transparent;
-  color: #fff;
+  color: var(--on-dark);
   text-decoration: underline;
 }
 main#main {
@@ -2780,7 +2783,7 @@ main#main {
 .record-number {
   margin-top: 6px;
   color: var(--muted);
-  font-size: calc(13px * var(--scale));
+  font-size: var(--text-small);
   font-variant-numeric: tabular-nums;
 }
 .record-number a {
@@ -2803,14 +2806,14 @@ tbody tr:hover {
   background: var(--row-hover);
 }
 .work-table td {
-  font-size: calc(13px * var(--scale));
+  font-size: var(--text-small);
 }
 .work-table th:nth-child(n) {
   width: auto;
 }
 .work-table .work-group th {
   padding: 36px 0 8px;
-  font-size: calc(15px * var(--scale));
+  font-size: var(--text-group-heading);
   font-weight: 600;
   color: var(--ink);
   border-bottom: 0;
@@ -2856,7 +2859,7 @@ tbody tr:hover {
   padding-left: 40px;
 }
 .detail-aside h2 {
-  font-size: calc(17px * var(--scale));
+  font-size: var(--text-section);
 }
 .facts.stacked {
   grid-template-columns: minmax(0, 1fr);
@@ -2895,7 +2898,7 @@ tbody tr:hover {
 .tag {
   background: none;
   padding: 0;
-  font-size: calc(12px * var(--scale));
+  font-size: var(--text-meta);
   color: var(--muted);
 }
 
@@ -2904,7 +2907,7 @@ tbody tr:hover {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: calc(13px * var(--scale));
+  font-size: var(--text-small);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -2928,7 +2931,7 @@ fieldset {
 legend {
   padding: 0;
   margin-bottom: 8px;
-  font-size: calc(14px * var(--scale));
+  font-size: var(--text-body);
   font-weight: 600;
 }
 .question fieldset {
@@ -2938,7 +2941,7 @@ legend {
   padding: 12px 0;
   border-bottom: 1px solid var(--row-border);
   font-weight: 400;
-  font-size: calc(14px * var(--scale));
+  font-size: var(--text-body);
   gap: 12px;
 }
 .question fieldset > legend + label.inline {
@@ -2954,7 +2957,7 @@ details:not(.overflow-menu) > summary {
   width: fit-content;
   min-height: 28px;
   color: var(--primary);
-  font-size: calc(13px * var(--scale));
+  font-size: var(--text-small);
   font-weight: 500;
   cursor: pointer;
 }

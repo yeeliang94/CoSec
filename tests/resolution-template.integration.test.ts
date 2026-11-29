@@ -1294,9 +1294,9 @@ describe('resolution templates, selection and generation against SQLite', () => 
 
     let model = await getCaseClauses(author, rc.id);
     const set = model.documentSet!;
-    expect(set.find((d) => d.assemblyVersionId === lib.appointmentAssembly.versionId)).toMatchObject(
-      { current: true, latest: null },
-    );
+    expect(
+      set.find((d) => d.assemblyVersionId === lib.appointmentAssembly.versionId),
+    ).toMatchObject({ current: true, latest: null });
     expect(set.some((d) => d.assemblyVersionId === directorsAssembly.versionId)).toBe(true);
 
     // The generic layout has no starter clauses: only the default director clause comes along.
