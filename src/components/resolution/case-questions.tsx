@@ -1,6 +1,6 @@
 'use client';
 import { useMemo, useRef, useState } from 'react';
-import { buildForm, signersOf, type CaseInput } from '@/domain/resolution/form';
+import { buildForm, isResolutionDate, signersOf, type CaseInput } from '@/domain/resolution/form';
 import type { AnswerValue, Answers, SignerSelection } from '@/domain/resolution/model';
 import {
   ApiError,
@@ -72,11 +72,6 @@ export function CaseQuestions({ api, step }: { api: CaseApi; step: QuestionStep 
     />
   );
 }
-
-/** The resolution date question takes the date from Details while it is unanswered. */
-const isResolutionDate = (field: FormField) =>
-  field.valueType === 'date' &&
-  (field.id === 'resolution_date' || field.label.trim().toLowerCase() === 'resolution date');
 
 /** Moves answers still holding the previous Details date to the new one. */
 export function refreshCopiedDate(

@@ -84,7 +84,7 @@ export const COMPANY_PARTICULAR_LABELS: Partial<Record<CompanyParticularKey, str
   email: 'Email',
   website: 'Website',
   natureOfBusiness: 'Nature of business',
-  msic1: 'MSIC code 1',
+  msic1: 'Main MSIC code',
   msic2: 'MSIC code 2',
   msic3: 'MSIC code 3',
 };
@@ -110,6 +110,46 @@ export function companyParticularsAt(
     const value = valueAt(particulars?.[key], asAt);
     if (typeof value === 'string' && value.trim()) out[key] = value;
   }
+  return out;
+}
+
+/**
+ * The free-text registered address New company recorded, in address parts, for the user to
+ * apply. A last part reading "50450 Kuala Lumpur" becomes the postcode and town of a Malaysian
+ * address. The text splits on line breaks, or on commas when it is one line; lines past the
+ * third join onto line 3. The state is never guessed. Null when there is no address.
+ */
+export function addressFromOpening(
+  text: string | null | undefined,
+): Partial<Record<CompanyParticularKey, string>> | null {
+  const byLine = (text ?? '')
+    .split(/\r?\n/)
+    .map((l) => l.trim().replace(/,$/, ''))
+    .filter(Boolean);
+  let lines =
+    byLine.length > 1
+      ? byLine
+      : byLine.flatMap((l) =>
+          l
+            .split(/,\s*/)
+            .map((p) => p.trim())
+            .filter(Boolean),
+        );
+  if (!lines.length) return null;
+  const out: Partial<Record<CompanyParticularKey, string>> = {};
+  // "Jalan Fix, 50450 Kuala Lumpur" as a last line: the postcode and town end it.
+  const last = lines[lines.length - 1].split(/,\s*/);
+  const place = /^(\d{5})\s+(.+)$/.exec(last[last.length - 1]);
+  if (place) {
+    out.registeredPostcode = place[1];
+    out.registeredTown = place[2];
+    out.registeredCountry = 'MALAYSIA';
+    const rest = last.slice(0, -1).join(', ');
+    lines = [...lines.slice(0, -1), ...(rest ? [rest] : [])];
+  }
+  if (lines[0]) out.registeredLine1 = lines[0];
+  if (lines[1]) out.registeredLine2 = lines[1];
+  if (lines.length > 2) out.registeredLine3 = lines.slice(2).join(', ');
   return out;
 }
 

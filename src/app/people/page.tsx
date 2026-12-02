@@ -11,6 +11,7 @@ import {
 } from '@/domain/resolution/model';
 import { ParticularsEdit, PersonParticulars } from '@/components/people/particulars';
 import { caseStatus } from '@/domain/resolution/cases';
+import { personEmail } from '@/domain/resolution/particulars';
 import type { AuditEntryView } from '@/domain/resolution/records';
 import {
   currentDate,
@@ -384,7 +385,7 @@ function PersonDetail({
           <dl className="record-meta person-facts">
             <div>
               <dt>Email</dt>
-              <dd>{person.email}</dd>
+              <dd>{personEmail(person, currentDate())}</dd>
             </div>
           </dl>
           {person.migrationNote ? <p className="warning">{person.migrationNote}</p> : null}
@@ -606,14 +607,10 @@ function PersonEdit({
   const edit = useAction();
   const [form, setForm] = useState({
     fullName: person.fullName,
-    email: person.email || '',
     notes: person.notes,
     reason: '',
   });
-  const changed =
-    form.fullName !== person.fullName ||
-    form.email !== (person.email || '') ||
-    form.notes !== person.notes;
+  const changed = form.fullName !== person.fullName || form.notes !== person.notes;
   return (
     <Drawer title="Correct details" onClose={onClose}>
       <form
@@ -628,7 +625,7 @@ function PersonEdit({
               expectedRevision: person.revision,
               requestId: newRequestId(),
               fullName: form.fullName.trim(),
-              email: form.email.trim() || null,
+              // Email is a dated particular now, edited with the other particulars.
               notes: form.notes,
               reason: form.reason.trim(),
             }),
@@ -645,14 +642,6 @@ function PersonEdit({
             required
             value={form.fullName}
             onChange={(event) => setForm({ ...form, fullName: event.target.value })}
-          />
-        </label>
-        <label>
-          Email
-          <input
-            type="email"
-            value={form.email}
-            onChange={(event) => setForm({ ...form, email: event.target.value })}
           />
         </label>
         <label>

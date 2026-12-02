@@ -1,6 +1,7 @@
 'use client';
 import type { CompanyRelationship, Person } from '@/domain/resolution/model';
-import { useWorkspace } from '@/components/workspace';
+import { currentDate, useWorkspace } from '@/components/workspace';
+import { personEmail } from '@/domain/resolution/particulars';
 
 /** People as the people list returns them, with their visible company links. */
 type ListedPerson = Person & { relationships?: CompanyRelationship[] };
@@ -42,7 +43,7 @@ function describe(person: ListedPerson, companyName: (id: string) => string) {
     .map((r) => `${ROLE_NAMES[r.role] ?? 'Linked'}, ${companyName(r.companyId)}`);
   return [
     ...(links.length ? links : ['No current company']),
-    person.email,
+    personEmail(person, currentDate()),
     `ref ${person.id.slice(-6)}`,
   ]
     .filter(Boolean)

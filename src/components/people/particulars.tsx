@@ -224,7 +224,13 @@ export function ParticularsEdit({
     ...emptyParticulars(),
     ...particularsAt(person, initialDate),
   }));
-  const [form, setForm] = useState<ParticularForm>(initial);
+  // An email typed in New person, on a record with no email particular yet, fills Email as an
+  // unsaved change the user confirms; it is the same email the page already shows.
+  const [form, setForm] = useState<ParticularForm>(() =>
+    !person.particulars?.serviceEmail?.length && person.email
+      ? { ...initial, serviceEmail: person.email }
+      : initial,
+  );
   const [effectiveDate, setEffectiveDate] = useState(initialDate);
   const [reason, setReason] = useState('');
   const passport = form.identityType === PASSPORT;

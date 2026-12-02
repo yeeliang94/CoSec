@@ -2903,6 +2903,20 @@ tbody tr:hover {
 }
 
 /* Section links: the third action tier */
+/* A value recorded elsewhere, offered on one line with the link that applies it. */
+.opening-suggestion {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0;
+  font-size: var(--text-small);
+}
+.opening-suggestion > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .section-link {
   display: inline-flex;
   align-items: center;

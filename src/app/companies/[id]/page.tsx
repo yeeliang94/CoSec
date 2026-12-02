@@ -11,6 +11,7 @@ import {
 } from '@/components/workspace';
 import { canLeaveEditing } from '@/components/edit-guard';
 import { ActionForm } from '@/components/forms';
+import { WarningLine } from '@/components/warning-line';
 import { CompanyRelationships } from '@/components/resolution/relationships';
 import { NewResolution } from '@/components/resolution/new-resolution';
 import {
@@ -79,6 +80,9 @@ function CompanyRecord({ id }: { id: string }) {
     if (next === tab || !(await canLeaveEditing())) return;
     router.push(`/companies/${id}?tab=${next}`, { scroll: false });
   };
+  const openingEvidence = data.documents
+    .filter((d) => d.companyId === company.id && d.classification === 'General')
+    .map((d) => ({ value: d.id, label: d.title }));
   return (
     <>
       <BackLink href="/companies" label="Companies" />
@@ -101,30 +105,45 @@ function CompanyRecord({ id }: { id: string }) {
           {data.actor.capabilities.includes('confirm_record') ? (
             <details className="disclosure">
               <summary>Review opening record</summary>
-              <ActionForm
-                url={'/api/companies/' + company.id}
-                action="review_opening"
-                label="Confirm opening record review"
-                primary
-                confirmation={
-                  'Confirm review of opening company record revision ' +
-                  company.revision +
-                  '? The source and decision will be retained.'
-                }
-                extra={{ expectedRevision: company.revision, confirmed: true }}
-                fields={[
-                  {
-                    name: 'sourceEvidenceId',
-                    label: 'Opening source evidence',
-                    type: 'select',
-                    required: true,
-                    options: data.documents
-                      .filter((d) => d.companyId === company.id && d.classification === 'General')
-                      .map((d) => ({ value: d.id, label: d.title })),
-                  },
-                  { name: 'basis', label: 'Review basis', type: 'textarea', required: true },
-                ]}
-              />
+              {/* The review must cite a General document, so without one there is nothing to pick. */}
+              {!openingEvidence.length ? (
+                <WarningLine
+                  action={
+                    <button
+                      type="button"
+                      className="text-button section-link"
+                      onClick={() => void choose('documents')}
+                    >
+                      Open documents
+                    </button>
+                  }
+                >
+                  Upload the source document under Documents first, then review this record.
+                </WarningLine>
+              ) : (
+                <ActionForm
+                  url={'/api/companies/' + company.id}
+                  action="review_opening"
+                  label="Confirm opening record review"
+                  primary
+                  confirmation={
+                    'Confirm review of opening company record revision ' +
+                    company.revision +
+                    '? The source and decision will be retained.'
+                  }
+                  extra={{ expectedRevision: company.revision, confirmed: true }}
+                  fields={[
+                    {
+                      name: 'sourceEvidenceId',
+                      label: 'Opening source evidence',
+                      type: 'select',
+                      required: true,
+                      options: openingEvidence,
+                    },
+                    { name: 'basis', label: 'Review basis', type: 'textarea', required: true },
+                  ]}
+                />
+              )}
             </details>
           ) : null}
         </div>
@@ -199,6 +218,7 @@ function CompanyRecord({ id }: { id: string }) {
         <CompanyParticularsEdit
           companyId={id}
           profile={profile.data}
+          opening={company}
           onSaved={profile.reload}
           onClose={() => setPanel(null)}
         />

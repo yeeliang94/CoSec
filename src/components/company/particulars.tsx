@@ -9,6 +9,7 @@ import {
   companyAddressKey,
   companyParticularsAt,
   joinAddress,
+  addressFromOpening,
   PARTS,
   validateCompanyParticulars,
   type Address,
@@ -202,9 +203,12 @@ export function CompanyParticularsEdit({
   missing = [],
   saveLabel = 'Save particulars',
   asAt,
+  opening,
 }: {
   companyId: string;
   profile: CompanyProfile;
+  /** The address and activity typed in New company, offered where particulars are empty. */
+  opening?: Pick<Company, 'address' | 'activity'>;
   onSaved: () => Promise<void>;
   onClose: () => void;
   missing?: readonly CompanyParticularKey[];
@@ -220,6 +224,11 @@ export function CompanyParticularsEdit({
     ...companyParticularsAt(profile.particulars, initialDate),
   }));
   const [form, setForm] = useState<Values>(initial);
+  // What New company recorded is offered, not filled in: an incomplete address would otherwise
+  // block Save for someone who opened the panel for another field.
+  const registeredEmpty = PARTS.every((p) => !form[companyAddressKey('registered', p)]);
+  const openingAddress = registeredEmpty ? addressFromOpening(opening?.address) : null;
+  const openingActivity = !form.natureOfBusiness ? opening?.activity?.trim() : '';
   const [effectiveDate, setEffectiveDate] = useState(initialDate);
   const [reason, setReason] = useState('');
   const changes = COMPANY_PARTICULAR_KEYS.filter((k) => form[k].trim() !== initial[k].trim());
@@ -337,7 +346,21 @@ export function CompanyParticularsEdit({
         </fieldset>
         <fieldset className="form-group">
           <legend>Registered office</legend>
-          <div className="form-stack">{address('registered', ['MALAYSIA'])}</div>
+          <div className="form-stack">
+            {openingAddress ? (
+              <p className="muted opening-suggestion">
+                <span>From New company: {opening?.address}</span>
+                <button
+                  type="button"
+                  className="text-button section-link"
+                  onClick={() => setForm((f) => ({ ...f, ...openingAddress }))}
+                >
+                  Use this address
+                </button>
+              </p>
+            ) : null}
+            {address('registered', ['MALAYSIA'])}
+          </div>
         </fieldset>
         <fieldset className="form-group">
           <legend>Register of members</legend>
@@ -366,6 +389,18 @@ export function CompanyParticularsEdit({
         <fieldset className="form-group">
           <legend>Nature of business</legend>
           <div className="form-stack">
+            {openingActivity ? (
+              <p className="muted opening-suggestion">
+                <span>From New company: {openingActivity}</span>
+                <button
+                  type="button"
+                  className="text-button section-link"
+                  onClick={() => set('natureOfBusiness')(openingActivity)}
+                >
+                  Use this description
+                </button>
+              </p>
+            ) : null}
             <label>
               Description
               <textarea

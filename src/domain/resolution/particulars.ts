@@ -233,6 +233,18 @@ export function particularsAt(
   return out;
 }
 
+/**
+ * The person's email on `asAt`. It is a dated particular; the email typed in New person on older
+ * records counts only until an email particular is recorded, so clearing one stays cleared.
+ */
+export function personEmail(person: Pick<Person, 'particulars' | 'email'>, asAt: string): string {
+  if (person.particulars?.serviceEmail?.length) {
+    const value = valueAt(person.particulars.serviceEmail, asAt);
+    return typeof value === 'string' ? value : '';
+  }
+  return person.email ?? '';
+}
+
 export type { Address };
 export { formatAddress, isAddressEmpty };
 /** One address group as parts; a service address marked "same as residential" reads the residential one. */

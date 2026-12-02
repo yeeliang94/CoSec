@@ -454,6 +454,27 @@ export function validateAnswers(
   return issues;
 }
 
+/** The question that holds the resolution's own date, matched by id or by its label. */
+export const isResolutionDate = (field: Pick<FormField, 'id' | 'label' | 'valueType'>) =>
+  field.valueType === 'date' &&
+  (field.id === 'resolution_date' || field.label.trim().toLowerCase() === 'resolution date');
+
+/**
+ * The date answered to a resolution date question the user can see and edit, or null. Hidden
+ * questions keep stale answers, so they never count.
+ */
+export function answeredResolutionDate(form: FormModel): string | null {
+  for (const field of [...form.shared, ...form.clauses.flatMap((c) => c.fields)])
+    if (
+      field.active &&
+      !field.readOnly &&
+      isResolutionDate(field) &&
+      typeof field.value === 'string'
+    )
+      if (/^\d{4}-\d{2}-\d{2}$/.test(field.value)) return field.value;
+  return null;
+}
+
 export function buildForm(input: CaseInput): FormModel {
   const resolver = resolverFor(input);
   const { fields: active, activeRows } = activeUsage(input, resolver);
