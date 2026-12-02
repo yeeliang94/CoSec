@@ -6,13 +6,24 @@ import type { ResolutionCase } from '@/domain/resolution/model';
 import { caseStatus, isEditable } from '@/domain/resolution/cases';
 import { canLeaveEditing, hasUnsavedEdits } from '@/components/edit-guard';
 import {
-  Empty,
   formatDate,
   formatDay,
   formatDatesIn,
-  Icon,
+  useDocumentTitle,
   useWorkspace,
 } from '@/components/workspace';
+import {
+  BackLink,
+  CutText,
+  Dropdown,
+  Empty,
+  Facts,
+  Field,
+  Message,
+  Pair,
+  RowMenu,
+  StepList,
+} from '@/components/ui';
 import {
   ApiError,
   CASE_DETAILS_PATHS,
@@ -23,6 +34,7 @@ import {
   newRequestId,
   postJson,
   type CaseDetail,
+  type ClausesResponse,
   type Issue,
   type IssueField,
 } from './api';
@@ -32,7 +44,6 @@ import { CaseQuestions } from './case-questions';
 import { CasePreview } from './case-preview';
 import { CompleteResolution, Finish, Paused, YourReview } from './case-finish';
 import { Drawer } from './drawer';
-import { RowMenu } from '@/components/menu';
 import { useCaseAutosave, type UnsavedState } from './use-case-autosave';
 
 /** What links the working pane and the preview pane. */
@@ -46,6 +57,9 @@ export type CaseUi = {
   gaps: Issue[];
   gapFields: IssueField[];
   setGaps: (gaps: Issue[], fields: IssueField[]) => void;
+  /** The saved questions and answers, loaded with the preview (null before a layout is chosen). */
+  clauses: ClausesResponse | null;
+  setClauses: (clauses: ClausesResponse | null) => void;
   goToField: (field: { unit?: string; id: string }) => void;
   goToSigners: () => void;
   goToWording: () => void;
@@ -91,6 +105,12 @@ export function saveStatusText({
   if (failed) return 'Not saved';
   if (saving) return 'Saving…';
   return 'Saved ' + formatDate(savedAt);
+}
+
+/** "Draft" and "Saved 2 Dec 2026, 10:09" read as one line: "Draft, saved 2 Dec 2026, 10:09". */
+export function headerStateText(status: string, saveText: string) {
+  if (!saveText) return status;
+  return `${status}, ${saveText.charAt(0).toLowerCase()}${saveText.slice(1)}`;
 }
 
 const STEPS = [
@@ -164,6 +184,7 @@ export function CaseWorkspace({ id }: { id: string }) {
   >({});
   const [unsavedForms, setUnsavedForms] = useState<Record<string, UnsavedState>>({});
   const [retry, setRetry] = useState(0);
+  const [clauses, setClauses] = useState<ClausesResponse | null>(null);
   const [jump, setJump] = useState<{
     fieldId: string;
     unit?: string;
@@ -171,6 +192,8 @@ export function CaseWorkspace({ id }: { id: string }) {
     signers?: boolean;
   } | null>(null);
   const load = useLoad(() => getJson<CaseDetail>('/api/resolution-cases/' + id), [id]);
+  // The browser tab names the resolution being worked on.
+  useDocumentTitle(load.data?.case.title);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const latestRevision = useRef(0);
   const latestSelectionRevision = useRef(0);
@@ -338,10 +361,7 @@ export function CaseWorkspace({ id }: { id: string }) {
   if (!load.data)
     return (
       <div className="case-loading">
-        <Link href="/resolutions" className="back-link">
-          <Icon kind="back" />
-          Resolutions
-        </Link>
+        <BackLink href="/resolutions">Resolutions</BackLink>
         <LoadState
           loading={load.loading}
           error={load.error}
@@ -414,6 +434,8 @@ export function CaseWorkspace({ id }: { id: string }) {
       gaps: gapState.gaps,
       gapFields: gapState.fields,
       setGaps,
+      clauses,
+      setClauses,
       goToField,
       goToSigners,
       goToWording: () => choose('wording'),
@@ -443,74 +465,67 @@ export function CaseWorkspace({ id }: { id: string }) {
     saving: saving > 0 || forms.length > 0,
     savedAt: item.updatedAt,
   });
+  const stateText = myReview ? 'Waiting for your review' : caseStatus(item, userName);
+  const steps = STEPS.map(([key, label]) => ({
+    id: key,
+    label,
+    missing: warned(key),
+    missingText: key === 'wording' ? 'Choose the wording' : 'Something is missing here',
+  }));
   return (
     <div className="case-frame">
-      <header className="case-header">
-        <div className="case-header-title">
-          <Link href="/resolutions" className="back-link">
-            <Icon kind="back" />
-            Resolutions
-          </Link>
-          <h1 title={item.title}>{item.title}</h1>
-          <p className="record-number">
-            <Link href={'/companies/' + item.companyId}>{company?.name || 'Company'}</Link>{' '}
-            {company?.registrationNumber}
-          </p>
-        </div>
-        <div className="case-header-state">
-          <span>{myReview ? 'Waiting for your review' : caseStatus(item, userName)}</span>
-          <span className="metadata" role="status" aria-live="polite">
-            {saveText}
-          </span>
-          <RowMenu
-            name="this resolution"
-            items={[
-              { label: 'History', onSelect: () => setHistoryOpen(true) },
-              {
-                label: 'Company details used in resolutions',
-                // A direct push skips the link guard, so ask before unsaved entries are dropped.
-                onSelect: async () => {
-                  if (await canLeaveEditing())
-                    router.push('/companies/' + item.companyId + '?tab=settings');
+      <header className="case-header pagehead">
+        <BackLink href="/resolutions">Resolutions</BackLink>
+        <div className="pagehead-row">
+          <h1>{item.title}</h1>
+          <div className="pagehead-actions">
+            <span className="muted case-state" role="status" aria-live="polite">
+              {headerStateText(stateText, saveText)}
+            </span>
+            <RowMenu
+              name="this resolution"
+              items={[
+                { label: 'History', onSelect: () => setHistoryOpen(true) },
+                {
+                  label: 'Company details used in resolutions',
+                  // A direct push skips the link guard, so ask before unsaved entries are dropped.
+                  onSelect: async () => {
+                    if (await canLeaveEditing())
+                      router.push('/companies/' + item.companyId + '?tab=settings');
+                  },
                 },
-              },
-            ]}
+              ]}
+            />
+          </div>
+        </div>
+        <p className="regno">
+          <Link href={'/companies/' + item.companyId}>{company?.name || 'Company'}</Link>
+          {company?.registrationNumber ? ` (${company.registrationNumber})` : ''}
+        </p>
+      </header>
+      {showSteps ? (
+        <div className="case-steps">
+          <StepList
+            across
+            ariaLabel="Steps"
+            steps={steps}
+            current={step}
+            onSelect={(key) => choose(key as Step)}
           />
         </div>
-      </header>
+      ) : null}
       <div className="case-panes">
         <section className="case-pane" aria-label="Prepare">
-          {showSteps ? (
-            <nav className="section-nav case-steps" aria-label="Steps">
-              {STEPS.map(([key, label]) => (
-                <button
-                  type="button"
-                  key={key}
-                  className={step === key ? 'active' : ''}
-                  aria-current={step === key ? 'step' : undefined}
-                  onClick={() => choose(key)}
-                >
-                  {label}
-                  {warned(key) ? (
-                    <span role="img" aria-label="Something missing" className="step-warning">
-                      <Icon kind="warning" />
-                    </span>
-                  ) : null}
-                </button>
-              ))}
-            </nav>
-          ) : null}
           <div className="case-pane-body">
             {errors.map((error, index) => (
-              <div className="warning" role="alert" key={index}>
-                {error.message}
-                {error.conflict ? (
-                  <>
-                    {' '}
-                    Someone else changed this record. Your entries are kept here.{' '}
+              <Message
+                kind="failure"
+                key={index}
+                action={
+                  error.conflict ? (
                     <button
                       type="button"
-                      className="text-button"
+                      className="link"
                       onClick={() => {
                         setSaveErrors({});
                         void api.reload().then(() => setRetry((n) => n + 1));
@@ -518,14 +533,17 @@ export function CaseWorkspace({ id }: { id: string }) {
                     >
                       Reload latest
                     </button>
-                  </>
-                ) : null}
-              </div>
+                  ) : undefined
+                }
+              >
+                {error.conflict ? 'Someone else changed this resolution' : error.message}
+              </Message>
             ))}
             {!closed && review?.status === 'Returned' ? (
-              <div className="warning" role="status">
-                Returned by {userName(review.reviewerId)}: {review.comment}
-              </div>
+              <Message role="status">
+                Returned by {userName(review.reviewerId)}
+                {review.comment ? `: ${review.comment}` : ''}
+              </Message>
             ) : null}
             {showSteps ? (
               <>
@@ -566,7 +584,11 @@ export function CaseWorkspace({ id }: { id: string }) {
               {step === 'finish' ? (
                 <CompleteResolution api={api} />
               ) : (
-                <button type="button" onClick={() => choose(STEPS[stepIndex + 1][0])}>
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => choose(STEPS[stepIndex + 1][0])}
+                >
                   Continue to {STEPS[stepIndex + 1][1]}
                 </button>
               )}
@@ -582,19 +604,35 @@ export function CaseWorkspace({ id }: { id: string }) {
       {historyOpen ? (
         <Drawer title="History" onClose={() => setHistoryOpen(false)}>
           {item.history.length ? (
-            <ul className="list-plain case-history">
-              {[...item.history].reverse().map((event) => (
-                <li key={event.id}>
-                  <strong>{historyLabel(event.action)}</strong>
-                  <p className="metadata">
-                    {userName(event.actorId)}, {formatDay(event.at)}
-                  </p>
-                  {event.detail ? <p>{formatDatesIn(event.detail)}</p> : null}
-                </li>
-              ))}
-            </ul>
+            <table className="t case-history">
+              <thead>
+                <tr>
+                  <th>Change</th>
+                  <th>By</th>
+                  <th>Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...item.history].reverse().map((event) => (
+                  <tr key={event.id}>
+                    <td>
+                      <CutText
+                        text={
+                          historyLabel(event.action) +
+                          (event.detail ? `: ${formatDatesIn(event.detail)}` : '')
+                        }
+                      />
+                    </td>
+                    <td>
+                      <CutText text={userName(event.actorId)} />
+                    </td>
+                    <td>{formatDay(event.at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           ) : (
-            <Empty>No history yet</Empty>
+            <Empty>No history</Empty>
           )}
         </Drawer>
       ) : null}
@@ -659,72 +697,59 @@ function Details({ api }: { api: CaseApi }) {
       }),
   });
   if (!data) return null;
+  const owners = data.users.filter(
+    (user) => user.companyIds.includes(item.companyId) || user.id === form.ownerId,
+  );
   return (
-    <section aria-label="Details">
+    <section aria-label="Details" className="case-details">
       <form
-        className="form-grid case-details"
+        className="form"
         data-dirty={dirty ? 'true' : 'false'}
         onSubmit={(event) => event.preventDefault()}
       >
-        <fieldset className="plain-fieldset full form-grid" disabled={!api.canEdit}>
-          <label className="full">
-            Title
+        <fieldset className="plain-fieldset form" disabled={!api.canEdit}>
+          <Field label="Title" error={titleMissing ? 'Enter a title' : undefined}>
             <input
               required
               maxLength={300}
               value={form.title}
               onChange={(event) => edit('title', event.target.value)}
             />
-            {titleMissing ? <span className="field-error">Enter a title</span> : null}
-          </label>
-          <label className="full">
-            Owner
-            <select value={form.ownerId} onChange={(event) => edit('ownerId', event.target.value)}>
-              {data.users
-                .filter(
-                  (user) => user.companyIds.includes(item.companyId) || user.id === form.ownerId,
-                )
-                .map((user) => (
-                  <option key={user.id} value={user.id}>
-                    {user.name}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <div className="full form-grid form-pair compact-pair">
-            <label>
-              Resolution date
+          </Field>
+          <Field label="Owner">
+            <Dropdown
+              value={form.ownerId}
+              disabled={!api.canEdit}
+              options={owners.map((user) => ({ value: user.id, label: user.name }))}
+              onChange={(value) => edit('ownerId', value)}
+            />
+          </Field>
+          <Pair>
+            <Field label="Resolution date">
               <input
                 type="date"
                 value={form.resolutionDate}
                 onChange={(event) => edit('resolutionDate', event.target.value)}
               />
-            </label>
-            <label>
-              Effective date
+            </Field>
+            <Field label="Effective date">
               <input
                 type="date"
                 value={form.effectiveDate}
                 onChange={(event) => edit('effectiveDate', event.target.value)}
               />
-            </label>
-          </div>
-          <label className="full">
-            Instruction date
+            </Field>
+          </Pair>
+          <Field label="Instruction date">
             <input
               type="date"
               value={form.instructionDate}
               onChange={(event) => edit('instructionDate', event.target.value)}
             />
-          </label>
+          </Field>
         </fieldset>
       </form>
-      <dl className="facts case-facts">
-        <div>
-          <dt>Kind</dt>
-          <dd>{kindLabel(item.kind)}</dd>
-        </div>
-      </dl>
+      <Facts columns={2} items={[{ label: 'Kind', value: kindLabel(item.kind) }]} />
     </section>
   );
 }

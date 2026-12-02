@@ -1,18 +1,19 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { type OutputType } from '@/domain/resolution/model';
-import { Icon, PageHeader, useWorkspace } from '@/components/workspace';
+import { useWorkspace } from '@/components/workspace';
 import {
   getJson,
   type AssemblyWithVersions,
   type ClauseWithVersions,
 } from '@/components/resolution/api';
-import { LoadState, useLoad } from '@/components/resolution/use-load';
+import { useLoad } from '@/components/resolution/use-load';
 import { canLeaveEditing } from '@/components/edit-guard';
 import { OutputTypes } from '@/components/template-library/output-types';
 import { AssemblyLibrary } from '@/components/template-library/assemblies';
 import { ClauseLibrary } from '@/components/template-library/clauses';
-import { TabPanel, Tabs } from '@/components/tabs';
+import { Loading } from '@/components/template-library/versions';
+import { Message, PageHeader, TabPanel, Tabs } from '@/components/ui';
 
 type Tab = 'clauses' | 'assemblies' | 'outputs';
 const tabLabels: Record<Tab, string> = {
@@ -76,18 +77,17 @@ export default function TemplatesPage() {
   const tabs: Tab[] = canManage ? ['clauses', 'assemblies', 'outputs'] : ['clauses', 'assemblies'];
   return (
     <>
-      <PageHeader title="Templates">
-        {canManage ? (
-          <button type="button" className="primary" onClick={() => setCreating(true)}>
-            <Icon kind="plus" />
-            {newLabels[tab]}
-          </button>
-        ) : null}
-      </PageHeader>
+      <PageHeader
+        title="Templates"
+        actions={
+          canManage ? (
+            <button type="button" className="link" onClick={() => setCreating(true)}>
+              {newLabels[tab]}
+            </button>
+          ) : null
+        }
+      />
       <Tabs
-        className="filters"
-        tabClassName="filter"
-        activeClassName="active"
         ariaLabel="Template sections"
         idPrefix="templates"
         controls="templates-panel"
@@ -95,13 +95,21 @@ export default function TemplatesPage() {
         selected={tab}
         onChange={(next) => void choose(next)}
       />
-      <TabPanel idPrefix="templates" tabKey={tab} id="templates-panel">
-        <LoadState
-          loading={load.loading && !load.data}
-          error={load.error}
-          reload={() => void load.reload()}
-          label="templates"
-        />
+      <TabPanel idPrefix="templates" tabKey={tab} id="templates-panel" className="tabpanel">
+        {load.error ? (
+          <Message
+            kind="failure"
+            action={
+              <button type="button" className="link" onClick={() => void load.reload()}>
+                Try again
+              </button>
+            }
+          >
+            {load.error}
+          </Message>
+        ) : load.loading && !load.data ? (
+          <Loading label="templates" />
+        ) : null}
         {load.data ? (
           tab === 'clauses' ? (
             <ClauseLibrary

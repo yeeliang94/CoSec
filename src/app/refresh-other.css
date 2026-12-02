@@ -1,9 +1,146 @@
 /* Refresh QA fixes: other area. See DESIGN.md. */
 
-/* Sidebar focus: the default focus colour is under 3:1 on the navy rail. */
-.sidebar a:focus-visible,
-.sidebar button:focus-visible {
-  outline-color: var(--navigation-focus);
+/* ---------- Shell: the dark rail (DESIGN.md Layout, prototype rail) ----------
+   The rail keeps the old .sidebar class for tests; these rules are written to outrank the
+   older .sidebar rules in globals.css and redesign-resolution.css. */
+.application .rail.sidebar {
+  width: 208px;
+  padding: 24px 8px;
+  gap: 32px;
+  background: var(--rail);
+  color: var(--rail-text);
+}
+.application .rail .rail-name {
+  padding: 0 16px;
+  color: var(--surface);
+  font-size: var(--text-section);
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+}
+.application .rail .rail-name:hover {
+  color: var(--surface);
+}
+.application .rail .rail-nav,
+.application .rail .rail-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.application .rail .rail-foot {
+  margin-top: auto;
+}
+.application .rail .rail-item,
+.application .rail .rail-me {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--rail-text);
+  font-size: var(--text-body);
+  font-weight: 400;
+  justify-content: flex-start;
+  text-align: left;
+  text-decoration: none;
+  transition: background var(--t-fast) var(--ease-out);
+}
+.application .rail .rail-item > svg,
+.application .rail .rail-me > svg {
+  flex: none;
+}
+.application .rail .rail-me {
+  min-width: 0;
+}
+.application .rail .rail-item:hover,
+.application .rail .rail-item[aria-current='page'] {
+  background: var(--rail-selected);
+  color: var(--surface);
+}
+.application .rail .rail-item:active {
+  transform: none;
+}
+.application .rail .rail-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--rail-text);
+}
+.application .rail .rail-btn:hover {
+  background: var(--rail-selected);
+  color: var(--surface);
+}
+.application .rail .hint-host {
+  display: flex;
+}
+/* The app name, and on a working screen the widen/narrow button at the right of its line. */
+.application .rail .rail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+/* Narrow rail on working screens: icons only, each name in a hint. */
+.application.rail-compact .rail.sidebar {
+  width: 56px;
+  padding: 24px 10px;
+  align-items: center;
+}
+.application.rail-compact .rail .rail-item {
+  width: 36px;
+  padding: 0;
+  justify-content: center;
+}
+.application.rail-compact .rail :is(.rail-nav, .rail-foot) {
+  align-items: center;
+}
+
+/* ---------- Shell: the page frame (page top 24, sides 32) ---------- */
+.application:not(.focus-layout) main#main {
+  padding: 24px 32px 32px;
+}
+.page-loading {
+  color: var(--muted);
+}
+
+/* ---------- Sign in (prototype 14): the same parts, no rail ---------- */
+.signin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 32px;
+  background: var(--surface);
+}
+.signin-box {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 360px;
+}
+.signin-name {
+  font-size: var(--text-section);
+  font-weight: 600;
+  line-height: 1.3;
+}
+.signin-box h1 {
+  margin: 0;
+}
+.signin-box .form {
+  width: 100%;
+}
+.signin-box .btnrow {
+  display: flex;
 }
 
 /* Header navigation uses section links (third action tier), not outlined buttons. */
@@ -34,11 +171,6 @@
   --table-min-width: 0;
 }
 
-/* Audit: expanded change rows have no fill. */
-.audit-changes > td {
-  background: transparent;
-}
-
 /* Rich editor toolbars: no fill, one hairline underneath. */
 .editor-toolbar,
 .template-toolbar {
@@ -47,19 +179,6 @@
 }
 .editor-toolbar button.active {
   background: var(--selection);
-}
-
-/* People drawer loading skeleton. */
-.person-skeleton .skeleton {
-  height: 18px;
-}
-.person-skeleton .skeleton.heading {
-  height: 22px;
-  width: 220px;
-  margin: 28px 0 16px;
-}
-.person-skeleton .skeleton.short {
-  width: 40%;
 }
 
 /* Quiet row actions in library tables sit on the row's text line, flush with the column edge. */
@@ -105,4 +224,231 @@
 }
 .settings-sections details .table-wrap {
   max-width: 850px;
+}
+
+/* The older `.facts` rule in globals.css adds 24px above and below; these screens step their own
+   gaps, so the shared part sits flush. */
+:is(.person, .audit-detail, .person-form) .facts {
+  margin-bottom: 0;
+}
+:is(.audit-detail, .disc-body) > .facts:first-child {
+  margin-top: 0;
+}
+
+/* ---------- Documents (prototype 1b) ---------- */
+.documents-body,
+.audit-body {
+  margin-top: 16px;
+}
+:is(.documents-body, .audit-body) > :is(.msg, .status-line) {
+  margin-bottom: 16px;
+}
+
+/* ---------- Audit log (prototype 5): grouped by day, an opened entry steps its parts ---------- */
+.audit-body > .lf + .days {
+  margin-top: 24px;
+}
+.audit-table .audit-row {
+  cursor: pointer;
+}
+.audit-open {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 400;
+  text-align: left;
+}
+.audit-open:hover,
+.audit-open:active {
+  background: none;
+  transform: none;
+}
+.audit-open > svg {
+  flex: none;
+  color: var(--muted);
+  transition: transform var(--t-move) var(--ease-out);
+}
+.audit-open[aria-expanded='true'] > svg {
+  transform: rotate(180deg);
+}
+.audit-table .audit-row[data-open='true'] > td {
+  border-bottom-color: transparent;
+}
+/* The opened entry: never clipped by the row's one-line cell rules (finding 20). */
+.audit-table .audit-detail-row > td {
+  height: auto;
+  padding: 0;
+  overflow: visible;
+  white-space: normal;
+}
+.audit-table tbody .audit-detail-row:hover,
+.audit-table tbody .audit-detail-row:hover td,
+.audit-changes tbody tr:hover {
+  background: none;
+}
+.audit-detail {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 0 24px;
+}
+.audit-detail > .audit-changes {
+  margin-top: 24px;
+}
+.audit-detail > .disc {
+  margin-top: 16px;
+}
+.audit-changes tbody tr:hover td {
+  background: none;
+}
+
+/* ---------- People (prototype 12): a 380px list beside the chosen person ---------- */
+.people-split {
+  display: flex;
+  align-items: flex-start;
+  gap: 32px;
+  margin-top: 24px;
+}
+/* The list stays in view while the chosen person scrolls; long lists scroll inside it. */
+.people-list {
+  position: sticky;
+  top: 24px;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: 380px;
+  max-height: calc(100vh - 48px);
+}
+.people-list-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin-top: 16px;
+}
+.people-list-body > .lf + .people-rows {
+  margin-top: 8px;
+}
+/* Row boxes reach 16px past the column so the names inside line up with the tabs above. */
+.people-rows {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0 -16px;
+  padding: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  list-style: none;
+}
+.people-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--ink);
+  font-weight: 400;
+  text-align: left;
+}
+.people-row:hover {
+  background: var(--fill);
+}
+.people-row:active {
+  transform: none;
+}
+.people-row[aria-current='true'] {
+  background: var(--fill-strong);
+}
+.people-row > .cut {
+  flex: 1 1 auto;
+}
+.people-row-detail {
+  flex: 0 1 auto;
+  max-width: 50%;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.people-detail {
+  flex: 1;
+  min-width: 0;
+}
+.person {
+  display: flex;
+  flex-direction: column;
+}
+.person > .person-head {
+  min-height: 36px;
+}
+.person-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.person > .person-head + *,
+.person > :is(.msg, .status-line) + * {
+  margin-top: 16px;
+}
+.person > * + .sec {
+  margin-top: 32px;
+}
+/* Dates are never cut (finding 24): at 1280px the chosen-person column is about 600px wide, too
+   narrow for a half-width first column and three more, so date and source columns are fixed and the
+   company and role share what is left. */
+.person-companies th:first-child {
+  width: auto;
+}
+.person-companies .person-date-col {
+  width: calc(104px * var(--scale, 1) + 16px);
+}
+.person-companies .person-source-col {
+  width: calc(112px * var(--scale, 1) + 16px);
+}
+.t td.name .cut-link {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+.t td.name .cut-link:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--control-line);
+}
+.person-history {
+  margin-top: 16px;
+}
+
+/* People drawers: grouped particulars, other directorships rows. */
+.person-form {
+  display: flex;
+  flex-direction: column;
+}
+.person-form > .msg + .sec {
+  margin-top: 16px;
+}
+.directorships-edit .directorship-date-col {
+  width: 152px;
+}
+.directorships-edit .directorship-remove-col {
+  width: 80px;
+}
+.directorships-edit th:first-child {
+  width: auto;
+}
+.directorships-edit td.ctl {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.directorships-edit td.ctl > input {
+  width: 100%;
 }

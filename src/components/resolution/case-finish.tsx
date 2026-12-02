@@ -1,41 +1,111 @@
 'use client';
-import { useState } from 'react';
-import Link from 'next/link';
-import type { ResolutionCase } from '@/domain/resolution/model';
-import { confirmAction } from '@/components/edit-guard';
-import { formatDate, useWorkspace } from '@/components/workspace';
+import { useId, useState } from 'react';
+import { formatDate, formatDay, Icon, useWorkspace } from '@/components/workspace';
+import {
+  Disclosure,
+  Drawer,
+  Dropdown,
+  Facts,
+  Field,
+  Hint,
+  Message,
+  SectionHead,
+  confirmAction,
+} from '@/components/ui';
+import { canLeaveEditing } from '@/components/edit-guard';
 import { plainIssue } from './api';
 import { CaseDocuments } from './case-documents';
 import type { CaseApi } from './case-workspace';
 import { ActionFeedback, useAction } from './use-action';
+import { directorChangeOf, formDateWarnings, shortDateLabel } from './director-change';
+import { DirectorListUpdate } from './director-list';
+
+/** When the resolution was completed or cancelled: the last such entry in its history. */
+function closedOn(api: CaseApi, action: 'complete' | 'cancel') {
+  const item = api.detail.case;
+  const entry = [...item.history]
+    .reverse()
+    .find((event) => event.action === action || event.action.endsWith('.' + action));
+  return entry?.at ?? item.updatedAt;
+}
+
+/** A locked record reads as one line with a lock icon and since when. */
+function LockLine({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="msg" role="status">
+      <span className="msg-fact">
+        <Icon kind="lock" />
+        <span>{children}</span>
+      </span>
+    </div>
+  );
+}
 
 /** The last step: what is still missing, review, the Word document, the signed copy. */
 export function Finish({ api }: { api: CaseApi }) {
   const item = api.detail.case;
-  const { gaps, gapFields, goToIssue } = api.ui;
+  const { gaps, gapFields, goToIssue, goToField, clauses } = api.ui;
+  const form = clauses?.form ?? null;
+  const early = form && item.state === 'Open' ? formDateWarnings(form) : [];
+  const completedOn = item.state === 'Complete' ? closedOn(api, 'complete') : '';
+  const change =
+    item.state === 'Complete'
+      ? directorChangeOf(item.kind, form, item.effectiveDate ?? item.resolutionDate)
+      : null;
   return (
     <div className="case-finish">
-      {item.state === 'Cancelled' && item.cancellationReason ? (
-        <p>Cancelled: {item.cancellationReason}</p>
+      {item.state === 'Complete' || item.state === 'Cancelled' ? (
+        <div className="case-finish-lines">
+          {item.state === 'Complete' ? (
+            <LockLine>Completed {formatDay(completedOn)}</LockLine>
+          ) : (
+            <LockLine>
+              Cancelled {formatDay(closedOn(api, 'cancel'))}
+              {item.cancellationReason ? `: ${item.cancellationReason}` : ''}
+            </LockLine>
+          )}
+          {change ? (
+            <DirectorListUpdate api={api} change={change} completedOn={completedOn} />
+          ) : null}
+        </div>
       ) : null}
-      {api.canEdit
-        ? gaps.map((issue, index) => (
-            <div className="warning" key={index}>
-              {plainIssue(issue, gapFields)}{' '}
-              <button type="button" className="section-link" onClick={() => goToIssue(issue)}>
-                Go to it
-              </button>
-            </div>
-          ))
-        : null}
-      <DirectorRecordReminder item={item} />
+      {api.canEdit && (early.length || gaps.length) ? (
+        <div className="case-finish-lines">
+          {early.map((warning) => (
+            <Message
+              key={warning.unit + warning.fieldId}
+              action={
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => goToField({ unit: warning.unit, id: warning.fieldId })}
+                >
+                  Go to it
+                </button>
+              }
+            >
+              {shortDateLabel(warning.label)} is before appointment (
+              {formatDate(warning.appointedOn)})
+            </Message>
+          ))}
+          {gaps.map((issue, index) => (
+            <Message
+              key={index}
+              action={
+                <button type="button" className="link" onClick={() => goToIssue(issue)}>
+                  Go to it
+                </button>
+              }
+            >
+              {plainIssue(issue, gapFields)}
+            </Message>
+          ))}
+        </div>
+      ) : null}
       <ReviewStatus api={api} />
       <CaseDocuments api={api} />
       {item.state === 'Open' || item.decision.status !== 'Not recorded' ? (
-        <details className="disclosure">
-          <summary>Signed copy and outcome</summary>
-          <DecisionRecord api={api} />
-        </details>
+        <DecisionRecord api={api} />
       ) : null}
       <CancelResolution api={api} />
     </div>
@@ -52,31 +122,38 @@ function ReviewStatus({ api }: { api: CaseApi }) {
   const review = item.review;
   const name = (id: string) => data.users.find((u) => u.id === id)?.name || id;
   const canTakeBack = data.actor.id === review?.sentBy || data.actor.id === review?.reviewerId;
-  if (item.state === 'Open' && review?.status === 'Approved')
+  if (review?.status === 'Approved' && item.state !== 'Cancelled')
     return (
-      <section aria-labelledby="case-review">
-        <h2 id="case-review">Review</h2>
-        <div className="case-approved">
-          <span>
-            Approved by {name(review.reviewerId)}
-            {review.comment ? `: ${review.comment}` : ''}
-          </span>
-          {canTakeBack ? (
-            <button
-              type="button"
-              className="section-link"
-              disabled={action.pending}
-              onClick={() => void action.run(() => api.act('reopen'), 'Reopened for changes')}
-            >
-              Reopen for changes
-            </button>
-          ) : null}
-        </div>
+      <section className="sec" aria-labelledby="case-review">
+        <SectionHead
+          id="case-review"
+          title="Review"
+          action={
+            item.state === 'Open' && canTakeBack ? (
+              <button
+                type="button"
+                className="link"
+                disabled={action.pending}
+                onClick={() => void action.run(() => api.act('reopen'), 'Reopened for changes')}
+              >
+                Reopen for changes
+              </button>
+            ) : undefined
+          }
+        />
         <ActionFeedback
           error={action.error}
           status={action.status}
           conflict={action.conflict}
           onReload={() => void api.reload()}
+        />
+        <Facts
+          columns={2}
+          items={[
+            { label: 'Reviewer', value: name(review.reviewerId) },
+            { label: 'Approved', value: formatDate(review.decidedAt ?? review.sentAt) },
+            ...(review.comment ? [{ label: 'Comment', value: review.comment, wrap: true }] : []),
+          ]}
         />
       </section>
     );
@@ -84,75 +161,119 @@ function ReviewStatus({ api }: { api: CaseApi }) {
   const reviewers = data.users.filter(
     (user) => user.id !== data.actor.id && user.companyIds.includes(item.companyId),
   );
+  const why = !item.selection
+    ? 'Choose the wording first'
+    : !reviewerId
+      ? 'Choose a reviewer first'
+      : '';
   return (
-    <section aria-labelledby="case-review">
-      <h2 id="case-review">Review</h2>
+    <section className="sec" aria-labelledby="case-review">
+      <SectionHead id="case-review" title="Review" />
       <form
-        className="send-review-form"
+        className="form"
         onSubmit={(event) => {
           event.preventDefault();
+          if (why) return;
           void send.run(() => api.act('send_for_review', { reviewerId }), 'Sent for review');
         }}
       >
-        <label>
-          Reviewer
-          <select required value={reviewerId} onChange={(e) => setReviewerId(e.target.value)}>
-            <option value="">Choose a colleague</option>
-            {reviewers.map((user) => (
-              <option key={user.id} value={user.id}>
-                {user.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button disabled={send.pending || !item.selection || !reviewerId}>
-          {send.pending ? 'Sending…' : 'Send for review'}
-        </button>
+        <ActionFeedback
+          error={send.error}
+          status={send.status}
+          conflict={send.conflict}
+          onReload={() => void api.reload()}
+        />
+        <Field label="Reviewer">
+          <Dropdown
+            name="reviewerId"
+            required
+            placeholder="Choose a colleague"
+            options={reviewers.map((user) => ({ value: user.id, label: user.name }))}
+            value={reviewerId}
+            onChange={setReviewerId}
+          />
+        </Field>
+        <div className="btnrow">
+          <Hint text={why} disabled={!why}>
+            <button className="primary" disabled={send.pending || Boolean(why)}>
+              {send.pending ? 'Sending…' : 'Send for review'}
+            </button>
+          </Hint>
+        </div>
       </form>
-      <ActionFeedback
-        error={send.error}
-        status={send.status}
-        conflict={send.conflict}
-        onReload={() => void api.reload()}
-      />
     </section>
   );
 }
 
 function CancelResolution({ api }: { api: CaseApi }) {
   const closing = useAction();
+  const formId = `cancel-case-${useId()}`;
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState('');
   if (!api.canEdit) return null;
-  return cancelling ? (
-    <form
-      className="form-stack"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void closing.run(() => api.act('cancel', { reason }), 'Resolution cancelled');
-      }}
-    >
-      <label>
-        Reason for cancelling
-        <textarea required value={reason} onChange={(event) => setReason(event.target.value)} />
-      </label>
-      <div className="actions">
-        <button disabled={closing.pending || !reason.trim()}>Cancel resolution</button>
-        <button type="button" onClick={() => setCancelling(false)}>
-          Keep it
+  return (
+    <>
+      <div>
+        <button type="button" className="link cancel-link" onClick={() => setCancelling(true)}>
+          Cancel this resolution
         </button>
       </div>
-      <ActionFeedback
-        error={closing.error}
-        status={closing.status}
-        conflict={closing.conflict}
-        onReload={() => void api.reload()}
-      />
-    </form>
-  ) : (
-    <button type="button" className="quiet cancel-link" onClick={() => setCancelling(true)}>
-      Cancel this resolution
-    </button>
+      {cancelling ? (
+        <Drawer
+          title="Cancel this resolution"
+          onClose={() => setCancelling(false)}
+          footer={
+            <>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (await canLeaveEditing()) setCancelling(false);
+                }}
+              >
+                Keep it
+              </button>
+              <Hint text="Enter a reason first" disabled={Boolean(reason.trim())}>
+                <button
+                  className="primary"
+                  form={formId}
+                  disabled={closing.pending || !reason.trim()}
+                >
+                  {closing.pending ? 'Cancelling…' : 'Cancel resolution'}
+                </button>
+              </Hint>
+            </>
+          }
+        >
+          <form
+            id={formId}
+            className="form"
+            data-dirty={reason ? 'true' : 'false'}
+            onSubmit={async (event) => {
+              event.preventDefault();
+              const done = await closing.run(
+                () => api.act('cancel', { reason }),
+                'Resolution cancelled',
+              );
+              if (done) setCancelling(false);
+            }}
+          >
+            <ActionFeedback
+              error={closing.error}
+              status=""
+              conflict={closing.conflict}
+              onReload={() => void api.reload()}
+            />
+            <Field label="Reason for cancelling">
+              <textarea
+                required
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+              />
+            </Field>
+          </form>
+        </Drawer>
+      ) : null}
+    </>
   );
 }
 
@@ -165,17 +286,26 @@ export function YourReview({ api }: { api: CaseApi }) {
   if (!data || !item.review) return null;
   const sender = data.users.find((u) => u.id === item.review?.sentBy)?.name || item.review.sentBy;
   return (
-    <section className="your-review" aria-labelledby="your-review">
-      <h2 id="your-review">Your review</h2>
-      <p>
-        {sender} sent this on {formatDate(item.review.sentAt)}.
-      </p>
-      <form className="form-stack" onSubmit={(event) => event.preventDefault()}>
-        <label>
-          Comment
+    <section className="sec your-review" aria-labelledby="your-review">
+      <SectionHead id="your-review" title="Your review" />
+      <Facts
+        columns={2}
+        items={[
+          { label: 'Sent by', value: sender },
+          { label: 'Sent', value: formatDate(item.review.sentAt) },
+        ]}
+      />
+      <form className="form" onSubmit={(event) => event.preventDefault()}>
+        <ActionFeedback
+          error={action.error}
+          status={action.status}
+          conflict={action.conflict}
+          onReload={() => void api.reload()}
+        />
+        <Field label="Comment">
           <textarea value={comment} onChange={(event) => setComment(event.target.value)} />
-        </label>
-        <div className="actions">
+        </Field>
+        <div className="btnrow">
           <button
             type="button"
             className="primary"
@@ -189,26 +319,22 @@ export function YourReview({ api }: { api: CaseApi }) {
           >
             Approve
           </button>
-          <button
-            type="button"
-            disabled={action.pending || !comment.trim()}
-            onClick={() =>
-              void action.run(
-                () => api.act('review', { decision: 'Returned', comment }),
-                'Sent back for changes',
-              )
-            }
-          >
-            Send back for changes
-          </button>
+          <Hint text="Add a comment first" disabled={Boolean(comment.trim())}>
+            <button
+              type="button"
+              disabled={action.pending || !comment.trim()}
+              onClick={() =>
+                void action.run(
+                  () => api.act('review', { decision: 'Returned', comment }),
+                  'Sent back for changes',
+                )
+              }
+            >
+              Send back for changes
+            </button>
+          </Hint>
         </div>
       </form>
-      <ActionFeedback
-        error={action.error}
-        status={action.status}
-        conflict={action.conflict}
-        onReload={() => void api.reload()}
-      />
     </section>
   );
 }
@@ -221,88 +347,77 @@ export function Paused({ api }: { api: CaseApi }) {
   if (!data || !review) return null;
   const reviewer = data.users.find((u) => u.id === review.reviewerId)?.name || review.reviewerId;
   return (
-    <div className="case-paused" role="status">
-      <h2>With {reviewer} for review</h2>
-      <p>Sent {formatDate(review.sentAt)}. Editing is paused meanwhile.</p>
-      {data.actor.id === review.sentBy ? (
-        <button
-          type="button"
-          disabled={action.pending}
-          onClick={() => void action.run(() => api.act('reopen'), 'Taken back')}
-        >
-          Take back to edit
-        </button>
-      ) : null}
+    <section className="sec case-paused" aria-label="Review">
+      <div className="msg" role="status">
+        <span className="msg-fact">
+          <Icon kind="lock" />
+          <span>
+            With {reviewer} for review since {formatDay(review.sentAt)}
+          </span>
+        </span>
+        {data.actor.id === review.sentBy ? (
+          <span className="msg-action">
+            <button
+              type="button"
+              className="link"
+              disabled={action.pending}
+              onClick={() => void action.run(() => api.act('reopen'), 'Taken back')}
+            >
+              Take back to edit
+            </button>
+          </span>
+        ) : null}
+      </div>
       <ActionFeedback
         error={action.error}
         status={action.status}
         conflict={action.conflict}
         onReload={() => void api.reload()}
       />
-    </div>
-  );
-}
-
-/**
- * A director resolution records the decision only; the company's director list changes when
- * someone adds or ends the director on the company page.
- */
-function DirectorRecordReminder({ item }: { item: ResolutionCase }) {
-  if (item.kind === 'board' || item.state === 'Cancelled') return null;
-  const change =
-    item.kind === 'director_appointment'
-      ? 'add the new director'
-      : 'end the director’s appointment';
-  return (
-    <div className="warning">
-      {item.state === 'Complete'
-        ? 'This resolution does not change the company’s director list. '
-        : 'Completing this resolution does not change the company’s director list. '}
-      To record it, {change} under People on the{' '}
-      <Link href={'/companies/' + item.companyId}>company page</Link>.
-    </div>
+    </section>
   );
 }
 
 export function CompleteResolution({ api }: { api: CaseApi }) {
   const { data } = useWorkspace();
-  const action = useAction();
+  const [pending, setPending] = useState(false);
+  const item = api.detail.case;
   if (
-    api.detail.case.state !== 'Open' ||
-    api.detail.case.review?.status === 'With reviewer' ||
+    item.state !== 'Open' ||
+    item.review?.status === 'With reviewer' ||
     !data?.actor.capabilities.some((cap) => cap === 'prepare_job' || cap === 'generate_documents')
   )
     return null;
+  // Once approved, completing is the one main action left; before that, sending for review is.
+  const approved = item.review?.status === 'Approved';
   return (
-    <>
-      <button
-        type="button"
-        className="primary"
-        disabled={action.pending}
-        onClick={async () => {
-          // Completion is final: a completed resolution can no longer be edited or reopened.
-          const ready = api.detail.generations.some((g) => g.status === 'Ready');
-          const confirmed = await confirmAction({
-            message: ready
-              ? 'Mark this resolution complete? It can no longer be changed afterwards.'
-              : 'This resolution has no Word document yet. Mark it complete anyway? It can no longer be changed afterwards.',
-            confirmLabel: 'Mark complete',
-            cancelLabel: 'Not yet',
-          });
-          if (confirmed) void action.run(() => api.act('complete'), 'Resolution completed');
-        }}
-      >
-        {action.pending ? 'Completing…' : 'Mark complete'}
-      </button>
-      <ActionFeedback
-        error={action.error}
-        status={action.status}
-        conflict={action.conflict}
-        onReload={() => void api.reload()}
-      />
-    </>
+    <button
+      type="button"
+      className={approved ? 'primary' : undefined}
+      disabled={pending}
+      onClick={async () => {
+        // Completion is final: a completed resolution can no longer be edited or reopened.
+        const ready = api.detail.generations.some((g) => g.status === 'Ready');
+        const confirmed = await confirmAction({
+          message: ready
+            ? 'Complete this resolution?'
+            : 'Complete this resolution without a Word document?',
+          confirmLabel: 'Complete and lock',
+          cancelLabel: 'Cancel',
+        });
+        if (!confirmed) return;
+        setPending(true);
+        // A refusal shows at the top of the panel, like any other save that failed.
+        await api.track('complete', () => api.act('complete'));
+        setPending(false);
+      }}
+    >
+      {pending ? 'Completing…' : 'Mark complete'}
+    </button>
   );
 }
+
+const OUTCOMES = ['Not recorded', 'Passed', 'Not passed'] as const;
 
 function DecisionRecord({ api }: { api: CaseApi }) {
   const { data } = useWorkspace();
@@ -316,73 +431,87 @@ function DecisionRecord({ api }: { api: CaseApi }) {
   });
   if (!data) return null;
   const evidence = data.documents.filter((d) => d.companyId === item.companyId);
+  const docName = (id: string) => data.documents.find((d) => d.id === id)?.title || 'Document';
+  const userName = (id: string | null) => (id && data.users.find((u) => u.id === id)?.name) || '';
   const decisionDirty =
     record.status !== item.decision.status ||
     record.date !== (item.decision.date || '') ||
     record.note !== item.decision.note ||
     record.evidenceIds.join() !== item.decision.evidenceIds.join();
-  const canRecord = item.state === 'Open';
+  const canRecord = item.state === 'Open' && api.canEdit;
+  if (!canRecord)
+    return (
+      <section className="sec" aria-labelledby="case-decision">
+        <SectionHead id="case-decision" title="Signed copy and outcome" />
+        <Facts
+          columns={2}
+          items={[
+            { label: 'Signed copy', value: item.decision.evidenceIds.map(docName).join(', ') },
+            { label: 'Outcome', value: item.decision.status },
+            { label: 'Decision date', value: formatDay(item.decision.date) },
+            { label: 'Recorded by', value: userName(item.decision.actorId) },
+            ...(item.decision.note
+              ? [{ label: 'Note', value: item.decision.note, wrap: true }]
+              : []),
+          ]}
+        />
+      </section>
+    );
   return (
-    <section className="section" aria-labelledby="case-decision">
-      <h2 id="case-decision" className="sr-only">
-        Signed copy and outcome
-      </h2>
-      <form
-        className="form-grid"
-        data-dirty={decisionDirty ? 'true' : 'false'}
-        inert={decision.pending}
-        onSubmit={(event) => {
-          event.preventDefault();
-          void decision.run(
-            () =>
-              api.act('record_decision', {
-                status: record.status,
-                date: record.date || null,
-                note: record.note,
-                evidenceIds: record.evidenceIds,
-              }),
-            'Decision recorded',
-          );
-        }}
-      >
-        <fieldset className="plain-fieldset full form-grid" disabled={!canRecord}>
-          <label>
-            Outcome
-            <select
+    <section className="sec" aria-label="Signed copy and outcome">
+      <Disclosure summary="Signed copy and outcome" open={decisionDirty || undefined}>
+        <form
+          className="form"
+          data-dirty={decisionDirty ? 'true' : 'false'}
+          inert={decision.pending}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void decision.run(
+              () =>
+                api.act('record_decision', {
+                  status: record.status,
+                  date: record.date || null,
+                  note: record.note,
+                  evidenceIds: record.evidenceIds,
+                }),
+              'Outcome saved',
+            );
+          }}
+        >
+          <ActionFeedback
+            error={decision.error}
+            status={decision.status}
+            conflict={decision.conflict}
+            onReload={() => void api.reload()}
+          />
+          <Field label="Outcome">
+            <Dropdown
+              options={OUTCOMES.map((value) => ({ value, label: value }))}
               value={record.status}
-              onChange={(event) =>
-                setRecord({
-                  ...record,
-                  status: event.target.value as typeof record.status,
-                })
+              onChange={(status) =>
+                setRecord({ ...record, status: status as typeof record.status })
               }
-            >
-              <option>Not recorded</option>
-              <option>Passed</option>
-              <option>Not passed</option>
-            </select>
-          </label>
-          <label>
-            Decision date
+            />
+          </Field>
+          <Field label="Decision date">
             <input
               type="date"
               value={record.date}
               onChange={(event) => setRecord({ ...record, date: event.target.value })}
             />
-          </label>
-          <label className="full">
-            Note
+          </Field>
+          <Field label="Note">
             <textarea
               value={record.note}
               maxLength={4000}
               onChange={(event) => setRecord({ ...record, note: event.target.value })}
             />
-          </label>
-          <fieldset className="full">
-            <legend>Evidence</legend>
-            {evidence.length ? (
-              evidence.map((doc) => (
-                <label className="inline" key={doc.id}>
+          </Field>
+          {evidence.length ? (
+            <fieldset className="choices">
+              <legend>Signed copy</legend>
+              {evidence.map((doc) => (
+                <label className="check" key={doc.id}>
                   <input
                     type="checkbox"
                     checked={record.evidenceIds.includes(doc.id)}
@@ -395,30 +524,20 @@ function DecisionRecord({ api }: { api: CaseApi }) {
                       })
                     }
                   />
-                  {doc.title}
+                  <span className="cut">{doc.title}</span>
                 </label>
-              ))
-            ) : (
-              <p className="metadata">No company evidence uploaded.</p>
-            )}
-          </fieldset>
-        </fieldset>
-        {canRecord ? (
-          <div className="full form-footer">
-            <ActionFeedback
-              error={decision.error}
-              status={decision.status}
-              conflict={decision.conflict}
-              onReload={() => void api.reload()}
-            />
-            <div className="actions">
+              ))}
+            </fieldset>
+          ) : null}
+          <div className="btnrow">
+            <Hint text="Change something first" disabled={decisionDirty}>
               <button disabled={decision.pending || !decisionDirty}>
                 {decision.pending ? 'Saving…' : 'Save outcome'}
               </button>
-            </div>
+            </Hint>
           </div>
-        ) : null}
-      </form>
+        </form>
+      </Disclosure>
     </section>
   );
 }

@@ -1,13 +1,16 @@
 'use client';
-import { SHARE_ENTRY_LABELS, type ShareClass, type ShareEntry } from '@/domain/ar1/shares';
+import type { ShareClass, ShareEntry } from '@/domain/ar1/shares';
 import { formatDate } from '@/components/workspace';
-import { RowMenu } from '@/components/menu';
-import { holderName } from './names';
+import { CutText, RowMenu } from '@/components/ui';
+import { entryLabel, shortClassName } from './names';
 import { entryStatus, reviewItems } from './review';
 
 const count = (n: bigint) => n.toLocaleString('en');
 
-/** The share register, one entry per row, with each entry's review controls. */
+/**
+ * The share register, one entry per row: what it is and for whom, its class, date, shares and
+ * status. Each entry's review actions sit in its row menu, at the end of the status cell.
+ */
 export function RegisterTable({
   entries,
   classes,
@@ -25,59 +28,51 @@ export function RegisterTable({
   onAct: (entry: ShareEntry, act: 'post' | 'withdraw') => void;
   onCorrect: (entry: ShareEntry) => void;
 }) {
-  const className = (id: string) => classes.find((c) => c.id === id)?.name ?? '';
+  const className = (id: string) => shortClassName(classes.find((c) => c.id === id)?.name ?? '');
   return (
-    <div className="table-wrap">
-      <table className="records-table share-register-table">
-        <caption className="sr-only">Share register entries</caption>
-        <thead>
-          <tr>
-            <th className="col-date">Date</th>
-            <th>Entry</th>
-            <th>Class</th>
-            <th>From</th>
-            <th>To</th>
-            <th className="num">Shares</th>
-            <th>Status</th>
-            <th className="col-action">
-              <span className="sr-only">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {entries
-            .filter((e) => e.status !== 'Withdrawn')
-            .map((e) => {
-              const from =
-                e.kind === 'transfer' || e.kind === 'buyback' ? holderName(e.from, names) : '';
-              const to = e.kind === 'buyback' ? 'Treasury' : holderName(e.to, names);
-              const label =
-                (e.voids ? 'Removal of ' : e.predecessorId ? 'Correction: ' : '') +
-                SHARE_ENTRY_LABELS[e.kind];
-              const items = reviewItems(e, {
-                canEdit,
-                actorId,
-                onPost: () => onAct(e, 'post'),
-                onWithdraw: () => onAct(e, 'withdraw'),
-                onCorrect: () => onCorrect(e),
-              });
-              return (
-                <tr key={e.id}>
-                  <td>{formatDate(e.date)}</td>
-                  <td title={label}>{label}</td>
-                  <td title={className(e.classId)}>{className(e.classId)}</td>
-                  <td title={from}>{from}</td>
-                  <td title={to}>{to}</td>
-                  <td className="num">{count(BigInt(e.shares))}</td>
-                  <td>{entryStatus(e, actorId)}</td>
-                  <td className="col-action">
+    <table className="t share-register">
+      <caption className="sr-only">Share register entries</caption>
+      <thead>
+        <tr>
+          <th>Entry</th>
+          <th>Class</th>
+          <th>Date</th>
+          <th className="num">Shares</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {entries
+          .filter((e) => e.status !== 'Withdrawn')
+          .map((e) => {
+            const label = entryLabel(e, names);
+            const items = reviewItems(e, {
+              canEdit,
+              actorId,
+              onPost: () => onAct(e, 'post'),
+              onWithdraw: () => onAct(e, 'withdraw'),
+              onCorrect: () => onCorrect(e),
+            });
+            return (
+              <tr key={e.id}>
+                <td className="name">
+                  <CutText text={label} />
+                </td>
+                <td>
+                  <CutText text={className(e.classId)} />
+                </td>
+                <td>{formatDate(e.date)}</td>
+                <td className="num">{count(BigInt(e.shares))}</td>
+                <td className="ctl">
+                  <div className="cellrow">
+                    <CutText text={entryStatus(e, actorId)} />
                     {items.length ? <RowMenu name={label} items={items} /> : null}
-                  </td>
-                </tr>
-              );
-            })}
-        </tbody>
-      </table>
-    </div>
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+      </tbody>
+    </table>
   );
 }

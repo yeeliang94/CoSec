@@ -2,13 +2,17 @@
 import { Suspense, use, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import type { ReturnSection } from '@/domain/ar1/build';
-import { BackLink, Icon, useDocumentTitle, useWorkspace } from '@/components/workspace';
-import { getJson } from '@/components/resolution/api';
-import { LoadState, useLoad } from '@/components/resolution/use-load';
+import { formatDate, useDocumentTitle, useWorkspace } from '@/components/workspace';
+import { ApiError, getJson } from '@/components/resolution/api';
+import { useLoad } from '@/components/resolution/use-load';
 import { canLeaveEditing } from '@/components/edit-guard';
-import { WarningLine } from '@/components/warning-line';
-import { issueHeadline } from '@/components/returns/issue-fix';
-import { StepIssues, type FixTarget, type ReturnView } from '@/components/returns/step-parts';
+import { PageHeader, RecordUnavailable, StepList } from '@/components/ui';
+import {
+  LoadLine,
+  StepIssues,
+  type FixTarget,
+  type ReturnView,
+} from '@/components/returns/step-parts';
 import { FixPanel } from '@/components/returns/fix-panel';
 import { FilingStep } from '@/components/returns/steps/filing';
 import { SectionA } from '@/components/returns/steps/section-a';
@@ -37,6 +41,8 @@ const ANSWER_STEP: Record<string, Step> = {
   rectificationDeclaration: 'Filing',
   courtOrderReference: 'Filing',
 };
+/** A return that does not exist or is not shared with the reader loads as this, not an error. */
+const UNAVAILABLE = { unavailable: true } as const;
 
 export default function AnnualReturnPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -50,12 +56,25 @@ export default function AnnualReturnPage({ params }: { params: Promise<{ id: str
 function ReturnWorkspace({ id }: { id: string }) {
   const { data: workspace } = useWorkspace();
   const from = useSearchParams().get('from');
-  const load = useLoad(() => getJson<ReturnView>(`/api/annual-returns/${id}`), [id]);
+  const load = useLoad(
+    () =>
+      getJson<ReturnView>(`/api/annual-returns/${id}`).catch((e: unknown) => {
+        if (e instanceof ApiError && (e.status === 404 || e.status === 403)) return UNAVAILABLE;
+        throw e;
+      }),
+    [id],
+  );
   const [step, setStep] = useState<Step>('Filing');
   const [fix, setFix] = useState<FixTarget | null>(null);
-  const view = load.data;
+  const view = load.data && !('unavailable' in load.data) ? load.data : null;
   useDocumentTitle(view ? `Annual return ${view.record.calendarYear}, ${view.company.name}` : null);
   if (!workspace) return null;
+  if (load.data && 'unavailable' in load.data)
+    return (
+      <div className="ar-work ar-unavailable">
+        <RecordUnavailable kind="return" listHref="/annual-returns" listLabel="Annual returns" />
+      </div>
+    );
   // The page context lives in the back link; the header holds the title only.
   const fromCompany = from === 'company' && view;
   const back = fromCompany
@@ -65,12 +84,12 @@ function ReturnWorkspace({ id }: { id: string }) {
       }
     : { href: '/annual-returns', label: 'Annual returns' };
   const issues = view?.issues ?? [];
-  const headline = issueHeadline(issues);
   const missingIn = (s: Step) => issues.some((i) => i.section === s);
   const index = STEPS.findIndex(([key]) => key === step);
   const go = async (next: Step) => {
     if (next === step || !(await canLeaveEditing())) return;
     setStep(next);
+    document.querySelector('.ar-content')?.scrollTo({ top: 0 });
   };
   const openFix = (target: FixTarget) => {
     if (target.kind === 'answer')
@@ -78,108 +97,100 @@ function ReturnWorkspace({ id }: { id: string }) {
     else setFix(target);
   };
   return (
-    <div className="return-page">
-      <BackLink href={back.href} label={back.label} />
-      <LoadState
-        loading={load.loading && !load.data}
-        error={load.error}
-        reload={() => void load.reload()}
-        label="annual return"
-      />
+    <div className="ar-work">
       {view ? (
         <>
-          <div className="page-header">
-            <h1 className="company-title">
-              {fromCompany
-                ? `Annual return ${view.record.calendarYear}`
-                : `Annual return ${view.record.calendarYear}, ${view.company.name}`}
-            </h1>
-          </div>
-          {headline ? (
-            <WarningLine
-              blocking={headline.blocking}
-              action={
-                <button
-                  type="button"
-                  className="text-button section-link"
-                  onClick={() => void go('Check')}
-                >
-                  Review
-                </button>
+          <div className="ar-head">
+            <PageHeader
+              back={back}
+              title={
+                fromCompany
+                  ? `Annual return ${view.record.calendarYear}`
+                  : `Annual return ${view.record.calendarYear}, ${view.company.name}`
               }
-            >
-              {headline.text}
-            </WarningLine>
-          ) : null}
-          <div className="return-layout">
-            <nav className="return-steps" aria-label="Steps">
-              <ol>
-                {STEPS.map(([key, label]) => (
-                  <li key={key}>
-                    <button
-                      type="button"
-                      className={step === key ? 'active' : undefined}
-                      aria-current={step === key ? 'step' : undefined}
-                      onClick={() => void go(key)}
-                    >
-                      {label}
-                      {key !== 'Check' && missingIn(key) ? (
-                        <span role="img" aria-label="Something missing" className="step-warning">
-                          <Icon kind="warning" />
-                        </span>
-                      ) : null}
-                    </button>
-                  </li>
-                ))}
-              </ol>
-            </nav>
-            <section className="return-body" aria-label={STEPS[index][1]}>
-              <h2>{STEPS[index][1]}</h2>
-              <StepIssues
-                issues={issues.filter((i) => i.section === step)}
-                companyId={view.company.id}
-                onFix={openFix}
-              />
-              {step === 'Filing' ? (
-                <FilingStep view={view} onSaved={load.reload} />
-              ) : step === 'A' ? (
-                <SectionA view={view} onChange={() => setFix({ kind: 'company', keys: [] })} />
-              ) : step === 'B' ? (
-                <SectionB key={view.record.revision} view={view} onSaved={load.reload} />
-              ) : step === 'C' ? (
-                <SectionC view={view} onSaved={load.reload} />
-              ) : step === 'D' ? (
-                <SectionD view={view} onFix={openFix} />
-              ) : step === 'E' ? (
-                <SectionE view={view} onFix={openFix} onSaved={load.reload} />
-              ) : step === 'F' ? (
-                <SectionF view={view} />
-              ) : step === 'G' ? (
-                <SectionG view={view} onSaved={load.reload} />
-              ) : (
-                <CheckStep view={view} onFix={openFix} onChanged={load.reload} />
+              actions={
+                <span className="muted">
+                  {view.record.status}, saved {formatDate(view.record.updatedAt)}
+                </span>
+              }
+            />
+          </div>
+          <div className="ar-body">
+            <StepList
+              ariaLabel="Steps"
+              current={step}
+              onSelect={(next) => void go(next as Step)}
+              steps={STEPS.map(([key, label]) => ({
+                id: key,
+                label,
+                missing: key !== 'Check' && missingIn(key),
+              }))}
+            />
+            <section className="ar-content" aria-labelledby="ar-step-title">
+              <h2 id="ar-step-title" className="ar-stephead">
+                {STEPS[index][1]}
+              </h2>
+              {step === 'Check' ? null : (
+                <StepIssues
+                  issues={issues.filter((i) => i.section === step)}
+                  companyId={view.company.id}
+                  onFix={openFix}
+                />
               )}
-              <div className="return-bar">
-                <button
-                  type="button"
-                  disabled={index === 0}
-                  onClick={() => void go(STEPS[index - 1][0])}
-                >
-                  Back
-                </button>
-                {index < STEPS.length - 1 ? (
-                  <button type="button" onClick={() => void go(STEPS[index + 1][0])}>
-                    Continue
-                  </button>
-                ) : null}
+              <div className="ar-step">
+                {step === 'Filing' ? (
+                  <FilingStep view={view} onSaved={load.reload} />
+                ) : step === 'A' ? (
+                  <SectionA view={view} onChange={() => setFix({ kind: 'company', keys: [] })} />
+                ) : step === 'B' ? (
+                  <SectionB key={view.record.revision} view={view} onSaved={load.reload} />
+                ) : step === 'C' ? (
+                  <SectionC view={view} onSaved={load.reload} />
+                ) : step === 'D' ? (
+                  <SectionD view={view} />
+                ) : step === 'E' ? (
+                  <SectionE view={view} onSaved={load.reload} />
+                ) : step === 'F' ? (
+                  <SectionF view={view} />
+                ) : step === 'G' ? (
+                  <SectionG view={view} onSaved={load.reload} />
+                ) : (
+                  <CheckStep view={view} onFix={openFix} onChanged={load.reload} />
+                )}
               </div>
             </section>
+          </div>
+          <div className="ar-bar">
+            {index > 0 ? (
+              <button type="button" onClick={() => void go(STEPS[index - 1][0])}>
+                Back
+              </button>
+            ) : null}
+            {index < STEPS.length - 1 ? (
+              <button
+                type="button"
+                className="primary"
+                onClick={() => void go(STEPS[index + 1][0])}
+              >
+                Continue
+              </button>
+            ) : null}
           </div>
           {fix ? (
             <FixPanel view={view} target={fix} onClose={() => setFix(null)} onSaved={load.reload} />
           ) : null}
         </>
-      ) : null}
+      ) : (
+        <div className="ar-head">
+          <PageHeader back={back} title="Annual return" />
+          <LoadLine
+            loading={load.loading}
+            error={load.error}
+            reload={() => void load.reload()}
+            label="annual return"
+          />
+        </div>
+      )}
     </div>
   );
 }

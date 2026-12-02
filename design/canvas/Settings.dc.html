@@ -10,74 +10,46 @@
 <helmet>
 <style>
 body{margin:0}
-a{color:#284b5c;text-decoration:none}a:hover{color:#1e3b4b;text-decoration:underline}
-label{display:block;font-size:13px;font-weight:500;margin-bottom:6px}
-input[type=text],select{width:100%;height:40px;box-sizing:border-box;padding:0 10px;border:1px solid #b9c2c9;border-radius:4px;font:inherit;color:#252b32;background:#ffffff}
-th{font-size:12px;font-weight:400;color:#65707a;text-align:left;padding:0 10px 10px 0;border-bottom:1px solid #e0e3e6}
-td{padding:14px 10px 14px 0;border-bottom:1px solid #e7eaed;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sec{height:36px;padding:0 14px;border:1px solid #cbd1d6;border-radius:4px;background:#ffffff;font:inherit;color:#252b32;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none}
-select{-webkit-appearance:none;appearance:none;padding-right:34px !important;background-image:url(/_blob/6de67599c7c5d719bba71e3ae53a6245) !important;background-repeat:no-repeat !important;background-position:right 12px center !important;background-size:12px 12px !important}
+a{color:#284b5c;text-decoration:underline;text-decoration-color:#8a949c;text-underline-offset:3px}a:hover{color:#1e3b4b;text-decoration-color:#1e3b4b}
+h1{margin:0;font-size:20px;font-weight:600;line-height:1.3}
+h2{margin:0;font-size:16px;font-weight:600;line-height:1.3}
+.sechead{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:24px;margin-bottom:16px}
+.sec+.sec{margin-top:32px}
+.form{display:flex;flex-direction:column;gap:16px;max-width:640px}
+.field{display:flex;flex-direction:column;gap:4px}
+.inp{width:100%;min-height:36px;box-sizing:border-box;padding:0 16px;border:1px solid #8a949c;border-radius:4px;font:inherit;color:#252b32;background:#ffffff;display:flex;align-items:center;justify-content:space-between}
+.num{font-variant-numeric:tabular-nums}
+.chk{display:flex;align-items:center;gap:8px;min-height:36px}
+.btnrow{display:flex;align-items:center;gap:8px}
+.btn{min-height:36px;padding:0 16px;border:1px solid #8a949c;border-radius:4px;background:#ffffff;font:inherit;color:#252b32}
+.btn[disabled]{background:#f5f7f8;border-color:#e0e3e6;color:#606972}
+.pri{min-height:36px;padding:0 16px;border:0;border-radius:4px;background:#284b5c;color:#ffffff;font:inherit;font-weight:600}
+.info{display:inline-flex;color:#606972}
+table{width:100%;table-layout:fixed;border-collapse:collapse}
+th{height:36px;padding:8px 16px;font-size:12px;font-weight:400;color:#606972;text-align:left;vertical-align:bottom;border-bottom:1px solid #e0e3e6}
+td{height:44px;padding:0 16px;border-bottom:1px solid #e0e3e6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+th:first-child,td:first-child{padding-left:0;width:50%}th:last-child,td:last-child{padding-right:0}
+.hint{position:absolute;padding:8px;background:#ffffff;border:1px solid #e0e3e6;border-radius:8px;box-shadow:0 4px 16px rgba(28,45,57,0.08);font-size:12px;white-space:nowrap}
 </style>
 </helmet>
-<div style="display: flex; min-height: 900px; background: #ffffff; color: #252b32; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.45">
+<div style="display: flex; min-height: 1500px; background: #ffffff; color: #252b32; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.45">
 <dc-import name="Sidebar" current="settings" hint-size="208px,900px"></dc-import>
-<main style="flex: 1 1 0; min-width: 0; padding: 30px 32px 50px; box-sizing: border-box; display: flex; flex-direction: column; gap: 52px">
-<header style="display: flex; align-items: center; justify-content: space-between">
-<h1 style="margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.45px; line-height: 1.3">Settings</h1>
-<a href="AuditLog.dc.html" style="font-size: 13px; font-weight: 500">Audit log</a>
-</header>
-<section style="margin-top: -28px">
-<h2 style="margin: 0 0 16px; font-size: 17px; font-weight: 600">Personal preferences</h2>
-<div style="display: flex; gap: 16px; max-width: 640px">
-<div style="flex: 1"><label for="ts">Text size</label><select id="ts"><option>Default</option><option>Large</option><option>Larger</option></select></div>
-<div style="flex: 1"><label for="ld">List density</label><select id="ld"><option>Comfortable</option><option>Compact</option></select></div>
-</div>
-<label style="display: flex; align-items: center; gap: 10px; font-weight: 400; margin: 16px 0"><input type="checkbox">Reduce motion</label>
-<div style="display: flex; gap: 8px"><button type="button" class="sec">Save preferences</button><button type="button" class="sec">Reset preferences</button></div>
-</section>
-<section>
-<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px"><h2 style="margin: 0; font-size: 17px; font-weight: 600">Users and company access</h2><a href="SettingsNewUser.dc.html" class="sec">Add user</a></div>
-<table style="width: 100%; border-collapse: collapse; table-layout: fixed">
-<thead><tr><th style="width: 18%">Staff member</th><th style="width: 20%">Email</th><th style="width: 8%">Role</th><th style="width: 36%">Companies</th><th style="width: 8%">Status</th><th style="width: 10%; padding-right: 0">Access</th></tr></thead>
-<tbody>
-<tr><td style="font-weight: 600">Owner administrator</td><td>owner@example.com</td><td>Admin</td><td>All companies</td><td>Active</td><td style="padding-right: 0"><a href="SettingsUserForm.dc.html">Edit access</a></td></tr>
-<tr><td style="font-weight: 600">Aina Rahman</td><td>aina@example.com</td><td>User</td><td>Aster Advisory Sdn. Bhd., Meranti Trading Sdn. Bhd. and 4 more</td><td>Active</td><td style="padding-right: 0"><a href="SettingsUserForm.dc.html">Edit access</a></td></tr>
-<tr><td style="font-weight: 600">Daniel Tan</td><td>daniel@example.com</td><td>User</td><td>Aster Advisory Sdn. Bhd., Meranti Trading Sdn. Bhd. and 4 more</td><td>Active</td><td style="padding-right: 0"><a href="SettingsUserForm.dc.html">Edit access</a></td></tr>
-<tr><td style="font-weight: 600">Mei Lim</td><td>mei@example.com</td><td>User</td><td>Aster Advisory Sdn. Bhd., Meranti Trading Sdn. Bhd. and 4 more</td><td>Active</td><td style="padding-right: 0"><a href="SettingsUserForm.dc.html">Edit access</a></td></tr>
-</tbody>
-</table>
-</section>
-<section style="max-width: 640px; display: flex; flex-direction: column; gap: 20px">
-<h2 style="margin: 0; font-size: 17px; font-weight: 600">Firm</h2>
-<div><label for="fn">Firm name</label><input type="text" id="fn" value="CoSec Workspace"></div>
-<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
-<div><label for="fr">Firm registration number</label><input type="text" id="fr"></div>
-<div><label for="fp">Firm phone</label><input type="text" id="fp"></div>
-</div>
-<div><label for="fe">Firm email</label><input type="text" id="fe"></div>
-<div><label for="fa">Firm address</label><input type="text" id="fa"></div>
-<button type="button" class="sec" style="align-self: flex-start">Save firm details</button>
-<div><div style="font-size: 12px; color: #606972">Approval policy</div><div>Independent review</div></div>
-</section>
-<section style="max-width: 640px; display: flex; flex-direction: column; gap: 20px">
-<h2 style="margin: 0; font-size: 17px; font-weight: 600">Bulk import</h2>
-<div><label for="gu">Gateway address</label><input type="text" id="gu" value="https://ai-gateway.example.internal/v1"></div>
-<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
-<div><label for="gm">Model name</label><input type="text" id="gm" value="gpt-4.1-eu"></div>
-<div><label for="gh">Provider header</label><input type="text" id="gh" value="azure"></div>
-</div>
-<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px">
-<div><label for="gc">Companies read at a time</label><input type="text" id="gc" value="4"></div>
-<div><label for="gt">Turns per company</label><input type="text" id="gt" value="60"></div>
-<div><label for="gn">Minutes per company</label><input type="text" id="gn" value="30"></div>
-</div>
-<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
-<div><label for="gk">Tokens per company</label><input type="text" id="gk" value="3000000"></div>
-<div><label for="gd">Tokens per day</label><input type="text" id="gd" value="50000000"></div>
-</div>
-<button type="button" class="sec" style="align-self: flex-start">Save bulk import settings</button>
-<div style="display: flex; align-items: center; gap: 12px"><button type="button" class="sec">Check connection</button><span style="color: #606972">The gateway answered in 1.5 seconds.</span></div>
-</section>
+<main style="flex: 1 1 0; min-width: 0; padding: 24px 32px 32px; box-sizing: border-box">
+<header style="display: flex; align-items: center; justify-content: space-between; min-height: 36px; margin-bottom: 32px"><h1>Settings</h1><a href="AuditLog.dc.html">Audit log</a></header>
+<section class="sec"><div class="sechead"><h2>Personal preferences</h2></div>
+<div class="form"><div class="field"><label>Text size</label><div class="inp "><span>Default</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#606972" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></div></div><div class="field"><label>List density</label><div class="inp "><span>Comfortable</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#606972" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></div></div><label class="chk"><input type="checkbox">Reduce motion</label></div></section>
+<section class="sec" id="users"><div class="sechead"><h2>Users and company access</h2><a href="SettingsNewUser.dc.html">Add user</a></div>
+<table><thead><tr><th>Staff member</th><th>Email</th><th>Role</th><th>Companies</th></tr></thead><tbody><tr><td style="font-weight:600"><a href="SettingsUserForm.dc.html" style="color:#252b32;text-decoration:none">Owner administrator</a></td><td>owner@example.com</td><td>Admin</td><td>All companies</td></tr><tr><td style="font-weight:600"><a href="SettingsUserForm.dc.html" style="color:#252b32;text-decoration:none">Aina Rahman</a></td><td>aina@example.com</td><td>User</td><td>6 companies</td></tr><tr><td style="font-weight:600"><a href="SettingsUserForm.dc.html" style="color:#252b32;text-decoration:none">Daniel Tan</a></td><td>daniel@example.com</td><td>User</td><td>6 companies</td></tr><tr><td style="font-weight:600"><a href="SettingsUserForm.dc.html" style="color:#252b32;text-decoration:none">Mei Lim</a></td><td>mei@example.com</td><td>User</td><td>2 companies</td></tr></tbody></table></section>
+<section class="sec"><div class="sechead"><h2>Firm</h2></div><div class="form">
+<div class="field"><label>Firm name</label><div class="inp ">Rahman &amp; Tan Secretarial Services</div></div><div class="field"><label>Firm registration number</label><div class="inp num">201801034567</div></div><div class="field"><label>Firm phone</label><div class="inp num">03-2161 0000</div></div><div class="field"><label>Firm email</label><div class="inp ">office@rtsecretarial.com.my</div></div><div class="field"><label>Firm address</label><div class="inp ">Suite 8.02, Wisma Damai, 50450 Kuala Lumpur</div></div>
+<div class="btnrow"><button type="button" class="btn">Save firm details</button></div></div></section>
+<section class="sec"><div class="sechead"><h2>Approval policy</h2></div><p style="margin: 0; display: flex; align-items: center; gap: 8px">Independent review<span class="info"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg></span></p></section>
+<section class="sec" id="bulk-import"><div class="sechead"><h2>Bulk import</h2></div><div class="form">
+<div class="field"><label>Gateway address</label><div class="inp "><span style="color:#606972">https://</span></div></div><div class="field"><label>Model name</label><div class="inp ">document-reader-2</div></div><div class="field"><label>Provider header</label><div class="inp "></div></div>
+<div class="field"><span style="display:flex;align-items:center;gap:8px">API key<span class="info"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg></span></span><span style="min-height:36px;display:flex;align-items:center">Not set</span></div>
+<div class="field"><label>Companies read at a time</label><div class="inp num">4</div></div><div class="field"><label>Turns per company</label><div class="inp num">60</div></div><div class="field"><label>Minutes per company</label><div class="inp num">30</div></div><div class="field"><label>Tokens per company</label><div class="inp num">3,000,000</div></div><div class="field"><label>Tokens per day</label><div class="inp num">50,000,000</div></div>
+<div class="btnrow" style="position: relative"><button type="button" class="btn">Save bulk import settings</button><button type="button" class="btn" disabled>Check connection</button><span class="hint" style="left: 196px; top: 44px">Enter the gateway address first</span></div>
+</div></section>
 </main>
 </div>
 </x-dc>

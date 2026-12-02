@@ -2,11 +2,12 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { BackLink, Empty, formatDay, Icon, PageHeader, useWorkspace } from '@/components/workspace';
-import { WarningLine } from '@/components/warning-line';
+import { formatDay, Icon, useWorkspace } from '@/components/workspace';
+import { CutText, Empty, PageHeader } from '@/components/ui';
 import { getJson } from '@/components/resolution/api';
 import { LoadState, useLoad } from '@/components/resolution/use-load';
 import { NewImport } from '@/components/imports/new-import';
+import { SetupMessage } from '@/components/imports/setup-message';
 import type { ImportList, ImportListItem } from '@/components/imports/types';
 
 function statusText(item: ImportListItem) {
@@ -28,30 +29,19 @@ export default function Imports() {
   const items = list.data?.imports ?? [];
   return (
     <>
-      <BackLink href="/companies" label="Companies" />
-      <PageHeader title="Imports">
-        <div className="header-actions">
-          {canPrepare && list.data && !off ? (
+      <PageHeader
+        title="Imports"
+        back={{ href: '/companies', label: 'Companies' }}
+        actions={
+          canPrepare && list.data && !off ? (
             <button type="button" className="primary" onClick={() => setAdding(true)}>
               <Icon kind="plus" />
               New import
             </button>
-          ) : null}
-        </div>
-      </PageHeader>
-      {off ? (
-        <WarningLine
-          action={
-            data.actor.capabilities.includes('manage_catalogue') ? (
-              <Link className="section-link" href="/settings#bulk-import">
-                Settings
-              </Link>
-            ) : null
-          }
-        >
-          {off}
-        </WarningLine>
-      ) : null}
+          ) : null
+        }
+      />
+      <SetupMessage problem={off} />
       {adding ? (
         <NewImport
           onClose={() => setAdding(false)}
@@ -65,49 +55,37 @@ export default function Imports() {
         label="imports"
       />
       {items.length ? (
-        <div className="table-wrap">
-          <table className="records-table import-table">
-            <caption className="sr-only">Imports</caption>
-            <colgroup>
-              <col style={{ width: '38%' }} />
-              <col style={{ width: '14%' }} />
-              <col style={{ width: '12%' }} />
-              <col style={{ width: '12%' }} />
-              <col />
-            </colgroup>
-            <thead>
-              <tr>
-                <th>Import</th>
-                <th>Started</th>
-                <th className="num">Companies</th>
-                <th className="num">Applied</th>
-                <th>Status</th>
+        <table className="t">
+          <caption className="sr-only">Imports</caption>
+          <thead>
+            <tr>
+              <th>Import</th>
+              <th>Started</th>
+              <th className="num">Companies</th>
+              <th className="num">Applied</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((item) => (
+              <tr key={item.id}>
+                <td>
+                  <Link href={`/companies/imports/${item.id}`}>
+                    <CutText text={item.name} />
+                  </Link>
+                </td>
+                <td>{formatDay(item.createdAt)}</td>
+                <td className="num">{item.companies}</td>
+                <td className="num">{item.applied}</td>
+                <td>
+                  <CutText text={statusText(item)} />
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {items.map((item) => (
-                <tr key={item.id}>
-                  <td title={item.name}>
-                    <Link href={`/companies/imports/${item.id}`}>{item.name}</Link>
-                  </td>
-                  <td>{formatDay(item.createdAt)}</td>
-                  <td className="num">{item.companies}</td>
-                  <td className="num">{item.applied}</td>
-                  <td>{statusText(item)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </table>
       ) : list.data ? (
-        <Empty>
-          No imports yet
-          {canPrepare && !off ? (
-            <button type="button" onClick={() => setAdding(true)}>
-              New import
-            </button>
-          ) : null}
-        </Empty>
+        <Empty>No imports</Empty>
       ) : null}
     </>
   );

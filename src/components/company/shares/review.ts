@@ -4,7 +4,7 @@ import type { RowMenuItem } from '@/components/menu';
 /** An entry's status as the register shows it: a draft reads by who must act on it next. */
 export function entryStatus(entry: Pick<ShareEntry, 'status' | 'preparedBy'>, actorId: string) {
   if (entry.status !== 'Draft') return entry.status;
-  return entry.preparedBy === actorId ? 'Waiting for review' : 'To review';
+  return entry.preparedBy === actorId ? 'In review' : 'To review';
 }
 
 /**

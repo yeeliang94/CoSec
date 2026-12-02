@@ -5,7 +5,7 @@ import type { CaseKind, OutputType, ResolutionCase } from '@/domain/resolution/m
 import { currentDate, useWorkspace } from '@/components/workspace';
 import { canLeaveEditing } from '@/components/edit-guard';
 import { inForce } from '@/domain/resolution/lifecycle';
-import { Drawer } from './drawer';
+import { Drawer, Dropdown, Field, Hint, Message } from '@/components/ui';
 import { LoadState, useLoad } from './use-load';
 import { useAction } from './use-action';
 import { CASE_KINDS, getJson, newRequestId, postJson, type AssemblyWithVersions } from './api';
@@ -64,10 +64,36 @@ export function NewResolution({
   const close = async () => {
     if (await canLeaveEditing()) onCancel();
   };
+  const formId = 'new-resolution-form';
+  const blocked = !companyId
+    ? 'Choose a company first'
+    : !title.trim()
+      ? 'Enter a title first'
+      : '';
   return (
-    <Drawer title="New resolution" onClose={onCancel}>
+    <Drawer
+      title="New resolution"
+      onClose={onCancel}
+      footer={
+        <>
+          <button type="button" onClick={close}>
+            Cancel
+          </button>
+          <Hint text={blocked} disabled={!blocked}>
+            <button
+              className="primary"
+              form={formId}
+              disabled={action.pending || opening || Boolean(blocked)}
+            >
+              {action.pending || opening ? 'Creating…' : 'Create and start writing'}
+            </button>
+          </Hint>
+        </>
+      }
+    >
       <form
-        className="side-form"
+        id={formId}
+        className="form"
         data-dirty={companyId !== initialCompanyId || title ? 'true' : 'false'}
         onChange={() => setRequestId(newRequestId())}
         onSubmit={async (event) => {
@@ -103,94 +129,62 @@ export function NewResolution({
           if (created) router.push('/resolutions/' + created.id);
         }}
       >
-        <div className="side-form-body form-stack">
-          <LoadState
-            loading={choices.loading && !choices.data}
-            error={choices.error}
-            reload={() => void choices.reload()}
-            label="document types and layouts"
+        <LoadState
+          loading={choices.loading && !choices.data}
+          error={choices.error}
+          reload={() => void choices.reload()}
+          label="document types and layouts"
+        />
+        {action.error ? <Message kind="failure">{action.error}</Message> : null}
+        <Field label="Company">
+          <Dropdown
+            name="companyId"
+            required
+            placeholder="Choose a company"
+            value={companyId}
+            options={data.companies.map((company) => ({ value: company.id, label: company.name }))}
+            onChange={setCompanyId}
           />
-          <label>
-            Company
-            <select
-              required
-              value={companyId}
-              onChange={(event) => setCompanyId(event.target.value)}
-            >
-              <option value="">Select a company</option>
-              {data.companies.map((company) => (
-                <option key={company.id} value={company.id}>
-                  {company.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Kind
-            <select value={kind} onChange={(event) => setKind(event.target.value as CaseKind)}>
-              {CASE_KINDS.map((item) => (
-                <option key={item.value} value={item.value}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Document type
-            <select
-              value={chosenType}
-              disabled={!types.length}
-              onChange={(event) => setOutputTypeId(event.target.value)}
-            >
-              {types.length ? null : <option value="">No document type available</option>}
-              {types.map((type) => (
-                <option key={type.id} value={type.id}>
-                  {type.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Layout
-            <select
-              value={chosenLayout}
-              disabled={!layouts.length}
-              onChange={(event) => setAssemblyVersionId(event.target.value)}
-            >
-              {layouts.length ? null : <option value="">No layout available</option>}
-              {layouts.map((layout) => (
-                <option key={layout.version.id} value={layout.version.id}>
-                  {layout.name} v{layout.version.version}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Title
-            <input
-              required
-              maxLength={300}
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-            />
-          </label>
-          {action.error ? (
-            <div className="feedback error" role="alert">
-              {action.error}
-            </div>
-          ) : null}
-        </div>
-        <div className="side-form-bar">
-          <button type="button" onClick={close}>
-            Cancel
-          </button>
-          <button
-            className="primary"
-            disabled={action.pending || opening || !companyId || !title.trim()}
-          >
-            {action.pending || opening ? 'Creating…' : 'Create and start writing'}
-          </button>
-        </div>
+        </Field>
+        <Field label="Kind">
+          <Dropdown
+            name="kind"
+            value={kind}
+            options={CASE_KINDS}
+            onChange={(value) => setKind(value as CaseKind)}
+          />
+        </Field>
+        <Field label="Document type">
+          <Dropdown
+            name="outputTypeId"
+            value={chosenType}
+            disabled={!types.length}
+            placeholder="No document type for this kind"
+            options={types.map((type) => ({ value: type.id, label: type.name }))}
+            onChange={setOutputTypeId}
+          />
+        </Field>
+        <Field label="Layout">
+          <Dropdown
+            name="assemblyVersionId"
+            value={chosenLayout}
+            disabled={!layouts.length}
+            placeholder="No layout for this kind"
+            options={layouts.map((layout) => ({
+              value: layout.version.id,
+              label: `${layout.name}, version ${layout.version.version}`,
+            }))}
+            onChange={setAssemblyVersionId}
+          />
+        </Field>
+        <Field label="Title">
+          <input
+            required
+            maxLength={300}
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+          />
+        </Field>
       </form>
     </Drawer>
   );

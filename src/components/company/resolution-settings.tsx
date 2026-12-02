@@ -1,5 +1,5 @@
 'use client';
-import { Fragment, useState } from 'react';
+import { useId, useState } from 'react';
 import {
   CITATION_KEYS,
   type CitationKey,
@@ -9,12 +9,19 @@ import {
 } from '@/domain/resolution/model';
 import { entryAt } from '@/domain/resolution/records';
 import { currentDate, formatDate, useWorkspace } from '@/components/workspace';
-import { canLeaveEditing } from '@/components/edit-guard';
 import { getJson, newRequestId, postJson } from '@/components/resolution/api';
-import { CustomValueInput } from '@/components/resolution/custom-value';
-import { Drawer } from '@/components/resolution/drawer';
-import { LoadState, useLoad } from '@/components/resolution/use-load';
-import { ActionFeedback, useAction } from '@/components/resolution/use-action';
+import { useLoad } from '@/components/resolution/use-load';
+import { useAction } from '@/components/resolution/use-action';
+import {
+  CutText,
+  Drawer,
+  Dropdown,
+  Field,
+  RowMenu,
+  SectionHead,
+  StatusLine,
+} from '@/components/ui';
+import { DrawerActions, LoadLine, SaveError } from './feedback';
 
 const CITATION_LABELS: Record<CitationKey, string> = {
   directorAuthority: "Directors' authority",
@@ -61,56 +68,50 @@ export function CompanyResolutionSettings({ companyId }: { companyId: string }) 
   const fields = (definitions.data?.definitions ?? []).filter((d) => !d.archived);
   return (
     <>
-      <LoadState
+      <LoadLine
         loading={profile.loading && !profile.data}
         error={profile.error}
         reload={() => void profile.reload()}
-        label="company settings"
+        label="resolution settings"
       />
       {profile.data ? (
         <>
-          <section className="section" aria-labelledby="citations">
-            <h2 id="citations">Constitution citations</h2>
-            <DatedTable
-              caption="Constitution citations"
-              nameHeader="Citation"
-              valueHeader="Current wording"
+          <DatedSection
+            title="Constitution citations"
+            nameHeader="Citation"
+            valueHeader="Current wording"
+            canEdit={canEdit}
+            entries={CITATION_KEYS.map((key) => ({
+              key,
+              label: CITATION_LABELS[key],
+              values: profile.data!.citations[key],
+              onSave: (value, effectiveDate, reason) =>
+                save({ action: 'set_citation', key, value, effectiveDate, reason }),
+            }))}
+          />
+          {fields.length ? (
+            <DatedSection
+              title="Company custom values"
+              nameHeader="Field"
+              valueHeader="Current value"
               canEdit={canEdit}
-              entries={CITATION_KEYS.map((key) => ({
-                key,
-                label: CITATION_LABELS[key],
-                values: profile.data!.citations[key],
+              entries={fields.map((definition) => ({
+                key: definition.id,
+                label: definition.label,
+                definition,
+                values: Object.hasOwn(profile.data!.customValues, definition.id)
+                  ? profile.data!.customValues[definition.id]
+                  : undefined,
                 onSave: (value, effectiveDate, reason) =>
-                  save({ action: 'set_citation', key, value, effectiveDate, reason }),
+                  save({
+                    action: 'set_custom',
+                    definitionId: definition.id,
+                    value: definition.valueType === 'boolean' ? value === 'true' : value,
+                    effectiveDate,
+                    reason,
+                  }),
               }))}
             />
-          </section>
-          {fields.length ? (
-            <section className="section" aria-labelledby="custom-values">
-              <h2 id="custom-values">Company custom values</h2>
-              <DatedTable
-                caption="Company custom values"
-                nameHeader="Field"
-                valueHeader="Current value"
-                canEdit={canEdit}
-                entries={fields.map((definition) => ({
-                  key: definition.id,
-                  label: definition.label,
-                  definition,
-                  values: Object.hasOwn(profile.data!.customValues, definition.id)
-                    ? profile.data!.customValues[definition.id]
-                    : undefined,
-                  onSave: (value, effectiveDate, reason) =>
-                    save({
-                      action: 'set_custom',
-                      definitionId: definition.id,
-                      value: definition.valueType === 'boolean' ? value === 'true' : value,
-                      effectiveDate,
-                      reason,
-                    }),
-                }))}
-              />
-            </section>
           ) : null}
         </>
       ) : null}
@@ -118,14 +119,18 @@ export function CompanyResolutionSettings({ companyId }: { companyId: string }) 
   );
 }
 
-function DatedTable({
-  caption,
+/**
+ * One section of dated values: name, value in force today and since when. Each row's menu
+ * changes the value or shows its history in a drawer.
+ */
+function DatedSection({
+  title,
   nameHeader,
   valueHeader,
   entries,
   canEdit,
 }: {
-  caption: string;
+  title: string;
   nameHeader: string;
   valueHeader: string;
   entries: Entry[];
@@ -133,100 +138,148 @@ function DatedTable({
 }) {
   const [editing, setEditing] = useState('');
   const [history, setHistory] = useState('');
-  const [status, setStatus] = useState('');
+  const [result, setResult] = useState<{ key: number; text: string } | null>(null);
   const editingEntry = entries.find((entry) => entry.key === editing);
+  const historyEntry = entries.find((entry) => entry.key === history);
   return (
-    <>
-      <div className="table-wrap">
-        <table className="records-table dated-table">
-          <caption className="sr-only">{caption}</caption>
-          <thead>
-            <tr>
-              <th>{nameHeader}</th>
-              <th>{valueHeader}</th>
-              <th>Effective</th>
-              <th>
-                <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {entries.map((entry) => {
-              const now = entryAt(entry.values, currentDate());
-              const value = display(now?.value, entry.definition);
-              const open = history === entry.key;
-              return (
-                <Fragment key={entry.key}>
-                  <tr>
-                    <td title={entry.label}>{entry.label}</td>
-                    <td title={value}>{value}</td>
-                    <td>{now ? formatDate(now.effectiveDate) : ''}</td>
-                    <td className="cell-action">
-                      <div className="row-actions">
-                        {entry.values?.length ? (
-                          <button
-                            type="button"
-                            className="text-button"
-                            aria-label={`History of ${entry.label}`}
-                            aria-expanded={open}
-                            onClick={() => setHistory(open ? '' : entry.key)}
-                          >
-                            History
-                          </button>
-                        ) : null}
-                        {canEdit ? (
-                          <button
-                            type="button"
-                            className="text-button"
-                            aria-label={`Change ${entry.label}`}
-                            onClick={() => {
-                              setStatus('');
-                              setEditing(entry.key);
-                            }}
-                          >
-                            Change
-                          </button>
-                        ) : null}
-                      </div>
-                    </td>
-                  </tr>
-                  {open ? (
-                    <tr className="dated-history">
-                      <td colSpan={4}>
-                        <ul className="compact-list">
-                          {[...(entry.values ?? [])].reverse().map((v, i) => (
-                            <li key={i}>
-                              {display(v.value, entry.definition)}, from{' '}
-                              {formatDate(v.effectiveDate)}, recorded {formatDate(v.recordedAt)}
-                              {v.reason ? `, ${v.reason}` : ''}
-                            </li>
-                          ))}
-                        </ul>
-                      </td>
-                    </tr>
-                  ) : null}
-                </Fragment>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      {status ? (
-        <p className="success dated-status" role="status">
-          {status}
-        </p>
+    <section className="sec">
+      <SectionHead title={title} />
+      {result ? (
+        <StatusLine key={result.key} onExpire={() => setResult(null)}>
+          {result.text}
+        </StatusLine>
       ) : null}
+      <table className="t">
+        <caption className="sr-only">{title}</caption>
+        <thead>
+          <tr>
+            <th>{nameHeader}</th>
+            <th>{valueHeader}</th>
+            <th>Effective</th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.map((entry) => {
+            const now = entryAt(entry.values, currentDate());
+            const value = display(now?.value, entry.definition);
+            const items = [
+              ...(canEdit
+                ? [
+                    {
+                      label: 'Change',
+                      onSelect: () => {
+                        setResult(null);
+                        setEditing(entry.key);
+                      },
+                    },
+                  ]
+                : []),
+              ...(entry.values?.length
+                ? [{ label: 'View history', onSelect: () => setHistory(entry.key) }]
+                : []),
+            ];
+            return (
+              <tr key={entry.key}>
+                <td className="name">
+                  <CutText text={entry.label} />
+                </td>
+                <td>
+                  <CutText text={value} />
+                </td>
+                <td className="ctl">
+                  <div className="cellrow">
+                    <span>{now ? formatDate(now.effectiveDate) : ''}</span>
+                    {items.length ? <RowMenu name={entry.label} items={items} /> : null}
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
       {editingEntry ? (
         <RecordValue
           entry={editingEntry}
           onClose={() => setEditing('')}
           onSaved={() => {
             setEditing('');
-            setStatus(`${editingEntry.label} recorded`);
+            setResult({ key: Date.now(), text: `${editingEntry.label} recorded` });
           }}
         />
       ) : null}
-    </>
+      {historyEntry ? (
+        <Drawer
+          title={`History of ${historyEntry.label.toLowerCase()}`}
+          onClose={() => setHistory('')}
+        >
+          <table className="t">
+            <thead>
+              <tr>
+                <th>Value</th>
+                <th>From</th>
+                <th>Recorded</th>
+                <th>Reason</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[...(historyEntry.values ?? [])].reverse().map((v, i) => (
+                <tr key={i}>
+                  <td>
+                    <CutText text={display(v.value, historyEntry.definition)} />
+                  </td>
+                  <td>{formatDate(v.effectiveDate)}</td>
+                  <td>{formatDate(v.recordedAt)}</td>
+                  <td>
+                    <CutText text={v.reason ?? ''} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Drawer>
+      ) : null}
+    </section>
+  );
+}
+
+function ValueInput({
+  definition,
+  value,
+  onChange,
+}: {
+  definition: RecordFieldDefinition;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  if (definition.valueType === 'boolean' || definition.valueType === 'choice')
+    return (
+      <Field label="Value">
+        <Dropdown
+          required
+          placeholder="Choose"
+          value={value}
+          options={
+            definition.valueType === 'boolean'
+              ? [
+                  { value: 'true', label: 'Yes' },
+                  { value: 'false', label: 'No' },
+                ]
+              : (definition.options ?? []).map((o) => ({ value: o.id, label: o.label }))
+          }
+          onChange={onChange}
+        />
+      </Field>
+    );
+  return (
+    <Field label="Value">
+      <input
+        required
+        type={definition.valueType === 'date' ? 'date' : 'text'}
+        inputMode={definition.valueType === 'number' ? 'decimal' : undefined}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </Field>
   );
 }
 
@@ -249,14 +302,27 @@ function RecordValue({
         : '';
   const [initialDate] = useState(currentDate);
   const action = useAction();
+  const formId = useId();
   const [value, setValue] = useState(initialValue);
   const [effectiveDate, setEffectiveDate] = useState(initialDate);
   const [reason, setReason] = useState('');
   const dirty = value !== initialValue || effectiveDate !== initialDate || Boolean(reason);
   return (
-    <Drawer title={`Change ${label.toLowerCase()}`} onClose={onClose}>
+    <Drawer
+      title={`Change ${label.toLowerCase()}`}
+      onClose={onClose}
+      footer={
+        <DrawerActions
+          form={formId}
+          label={`Record ${label.toLowerCase()}`}
+          pending={action.pending}
+          onClose={onClose}
+        />
+      }
+    >
       <form
-        className="form-stack"
+        id={formId}
+        className="form"
         data-dirty={dirty ? 'true' : 'false'}
         onSubmit={async (event) => {
           event.preventDefault();
@@ -266,41 +332,25 @@ function RecordValue({
           if (ok !== undefined) onSaved();
         }}
       >
+        <SaveError error={action.error} />
         {definition ? (
-          <CustomValueInput definition={definition} value={value} onChange={setValue} />
+          <ValueInput definition={definition} value={value} onChange={setValue} />
         ) : (
-          <label>
-            Citation
+          <Field label="Citation">
             <input required value={value} onChange={(event) => setValue(event.target.value)} />
-          </label>
+          </Field>
         )}
-        <label>
-          Applies from
+        <Field label="Applies from">
           <input
             type="date"
             required
             value={effectiveDate}
             onChange={(event) => setEffectiveDate(event.target.value)}
           />
-        </label>
-        <label>
-          Reason and source
+        </Field>
+        <Field label="Reason and source">
           <input required value={reason} onChange={(event) => setReason(event.target.value)} />
-        </label>
-        <ActionFeedback error={action.error} status="" conflict={action.conflict} />
-        <div className="actions">
-          <button className="primary" disabled={action.pending}>
-            Record {label.toLowerCase()}
-          </button>
-          <button
-            type="button"
-            onClick={async () => {
-              if (await canLeaveEditing()) onClose();
-            }}
-          >
-            Cancel
-          </button>
-        </div>
+        </Field>
       </form>
     </Drawer>
   );

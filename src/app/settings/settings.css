@@ -1,0 +1,40 @@
+/* Settings page: only what the shared parts do not already draw. */
+
+/* The first section sits 24px under the page header, as in the approved prototype. */
+.pagehead + .settings-sec {
+  margin-top: 24px;
+}
+
+/* A staff member's name opens their drawer: bold ink like a record name, not an underlined link. */
+.settings-users td.name > button.link {
+  display: block;
+  max-width: 100%;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+  text-align: left;
+}
+.settings-users td.name > button.link:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--control-line);
+}
+
+/* A fact in a form (the API key) or a section (approval policy), with its hint icon. */
+.settings-label,
+.settings-fact {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.settings-value {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+}
+
+/* Limits read as figures: tabular digits so grouped numbers line up down the column. */
+.settings-count {
+  font-variant-numeric: tabular-nums;
+}

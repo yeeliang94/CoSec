@@ -2,12 +2,25 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { ResolutionCase } from '@/domain/resolution/model';
+import { roleOf } from '@/domain/model';
 import { caseStatus } from '@/domain/resolution/cases';
-import { Empty, formatDay, Icon, PageHeader, useWorkspace } from '@/components/workspace';
-import { CASE_KINDS, getJson, kindLabel } from '@/components/resolution/api';
+import { formatDay, useWorkspace } from '@/components/workspace';
+import {
+  CutText,
+  Empty,
+  ListFilter,
+  NoCompanyAccess,
+  PageHeader,
+  SectionHead,
+  ShowMore,
+  TabPanel,
+  Tabs,
+  hasNoCompanyAccess,
+  useShowMore,
+} from '@/components/ui';
+import { CASE_KINDS, getJson } from '@/components/resolution/api';
 import { LoadState, useLoad } from '@/components/resolution/use-load';
 import { NewResolution } from '@/components/resolution/new-resolution';
-import { Tabs, TabPanel } from '@/components/tabs';
 
 const STATE_TABS = ['Open', 'Complete', 'Cancelled', 'All'] as const;
 type StateTab = (typeof STATE_TABS)[number];
@@ -23,218 +36,213 @@ function groupOf(item: ResolutionCase, me: string): (typeof GROUPS)[number] {
   return 'In progress';
 }
 
+/** Search and the kind filter appear only once a tab holds more than ten resolutions. */
+const FILTER_FROM = 11;
+
 export default function ResolutionsPage() {
   const { data } = useWorkspace();
   const [query, setQuery] = useState('');
-  const [companyId, setCompanyId] = useState('');
   const [kind, setKind] = useState('');
   const [state, setState] = useState<StateTab>('Open');
-  const [ownerId, setOwnerId] = useState('');
   const [creating, setCreating] = useState(false);
-  const cases = useLoad(
+  const cases = useLoad(() => getJson<{ cases: ResolutionCase[] }>('/api/resolution-cases'), []);
+  const companyName = (id: string) => data?.companies.find((c) => c.id === id)?.name || 'Company';
+  const userName = (id: string) => data?.users.find((user) => user.id === id)?.name || id;
+  const inTab = useMemo(
     () =>
-      getJson<{ cases: ResolutionCase[] }>(
-        '/api/resolution-cases' + (companyId ? `?companyId=${encodeURIComponent(companyId)}` : ''),
-      ),
-    [companyId],
+      (cases.data?.cases ?? [])
+        .filter((item) => state === 'All' || item.state === state)
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    [cases.data, state],
   );
+  const filtering = inTab.length >= FILTER_FROM;
   const rows = useMemo(() => {
+    if (!filtering) return inTab;
     const term = query.trim().toLowerCase();
-    return (cases.data?.cases ?? [])
-      .filter(
-        (item) =>
-          (!kind || item.kind === kind) &&
-          (state === 'All' || item.state === state) &&
-          (!ownerId || item.ownerId === ownerId) &&
-          (!term ||
-            [item.title, data?.companies.find((c) => c.id === item.companyId)?.name]
-              .join(' ')
-              .toLowerCase()
-              .includes(term)),
-      )
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  }, [cases.data, query, kind, state, ownerId, data]);
+    return inTab.filter(
+      (item) =>
+        (!kind || item.kind === kind) &&
+        (!term ||
+          [item.title, companyName(item.companyId), userName(item.ownerId)]
+            .join(' ')
+            .toLowerCase()
+            .includes(term)),
+    );
+  }, [inTab, filtering, query, kind, data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const list = useShowMore(rows);
   if (!data) return null;
   const caps = data.actor.capabilities;
   const canCreate = caps.includes('generate_documents') || caps.includes('prepare_job');
-  const clearFilters = () => {
-    setQuery('');
-    setKind('');
-    setOwnerId('');
-    setCompanyId('');
+  const noAccess = hasNoCompanyAccess(data.actor);
+  const narrowed = filtering && Boolean(query.trim() || kind);
+  const chooseTab = (next: StateTab) => {
+    setState(next);
+    list.reset();
   };
-  // The selected tab is named by the empty text instead.
-  const narrowed = Boolean(query || kind || ownerId || companyId);
   const emptyText = narrowed
     ? 'No matching resolutions'
-    : state === 'Open'
-      ? 'No open resolutions'
-      : state === 'Complete'
-        ? 'No complete resolutions'
-        : state === 'Cancelled'
-          ? 'No cancelled resolutions'
-          : 'No resolutions yet';
-  const userName = (id: string) => data.users.find((user) => user.id === id)?.name || id;
+    : state === 'All'
+      ? 'No resolutions'
+      : `No ${state.toLowerCase()} resolutions`;
+  const shown = list.visible;
   return (
-    <>
-      <PageHeader title="Resolutions">
-        <div className="header-actions">
-          <Link className="section-link" href="/templates">
-            Templates
-          </Link>
-          {canCreate ? (
-            <button type="button" className="primary" onClick={() => setCreating(true)}>
-              <Icon kind="plus" />
-              New resolution
-            </button>
-          ) : null}
-        </div>
-      </PageHeader>
-      {creating ? <NewResolution onCancel={() => setCreating(false)} /> : null}
-      <Tabs
-        className="section-nav"
-        activeClassName="active"
-        ariaLabel="State"
-        idPrefix="resolutions"
-        controls="resolutions-panel"
-        tabs={STATE_TABS.map((id) => ({ id, label: id }))}
-        selected={state}
-        onChange={setState}
+    <div className="resolution-list">
+      <PageHeader
+        title="Resolutions"
+        actions={
+          <>
+            <Link href="/templates">Templates</Link>
+            {canCreate && !noAccess ? (
+              <button type="button" className="link" onClick={() => setCreating(true)}>
+                New resolution
+              </button>
+            ) : null}
+          </>
+        }
       />
-      <div className="toolbar">
-        <label className="search">
-          <span className="sr-only">Search resolutions</span>
-          <Icon kind="search" />
-          <input
-            type="search"
-            value={query}
-            placeholder="Search resolutions"
-            onChange={(event) => setQuery(event.target.value)}
+      {creating ? <NewResolution onCancel={() => setCreating(false)} /> : null}
+      {noAccess ? (
+        <NoCompanyAccess admin={roleOf(caps) === 'admin'} />
+      ) : (
+        <>
+          <Tabs
+            ariaLabel="State"
+            idPrefix="resolutions"
+            controls="resolutions-panel"
+            tabs={STATE_TABS.map((id) => ({ id, label: id }))}
+            selected={state}
+            onChange={chooseTab}
           />
-        </label>
-        <label>
-          <span className="sr-only">Company</span>
-          <select value={companyId} onChange={(event) => setCompanyId(event.target.value)}>
-            <option value="">All companies</option>
-            {data.companies.map((company) => (
-              <option key={company.id} value={company.id}>
-                {company.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span className="sr-only">Kind</span>
-          <select value={kind} onChange={(event) => setKind(event.target.value)}>
-            <option value="">All kinds</option>
-            {CASE_KINDS.map((item) => (
-              <option key={item.value} value={item.value}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span className="sr-only">Owner</span>
-          <select value={ownerId} onChange={(event) => setOwnerId(event.target.value)}>
-            <option value="">All owners</option>
-            {data.users.map((user) => (
-              <option key={user.id} value={user.id}>
-                {user.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        {narrowed ? (
-          <button type="button" className="quiet" onClick={clearFilters}>
-            Clear filters
-          </button>
-        ) : null}
-      </div>
-      <TabPanel idPrefix="resolutions" tabKey={state} id="resolutions-panel">
-        <LoadState
-          loading={cases.loading && !cases.data}
-          error={cases.error}
-          reload={() => void cases.reload()}
-          label="resolutions"
-        />
-        {cases.data ? (
-          rows.length ? (
-            GROUPS.map((group) => {
-              const inGroup = rows.filter((item) => groupOf(item, data.actor.id) === group);
-              if (!inGroup.length) return null;
-              return (
-                <section className="resolution-group" key={group} aria-label={group}>
-                  <h2>{group}</h2>
-                  <div className="table-wrap">
-                    <table className="resolution-table stack-table">
-                      <caption className="sr-only">{group}</caption>
-                      <thead>
-                        <tr>
-                          <th>Resolution</th>
-                          <th>Company</th>
-                          <th>Kind</th>
-                          <th>Status</th>
-                          <th>Owner</th>
-                          <th>Updated</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {inGroup.map((item) => {
-                          const waitingOnMe =
-                            item.state === 'Open' &&
-                            item.review?.status === 'With reviewer' &&
-                            item.review.reviewerId === data.actor.id;
-                          return (
-                            <tr key={item.id}>
-                              <td title={item.title}>
-                                <Link href={'/resolutions/' + item.id}>{item.title}</Link>
-                              </td>
-                              <td data-label="Company">
-                                <Link href={'/companies/' + item.companyId}>
-                                  {data.companies.find((c) => c.id === item.companyId)?.name ||
-                                    'Company'}
-                                </Link>
-                              </td>
-                              <td data-label="Kind">{kindLabel(item.kind)}</td>
-                              <td data-label="Status">
-                                {waitingOnMe
-                                  ? 'Waiting for your review'
-                                  : caseStatus(item, userName)}
-                              </td>
-                              <td data-label="Owner">{userName(item.ownerId)}</td>
-                              <td data-label="Updated" className="nowrap">
-                                {formatDay(item.updatedAt)}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+          <TabPanel
+            idPrefix="resolutions"
+            tabKey={state}
+            id="resolutions-panel"
+            className="tabpanel"
+          >
+            <LoadState
+              loading={cases.loading && !cases.data}
+              error={cases.error}
+              reload={() => void cases.reload()}
+              label="resolutions"
+            />
+            {cases.data ? (
+              <>
+                {filtering ? (
+                  <ListFilter
+                    search={query}
+                    onSearch={(value) => {
+                      setQuery(value);
+                      list.reset();
+                    }}
+                    placeholder="Search resolutions"
+                    filter={{
+                      label: 'Kind',
+                      value: kind,
+                      onChange: (value) => {
+                        setKind(value);
+                        list.reset();
+                      },
+                      options: [{ value: '', label: 'All kinds' }, ...CASE_KINDS],
+                    }}
+                  />
+                ) : null}
+                {shown.length ? (
+                  <div className="resolution-groups">
+                    {GROUPS.map((group) => {
+                      const inGroup = shown.filter(
+                        (item) => groupOf(item, data.actor.id) === group,
+                      );
+                      if (!inGroup.length) return null;
+                      return (
+                        <section className="sec" key={group} aria-label={group}>
+                          <SectionHead title={group} />
+                          <table className="t resolution-table">
+                            <thead>
+                              <tr>
+                                <th>Resolution</th>
+                                <th>Company</th>
+                                <th>Status</th>
+                                <th>Owner</th>
+                                <th>Updated</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {inGroup.map((item) => {
+                                const waitingOnMe =
+                                  item.state === 'Open' &&
+                                  item.review?.status === 'With reviewer' &&
+                                  item.review.reviewerId === data.actor.id;
+                                return (
+                                  <tr key={item.id}>
+                                    <td className="name">
+                                      <Link href={'/resolutions/' + item.id} className="cut">
+                                        {item.title}
+                                      </Link>
+                                    </td>
+                                    <td>
+                                      <CutText text={companyName(item.companyId)} />
+                                    </td>
+                                    <td>
+                                      <CutText
+                                        text={
+                                          waitingOnMe
+                                            ? 'Waiting for your review'
+                                            : caseStatus(item, userName)
+                                        }
+                                      />
+                                    </td>
+                                    <td>
+                                      <CutText text={userName(item.ownerId)} />
+                                    </td>
+                                    <td className="date">{formatDay(item.updatedAt)}</td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </section>
+                      );
+                    })}
+                    <ShowMore
+                      shown={list.shown}
+                      total={list.total}
+                      noun="resolutions"
+                      onMore={list.more}
+                    />
                   </div>
-                </section>
-              );
-            })
-          ) : (
-            <Empty>
-              {emptyText}
-              {narrowed ? (
-                <div>
-                  <button type="button" onClick={clearFilters}>
-                    Clear filters
-                  </button>
-                </div>
-              ) : state !== 'All' ? (
-                <div>
-                  <button type="button" onClick={() => setState('All')}>
-                    Show all
-                  </button>
-                </div>
-              ) : null}
-            </Empty>
-          )
-        ) : null}
-      </TabPanel>
-    </>
+                ) : (
+                  <Empty
+                    action={
+                      narrowed ? (
+                        <button
+                          type="button"
+                          className="link"
+                          onClick={() => {
+                            setQuery('');
+                            setKind('');
+                          }}
+                        >
+                          Clear filters
+                        </button>
+                      ) : state !== 'All' ? (
+                        <button type="button" className="link" onClick={() => chooseTab('All')}>
+                          Show all
+                        </button>
+                      ) : canCreate ? (
+                        <button type="button" className="link" onClick={() => setCreating(true)}>
+                          New resolution
+                        </button>
+                      ) : null
+                    }
+                  >
+                    {emptyText}
+                  </Empty>
+                )}
+              </>
+            ) : null}
+          </TabPanel>
+        </>
+      )}
+    </div>
   );
 }

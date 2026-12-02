@@ -1,22 +1,36 @@
 'use client';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import type { OfficerEvent } from '@/domain/model';
 import type { ResolutionCase } from '@/domain/resolution/model';
+import type { HistoryArea, HistoryEntry } from '@/server/records/company-history';
 import { caseStatus } from '@/domain/resolution/cases';
-import { Empty, formatDate, formatDay, useWorkspace } from '@/components/workspace';
+import { formatDay, useWorkspace } from '@/components/workspace';
 import { UploadForm } from '@/components/forms';
 import { getJson, kindLabel } from '@/components/resolution/api';
-import { Drawer } from '@/components/resolution/drawer';
-import { LoadState, useLoad } from '@/components/resolution/use-load';
+import { useLoad } from '@/components/resolution/use-load';
+import {
+  CutText,
+  DayGroups,
+  Drawer,
+  Empty,
+  ListFilter,
+  SectionHead,
+  ShowMore,
+  timeOfDay,
+  useShowMore,
+} from '@/components/ui';
+import { LoadLine } from './feedback';
 
 /** The Resolutions tab of a company record. */
 export function CompanyResolutions({
   companyId,
   companyName,
+  onNew,
 }: {
   companyId: string;
   companyName: string;
+  /** Opens New resolution for this company; left out for someone who cannot start one. */
+  onNew?: () => void;
 }) {
   const { data } = useWorkspace();
   const resolutions = useLoad(
@@ -27,8 +41,18 @@ export function CompanyResolutions({
     [companyId],
   );
   return (
-    <>
-      <LoadState
+    <section className="sec">
+      <SectionHead
+        title="Resolutions"
+        action={
+          onNew ? (
+            <button type="button" className="link" onClick={onNew}>
+              New resolution
+            </button>
+          ) : undefined
+        }
+      />
+      <LoadLine
         loading={resolutions.loading && !resolutions.data}
         error={resolutions.error}
         reload={() => void resolutions.reload()}
@@ -36,42 +60,46 @@ export function CompanyResolutions({
       />
       {resolutions.data ? (
         resolutions.data.cases.length ? (
-          <div className="table-wrap">
-            <table className="records-table company-resolutions-table">
-              <caption className="sr-only">Resolutions for {companyName}</caption>
-              <thead>
-                <tr>
-                  <th>Resolution</th>
-                  <th>Kind</th>
-                  <th>Status</th>
-                  <th>Updated</th>
-                </tr>
-              </thead>
-              <tbody>
-                {resolutions.data.cases.map((item) => {
-                  const status = caseStatus(
-                    item,
-                    (userId) => data?.users.find((u) => u.id === userId)?.name || userId,
-                  );
-                  return (
-                    <tr key={item.id}>
-                      <td title={item.title}>
-                        <Link href={'/resolutions/' + item.id}>{item.title}</Link>
-                      </td>
-                      <td title={kindLabel(item.kind)}>{kindLabel(item.kind)}</td>
-                      <td title={status}>{status}</td>
-                      <td>{formatDay(item.updatedAt)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <table className="t">
+            <caption className="sr-only">Resolutions for {companyName}</caption>
+            <thead>
+              <tr>
+                <th>Resolution</th>
+                <th>Kind</th>
+                <th>Status</th>
+                <th>Updated</th>
+              </tr>
+            </thead>
+            <tbody>
+              {resolutions.data.cases.map((item) => {
+                const status = caseStatus(
+                  item,
+                  (userId) => data?.users.find((u) => u.id === userId)?.name || userId,
+                );
+                return (
+                  <tr key={item.id}>
+                    <td className="name">
+                      <Link href={'/resolutions/' + item.id}>
+                        <CutText text={item.title} />
+                      </Link>
+                    </td>
+                    <td>
+                      <CutText text={kindLabel(item.kind)} />
+                    </td>
+                    <td>
+                      <CutText text={status} />
+                    </td>
+                    <td>{formatDay(item.updatedAt)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         ) : (
           <Empty>No resolutions</Empty>
         )
       ) : null}
-    </>
+    </section>
   );
 }
 
@@ -83,38 +111,41 @@ export function CompanyDocuments({ companyId }: { companyId: string }) {
   const documents = data.documents.filter((d) => d.companyId === companyId);
   const canUpload = data.actor.capabilities.includes('prepare_job');
   return (
-    <>
-      {canUpload ? (
-        <div className="record-toolbar record-toolbar-end">
-          <button type="button" onClick={() => setUploading(true)}>
-            Upload document
-          </button>
-        </div>
-      ) : null}
+    <section className="sec">
+      <SectionHead
+        title="Documents"
+        action={
+          canUpload ? (
+            <button type="button" className="link" onClick={() => setUploading(true)}>
+              Upload document
+            </button>
+          ) : undefined
+        }
+      />
       {documents.length ? (
-        <div className="table-wrap">
-          <table className="records-table company-documents-table">
-            <caption className="sr-only">Documents</caption>
-            <thead>
-              <tr>
-                <th>Document</th>
-                <th>File</th>
-                <th>Uploaded</th>
+        <table className="t">
+          <caption className="sr-only">Documents</caption>
+          <thead>
+            <tr>
+              <th>Document</th>
+              <th>Source</th>
+              <th>Added</th>
+            </tr>
+          </thead>
+          <tbody>
+            {documents.map((document) => (
+              <tr key={document.id}>
+                <td className="name">
+                  <a href={'/api/documents/' + document.id}>
+                    <CutText text={document.title} />
+                  </a>
+                </td>
+                <td>{document.generationId ? 'Generated' : 'Uploaded'}</td>
+                <td>{formatDay(document.createdAt)}</td>
               </tr>
-            </thead>
-            <tbody>
-              {documents.map((document) => (
-                <tr key={document.id}>
-                  <td title={document.title}>
-                    <a href={'/api/documents/' + document.id}>{document.title}</a>
-                  </td>
-                  <td title={document.originalName}>{document.originalName}</td>
-                  <td>{formatDay(document.createdAt)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </table>
       ) : (
         <Empty>No documents</Empty>
       )}
@@ -123,51 +154,120 @@ export function CompanyDocuments({ companyId }: { companyId: string }) {
           <UploadForm companyId={companyId} />
         </Drawer>
       ) : null}
-    </>
+    </section>
   );
 }
 
-/** The History tab of a company record: officer events with their source evidence. */
+/** Search and the area filter appear only on a history longer than this. */
+const FILTER_FROM = 10;
+
+/**
+ * The History tab: every change to the company in plain words, grouped by day, newest first.
+ * Each day is its own table on one column grid; search and the area filter sit once above the
+ * first day when the history is long.
+ */
 export function CompanyHistory({ companyId }: { companyId: string }) {
-  const { data } = useWorkspace();
-  const record = useLoad(
-    () => getJson<{ events?: OfficerEvent[] }>('/api/companies/' + encodeURIComponent(companyId)),
+  const history = useLoad(
+    () =>
+      getJson<{ entries: HistoryEntry[]; truncated: boolean }>(
+        `/api/companies/${encodeURIComponent(companyId)}/history`,
+      ),
     [companyId],
+  );
+  const [query, setQuery] = useState('');
+  const [area, setArea] = useState('');
+  const all = history.data?.entries;
+  const term = query.trim().toLowerCase();
+  const matching = useMemo(
+    () =>
+      (all ?? []).filter(
+        (e) =>
+          (!area || e.area === area) &&
+          (!term || `${e.change} ${e.area} ${e.by}`.toLowerCase().includes(term)),
+      ),
+    [all, area, term],
+  );
+  const list = useShowMore(matching);
+  const areas = useMemo(
+    () => [...new Set((all ?? []).map((e) => e.area))].sort() as HistoryArea[],
+    [all],
   );
   return (
     <>
-      <LoadState
-        loading={record.loading && !record.data}
-        error={record.error}
-        reload={() => void record.reload()}
+      <LoadLine
+        loading={history.loading && !history.data}
+        error={history.error}
+        reload={() => void history.reload()}
         label="history"
       />
-      {record.data ? (
-        record.data.events?.length ? (
-          <ul className="list-plain record-history">
-            {record.data.events.map((event) => (
-              <li key={event.id}>
-                <strong>{event.personName}</strong>,{' '}
-                <span className="event-route">{event.route.replaceAll('_', ' ')}</span>
-                <p className="metadata">
-                  Effective {formatDate(event.effectiveDate)}, entered {formatDay(event.recordedAt)}
-                </p>
-                {event.evidenceIds
-                  .filter((evidenceId) => data?.documents.some((d) => d.id === evidenceId))
-                  .map((evidenceId) => (
-                    <a
-                      className="evidence-link"
-                      key={evidenceId}
-                      href={'/api/documents/' + evidenceId}
-                    >
-                      View source evidence
-                    </a>
-                  ))}
-              </li>
-            ))}
-          </ul>
+      {all ? (
+        all.length ? (
+          <>
+            {all.length > FILTER_FROM ? (
+              <ListFilter
+                search={query}
+                onSearch={(value) => {
+                  setQuery(value);
+                  list.reset();
+                }}
+                placeholder="Search history"
+                filter={{
+                  label: 'Area',
+                  value: area,
+                  onChange: (value) => {
+                    setArea(value);
+                    list.reset();
+                  },
+                  options: [
+                    { value: '', label: 'All changes' },
+                    ...areas.map((a) => ({ value: a, label: a })),
+                  ],
+                }}
+              />
+            ) : null}
+            {matching.length ? (
+              <DayGroups
+                items={list.visible}
+                when={(e) => e.at}
+                render={(entries) => (
+                  <table className="t">
+                    <thead>
+                      <tr>
+                        <th>Change</th>
+                        <th>Area</th>
+                        <th>When</th>
+                        <th>By</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {entries.map((e) => (
+                        <tr key={e.id}>
+                          <td>
+                            <CutText text={e.change} />
+                          </td>
+                          <td>{e.area}</td>
+                          <td className="tabular">{timeOfDay(e.at)}</td>
+                          <td>
+                            <CutText text={e.by} />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              />
+            ) : (
+              <Empty>No matching changes</Empty>
+            )}
+            <ShowMore shown={list.shown} total={list.total} noun="changes" onMore={list.more} />
+            {history.data?.truncated && list.shown >= list.total ? (
+              <p className="moreline">
+                <span>Older changes are in the Audit log</span>
+              </p>
+            ) : null}
+          </>
         ) : (
-          <Empty>No history yet</Empty>
+          <Empty>No changes</Empty>
         )
       ) : null}
     </>

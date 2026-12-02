@@ -1,7 +1,7 @@
 'use client';
 import { canLeaveEditing } from '@/components/edit-guard';
-import { useState } from 'react';
-import { Drawer } from './resolution/drawer';
+import { useEffect, useRef, useState } from 'react';
+import { Drawer, Message } from '@/components/ui';
 import { GuidedForm } from './guided-form';
 import type { Person, RelationshipRole } from '@/domain/resolution/model';
 import { INDUSTRIES, MONTHS } from '@/domain/company';
@@ -31,7 +31,8 @@ export function NewCompany({
   onSaved,
   onClose,
 }: {
-  onSaved: () => Promise<void>;
+  /** Called with the new company's id once it is created. */
+  onSaved: (id: string) => Promise<void>;
   onClose: () => void;
 }) {
   const existing = useLoad(() => getJson<{ people: Person[] }>('/api/people'), []);
@@ -39,6 +40,12 @@ export function NewCompany({
   const [month, setMonth] = useState('12');
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
+  const legalName = useRef<HTMLInputElement>(null);
+  // The drawer opens on its first business field, not on Close. This runs after the drawer's own
+  // effect has opened the dialog (a parent's effects run after its children's).
+  useEffect(() => {
+    legalName.current?.focus();
+  }, []);
   const days = new Date(2024, Number(month), 0).getDate();
   const update = (key: string, patch: Partial<Row>) =>
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
@@ -69,7 +76,7 @@ export function NewCompany({
           try {
             if (rows.some((row) => row.pick.name.trim()) && !existing.data)
               throw new Error('Wait for the people list to load, then try again.');
-            await request('/api/companies', {
+            const created = await request<{ id: string }>('/api/companies', {
               name: values.name,
               registrationNumber: values.registrationNumber,
               incorporationDate: values.incorporationDate,
@@ -87,7 +94,7 @@ export function NewCompany({
               requestId: crypto.randomUUID(),
             });
             form.dataset.dirty = 'false';
-            await onSaved();
+            await onSaved(created.id);
           } catch (e) {
             setError(e instanceof Error ? e.message : 'Company could not be created');
           } finally {
@@ -101,7 +108,7 @@ export function NewCompany({
               <div className="form-grid">
                 <label>
                   Legal name
-                  <input name="name" required />
+                  <input ref={legalName} name="name" required />
                 </label>
                 <label>
                   Registration number
@@ -214,7 +221,7 @@ export function NewCompany({
                     </div>
                     <button
                       type="button"
-                      className="quiet"
+                      className="link"
                       aria-label={`Remove ${row.pick.name || 'this person'}`}
                       onClick={() => setRows((current) => current.filter((r) => r.key !== row.key))}
                     >
@@ -230,11 +237,7 @@ export function NewCompany({
           },
         ]}
       >
-        {error ? (
-          <div className="feedback error" role="alert">
-            {error}
-          </div>
-        ) : null}
+        {error ? <Message kind="failure">{error}</Message> : null}
       </GuidedForm>
     </Drawer>
   );

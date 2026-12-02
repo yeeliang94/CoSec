@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Person } from '@/domain/resolution/model';
 import { getJson } from '@/components/resolution/api';
+import { Field } from '@/components/ui';
 
 /** What a search result reads as in the list: enough to tell namesakes apart. */
 export const optionText = (p: Pick<Person, 'id' | 'fullName'>) =>
@@ -93,27 +94,28 @@ export function HolderPicker({
     );
   }, [text, value]);
   return (
-    <label>
-      {label}
-      <input
-        ref={input}
-        list={listId}
-        autoComplete="off"
-        required={required}
-        placeholder="Type a name"
-        value={text}
-        onChange={(event) => {
-          const next = event.target.value;
-          const picked = pickFrom(results, next);
-          setText(picked ? picked.fullName : next);
-          onChange(picked?.id ?? '', picked?.fullName ?? '');
-        }}
-      />
+    <>
+      <Field label={label}>
+        <input
+          ref={input}
+          list={listId}
+          autoComplete="off"
+          required={required}
+          placeholder="Type a name"
+          value={text}
+          onChange={(event) => {
+            const next = event.target.value;
+            const picked = pickFrom(results, next);
+            setText(picked ? picked.fullName : next);
+            onChange(picked?.id ?? '', picked?.fullName ?? '');
+          }}
+        />
+      </Field>
       <datalist id={listId}>
         {results.map((p) => (
           <option key={p.id} value={optionText(p)} />
         ))}
       </datalist>
-    </label>
+    </>
   );
 }

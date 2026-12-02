@@ -35,18 +35,6 @@
   font-weight: 500;
   color: var(--primary);
 }
-.records-table .row-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-lg);
-}
-.records-table .row-actions .text-button {
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  font-size: var(--text-small);
-  font-weight: 500;
-}
 .records-table .col-person,
 .records-table .col-role {
   width: 26%;
@@ -71,52 +59,12 @@
   width: 18%;
 }
 
-/* Company list */
-.companies-table th:nth-child(1) {
-  width: 28%;
-}
-.companies-table th:nth-child(2) {
-  width: 15%;
-}
-.companies-table th:nth-child(3) {
-  width: 12%;
-}
-.companies-table th:nth-child(4) {
-  width: 13%;
-}
-.companies-table th:nth-child(5) {
-  width: 14%;
-}
-.companies-table th:nth-child(6) {
-  width: 18%;
-}
-
-/* Company record: tabs, then a main column and the details panel */
-.record-tabs {
-  margin-bottom: 0;
-}
-.company-split {
-  padding-top: var(--space-section);
-  grid-template-columns: minmax(0, 1fr) 320px;
-  gap: 48px;
-}
-.company-split .detail-aside {
-  padding-left: 40px;
-}
-.record-panel .section + .section {
-  margin-top: 52px;
-  padding-top: 0;
-  border-top: 0;
-}
 .record-toolbar {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--space-lg);
   margin-bottom: var(--space-md);
-}
-.record-toolbar-end {
-  justify-content: flex-end;
 }
 .record-toolbar-date {
   display: flex;
@@ -145,37 +93,76 @@
   font-size: var(--text-small);
   font-weight: 500;
 }
-.record-history .evidence-link {
-  display: inline-block;
-  margin-top: var(--space-xs);
-  font-size: var(--text-small);
+/* Company list and company record (DESIGN.md Layout, "Record pages"; prototype sections 1 to 4) */
+.pagehead + .companies-list {
+  margin-top: 16px;
+}
+.company-record > .pagehead + .tabs {
+  margin-top: 24px;
+}
+.company-record .tabpanel > .msg + .sec {
+  margin-top: 24px;
+}
+.company-record .tabpanel > .lf + .days {
+  margin-top: 24px;
+}
+.company-record .tabular,
+.companies-list .tabular {
+  font-variant-numeric: tabular-nums;
+}
+/* An empty section inside a record stands in for its table: two rows high, not a whole page. */
+.company-record .sec .empty {
+  min-height: 88px;
+}
+.loading-line {
+  margin: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+}
+/* A status cell that ends in the row's menu: the words cut short, the menu at the right end. */
+.t td .cellrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.t td .cellrow > .cut,
+.t td .cellrow > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.t td .cellrow > .hint-host {
+  min-width: 0;
+}
+.sechead > .link + .menu,
+.sechead > button.link {
+  flex: none;
 }
 
-/* Resolution settings */
-.dated-table th:nth-child(1) {
-  width: 26%;
+/* Long drawer forms: groups with a 16px heading, 32px apart (DESIGN.md Space) */
+.company-form {
+  display: flex;
+  flex-direction: column;
 }
-.dated-table th:nth-child(2) {
-  width: 34%;
+.company-form > .msg {
+  margin-bottom: 24px;
 }
-.dated-table th:nth-child(3) {
-  width: 18%;
+.company-form > .sec + .add-row,
+.company-form > .add-row + .sec {
+  margin-top: 16px;
 }
-.dated-table th:nth-child(4) {
-  width: 22%;
+.company-form > .check + .sec {
+  margin-top: 16px;
 }
-.records-table .dated-history td {
-  padding-left: 0;
-  white-space: normal;
-  color: var(--muted);
-  font-size: var(--text-small);
-  overflow-wrap: anywhere;
-}
-.dated-history .compact-list {
+.add-row {
   margin: 0;
 }
-.dated-status {
-  margin-top: var(--space-md);
+.dd.missing .dd-btn {
+  border-color: var(--danger);
 }
 
 /* Paired short fields in a drawer form */

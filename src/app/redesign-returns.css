@@ -43,117 +43,188 @@ textarea.missing {
   padding-left: var(--space-section);
 }
 
-/* Annual returns list and the return workspace */
-.results-line {
-  margin: 0 0 0 auto;
-  color: var(--muted);
-  font-size: var(--text-meta);
+/* Annual returns list and the return workspace (DESIGN.md "Annual return", prototype section 8).
+   Steps 4, 8, 16, 24, 32 only; colours are tokens. */
+
+/* The list page: 24px from the title to the tabs, as in the approved prototype */
+.ar-listpage > .pagehead + .tabs,
+.ar-listpage > .pagehead + .empty {
+  margin-top: 24px;
 }
-.danger-text {
+
+/* Lists: groups by due date, 32px apart; figures in tabular digits; overdue in red */
+.ar-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+.ar-groups > .sec + .sec {
+  margin-top: 0;
+}
+.lf + .ar-groups,
+.lf + .t {
+  margin-top: 16px;
+}
+.ar-fig {
+  font-variant-numeric: tabular-nums;
+}
+.t td.ar-overdue {
   color: var(--danger);
 }
-.ok-line {
-  margin: var(--space-md) 0 0;
-  color: var(--success);
-}
-.records-table .total-row td {
-  font-weight: 600;
-}
-.plain-steps {
-  margin: var(--space-sm) 0 var(--space-lg);
-  padding-left: var(--space-xl);
-}
-.plain-steps li + li {
-  margin-top: var(--space-xs);
-}
-.return-layout {
-  display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  gap: 48px;
-  margin-top: var(--space-section);
-}
-.return-steps ol {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  position: sticky;
-  top: var(--space-section);
-}
-.return-steps button {
-  display: flex;
+/* A link or button that opens a row fills its cell, so a long name can be cut with a hint. */
+.t .ar-open {
+  display: block;
   width: 100%;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-sm);
-  min-height: 36px;
-  padding: 0 var(--space-md);
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--ink);
+  min-height: 0;
+  padding: 0;
   text-align: left;
+  font-weight: inherit;
 }
-.return-steps button:hover {
-  background: var(--row-hover);
-}
-.return-steps button.active {
-  background: var(--selection);
+/* A return not started yet opens Start annual return; it reads like the started ones' links. */
+.t td:first-child > button.ar-open {
+  color: inherit;
   font-weight: 600;
+  text-decoration: none;
 }
-.return-body {
+.t td:first-child > button.ar-open:hover {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--control-line);
+}
+
+/* Working screen: header, then the step list beside the step, then the fixed bar. The page does
+   not scroll; the step list and the step each scroll on their own. */
+.ar-work {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ar-head {
+  flex: none;
+  padding: 24px 32px 0;
+}
+.ar-head .msg,
+.ar-head .ar-loading {
+  margin-top: 24px;
+}
+.ar-unavailable {
+  padding: 24px 32px;
+}
+.ar-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 32px;
+  padding: 24px 32px 0;
+}
+.ar-body > .steplist {
+  flex: none;
+  width: 220px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.ar-content {
+  flex: 1;
   min-width: 0;
-  max-width: 1040px;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding-bottom: 24px;
 }
-.return-body > h2 {
-  margin: 0 0 var(--space-lg);
+.ar-stephead {
+  margin: 0;
   font-size: var(--text-section);
 }
-.return-body h3 {
-  margin: var(--space-section) 0 var(--space-md);
-  font-size: var(--text-body);
+.ar-stephead + * {
+  margin-top: 16px;
 }
-.return-bar {
+.ar-issues + .ar-step {
+  margin-top: 24px;
+}
+.ar-issues.disc .disc-body > .msg + .msg,
+.ar-issues > .msg + .msg {
+  margin-top: 0;
+}
+.ar-step,
+.ar-form {
   display: flex;
-  justify-content: space-between;
-  margin-top: 48px;
-  padding-top: var(--space-lg);
-  border-top: 1px solid var(--border);
+  flex-direction: column;
+  gap: 32px;
 }
-.return-issues {
-  list-style: none;
-  margin: 0 0 var(--space-section);
-  padding: 0;
+.ar-step > .sec + .sec,
+.ar-form > .sec + .sec {
+  margin-top: 0;
 }
-.return-issues > .warning-line {
-  margin: 0;
-  padding: var(--space-xs) 0;
+.ar-bar {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 16px 32px;
+  border-top: 1px solid var(--line);
 }
-.return-form {
-  margin-top: var(--space-section);
+
+/* Answer tables: compact right-aligned inputs in the kind columns, a muted group line */
+.t tr.ar-inrow td.ctl {
+  padding-top: 0;
+  padding-bottom: 0;
 }
-.return-facts dd {
-  white-space: normal;
-}
-.answers-table input {
+.t input.ar-amount {
   width: 100%;
   min-width: 0;
+  min-height: 28px;
+  height: 28px;
+  padding: 0 8px;
 }
-.fixed-answer {
-  display: grid;
-  gap: var(--space-xs);
+input.ar-amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
-/* The question reads like a field label; the answer below it stays body text. */
-.fixed-answer > span:first-child {
-  font-size: var(--text-small);
-  font-weight: 500;
+.t tr.ar-grouprow td {
+  color: var(--muted);
 }
-.upload-row {
+.t tbody tr.ar-grouprow:hover td {
+  background: none;
+}
+.t td.ctl .ar-compact {
+  width: 100%;
+}
+.t td.ctl .ar-compact .dd-btn {
+  width: 100%;
+  min-height: 28px;
+  height: 28px;
+  padding: 0 8px;
+}
+
+/* A value that is shown, not edited, inside a form */
+.ar-fixed {
+  min-height: 36px;
   display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--space-md);
-  margin-top: var(--space-lg);
+  align-items: center;
 }
-.filing-table td:first-child {
-  width: 40%;
+
+/* Check and download */
+.ar-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.ar-stack > .field,
+.ar-stack > .btnrow {
+  max-width: var(--form-measure);
+}
+.ar-stack > .disc,
+.ar-stack > .msg + .msg {
+  margin-top: 0;
+}
+.ar-numbered {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: decimal inside;
+}
+.sechead + .ar-numbered {
+  margin-top: 8px;
 }

@@ -2,8 +2,8 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { BackLink, formatDay, useDocumentTitle, useWorkspace } from '@/components/workspace';
-import { WarningLine } from '@/components/warning-line';
+import { formatDay, useDocumentTitle, useWorkspace } from '@/components/workspace';
+import { BackLink, Drawer, Dropdown, Field, Hint, Message, StepList } from '@/components/ui';
 import { errorText, getJson, postJson } from '@/components/resolution/api';
 import { LoadState, useLoad } from '@/components/resolution/use-load';
 import type { CompanyDetail } from '@/components/imports/types';
@@ -15,7 +15,6 @@ import {
 } from '@/domain/ar1/company';
 import { openQuestions, type Source, type Suggestion } from '@/domain/imports';
 import { particularLabel, particularOptions } from '@/domain/resolution/particulars';
-import { Drawer } from '@/components/resolution/drawer';
 import type { ParticularKey } from '@/domain/resolution/model';
 
 const CORE_LABELS: Record<string, string> = {
@@ -142,6 +141,15 @@ function Review() {
     act({ action: 'set_use', expectedRevision: d!.row.revision, suggestionIds: ids, use });
   const reviewable = d && ['Ready', 'Needs answer'].includes(d.row.status);
   const unplaced = d?.row.files.some((f) => f.result === 'Another company');
+  const applyOff = !d
+    ? ''
+    : open.length
+      ? 'Answer the open questions first'
+      : unplaced
+        ? 'Place the files that look like another company first'
+        : !reviewable || d.row.status !== 'Ready'
+          ? 'Wait until reading finishes'
+          : '';
   const changedSince =
     d?.current &&
     d.row.run.seen &&
@@ -151,94 +159,78 @@ function Review() {
   return (
     <div className="import-review">
       <header className="import-review-header">
-        <BackLink href={`/companies/imports/${id}`} label={d?.batch.name ?? 'Import'} />
+        <BackLink href={`/companies/imports/${id}`}>{d?.batch.name ?? 'Import'}</BackLink>
         <div className="import-review-title">
-          <h1>
-            {d?.row.name ?? 'Company'}
-            {d?.row.registrationNumber ? (
-              <span className="record-number">{d.row.registrationNumber}</span>
-            ) : null}
-          </h1>
+          <h1>{d?.row.name ?? 'Company'}</h1>
           {d ? (
-            <div className="header-actions">
-              <Link className="button" href={`/companies/imports/${id}`}>
-                Leave for later
-              </Link>
-              <button
-                type="button"
-                className="primary"
-                disabled={!reviewable || open.length > 0 || d.row.status !== 'Ready' || unplaced}
-                onClick={() => setApplying(true)}
-              >
-                Apply to records
-              </button>
+            <div className="pagehead-actions">
+              <Link href={`/companies/imports/${id}`}>Leave for later</Link>
+              <Hint text={applyOff} disabled={!applyOff}>
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={Boolean(applyOff)}
+                  onClick={() => setApplying(true)}
+                >
+                  Apply to records
+                </button>
+              </Hint>
             </div>
           ) : null}
         </div>
+        {d?.row.registrationNumber ? <p className="regno">{d.row.registrationNumber}</p> : null}
         {d && open.length ? (
-          <WarningLine
+          <Message
             action={
               step !== 'questions' ? (
-                <button type="button" className="section-link" onClick={() => goto('questions')}>
+                <button type="button" className="link" onClick={() => goto('questions')}>
                   Answer
                 </button>
               ) : null
             }
           >
             {open.length} {open.length === 1 ? 'question needs' : 'questions need'} your answer
-            before this company can be applied.
-          </WarningLine>
+          </Message>
         ) : null}
         {d && (d.row.status === 'Waiting' || d.row.status === 'Reading') ? (
-          <WarningLine
+          <Message
             action={
-              <button type="button" className="section-link" onClick={() => void detail.reload()}>
+              <button type="button" className="link" onClick={() => void detail.reload()}>
                 Refresh
               </button>
             }
           >
-            This company is being read again with your answers or new files.
-          </WarningLine>
+            Being read again
+          </Message>
         ) : null}
         {d?.row.status === 'Could not finish' ? (
-          <WarningLine
-            blocking
+          <Message
+            kind="blocker"
             action={
               <button
                 type="button"
-                className="section-link"
+                className="link"
                 onClick={() => void act({ action: 'run_again', expectedRevision: d.row.revision })}
               >
                 Run again
               </button>
             }
           >
-            {d.row.run.error ?? 'Reading could not finish.'}
-          </WarningLine>
+            {d.row.run.error ?? 'Reading could not finish'}
+          </Message>
         ) : null}
         {unplaced ? (
-          <WarningLine
-            blocking
-            action={
-              <Link className="section-link" href={`/companies/imports/${id}`}>
-                Place files
-              </Link>
-            }
+          <Message
+            kind="blocker"
+            action={<Link href={`/companies/imports/${id}`}>Place files</Link>}
           >
-            Some files look like they belong to another company. Place them before applying.
-          </WarningLine>
+            Some files look like another company
+          </Message>
         ) : null}
         {changedSince ? (
-          <WarningLine>
-            The company record changed in the app after these files were read. Check the In the app
-            column.
-          </WarningLine>
+          <Message>Company record changed since these files were read</Message>
         ) : null}
-        {error ? (
-          <p className="feedback error" role="alert">
-            {error}
-          </p>
-        ) : null}
+        {error ? <Message kind="failure">{error}</Message> : null}
       </header>
       <LoadState
         loading={detail.loading && !d}
@@ -248,40 +240,22 @@ function Review() {
       />
       {d ? (
         <div className="import-review-body">
-          <nav className="import-steps" aria-label="Import sections">
-            {STEPS.map(([key, label]) => {
-              const warn =
-                key === 'questions'
-                  ? open.length > 0
-                  : key === 'people'
-                    ? Object.values(d.matches).some((m) => m.some((x) => !x.visible))
-                    : false;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  aria-current={key === step ? 'step' : undefined}
-                  onClick={() => goto(key)}
-                >
-                  {label}
-                  {warn ? (
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      role="img"
-                      aria-label="Needs your attention"
-                    >
-                      <path d="M12 3 2 20h20L12 3zM12 10v4M12 17h.01" />
-                    </svg>
-                  ) : null}
-                </button>
-              );
-            })}
-          </nav>
+          <div className="import-steps">
+            <StepList
+              ariaLabel="Import sections"
+              current={step}
+              onSelect={(key) => goto(key as Step)}
+              steps={STEPS.map(([key, label]) => {
+                const missing =
+                  key === 'questions'
+                    ? open.length > 0
+                    : key === 'people'
+                      ? Object.values(d.matches).some((m) => m.some((x) => !x.visible))
+                      : false;
+                return { id: key, label, missing, missingText: 'Needs your attention' };
+              })}
+            />
+          </div>
           <section className="import-review-main" aria-label={STEPS[index][1]}>
             <div className="import-review-scroll">
               <StepBody
@@ -595,13 +569,15 @@ function StepBody({
             empty
           )}
           {differs ? (
-            <WarningLine>
-              The name, number, dates and activity of an existing company are not changed by an
-              import. Check any difference on the company page.
-            </WarningLine>
+            <Message>
+              <span className="import-hinted">
+                Core details differ from the company record
+                <Hint text="An import never changes an existing company's name, number, dates or activity. Check any difference on the company page." />
+              </span>
+            </Message>
           ) : null}
           {missing.length ? (
-            <WarningLine blocking>A new company needs: {missing.join(', ')}.</WarningLine>
+            <Message kind="blocker">New company needs {missing.join(', ')}</Message>
           ) : null}
           {reviewable ? (
             <ValueForm
@@ -684,31 +660,31 @@ function StepBody({
                     <td className="tabular">{p.values.identityNumber ?? ''}</td>
                     {sameName(p).length && !(d.matches[p.ref] ?? []).length ? (
                       <td>
-                        <select
+                        <Dropdown
                           aria-label={`Is ${p.fullName} someone already in the app?`}
                           value={p.linkTo === undefined ? '' : (p.linkTo ?? 'new')}
                           disabled={!reviewable}
-                          onChange={(e) =>
+                          placeholder="Same name in the app"
+                          options={[
+                            ...sameName(p).map((m) => ({
+                              value: m.personId,
+                              label: `Same as ${m.fullName}`,
+                            })),
+                            {
+                              value: 'new',
+                              label:
+                                p.personKind === 'organisation' ? 'New organisation' : 'New person',
+                            },
+                          ]}
+                          onChange={(value) =>
                             void act({
                               action: 'set_link',
                               expectedRevision: d.row.revision,
                               suggestionId: p.id,
-                              personId: e.target.value === 'new' ? null : e.target.value,
+                              personId: value === 'new' ? null : value,
                             })
                           }
-                        >
-                          {p.linkTo === undefined ? (
-                            <option value="">Same name in the app</option>
-                          ) : null}
-                          {sameName(p).map((m) => (
-                            <option key={m.personId} value={m.personId}>
-                              Same as {m.fullName}
-                            </option>
-                          ))}
-                          <option value="new">
-                            {p.personKind === 'organisation' ? 'New organisation' : 'New person'}
-                          </option>
-                        </select>
+                        />
                       </td>
                     ) : (
                       <td className={inApp(p).startsWith('In a company') ? 'blocked' : undefined}>
@@ -724,10 +700,12 @@ function StepBody({
             empty
           )}
           {people.some((p) => inApp(p).startsWith('In a company')) ? (
-            <WarningLine blocking>
-              Someone here is already in the app, linked to a company you cannot open. Ask an admin
-              for access before applying.
-            </WarningLine>
+            <Message kind="blocker">
+              <span className="import-hinted">
+                Someone here is linked to a company you cannot open
+                <Hint text="Ask an administrator for access to that company before applying." />
+              </span>
+            </Message>
           ) : null}
         </section>
         <PersonDetails people={people} d={d} />
@@ -775,10 +753,12 @@ function StepBody({
             empty
           )}
           {roles.some((r) => !nameOf(r.personRef)) ? (
-            <WarningLine blocking>
-              A role names a person the files did not describe. Untick it, or run this company
-              again.
-            </WarningLine>
+            <Message kind="blocker">
+              <span className="import-hinted">
+                A role names an undescribed person
+                <Hint text="Untick the role, or run this company again." />
+              </span>
+            </Message>
           ) : null}
         </section>
       </>
@@ -798,9 +778,7 @@ function StepBody({
       <section>
         <h2>Shares</h2>
         {d.current?.shareEntries ? (
-          <WarningLine>
-            This company already keeps a share register, so these holdings will not be added.
-          </WarningLine>
+          <Message>Share register exists, holdings will not be added</Message>
         ) : null}
         {holdings.length ? (
           <table className="records-table import-values">
@@ -923,7 +901,7 @@ function StepBody({
                 {f.storageKey ? (
                   <button
                     type="button"
-                    className="section-link"
+                    className="link"
                     onClick={() => setSource({ fileId: f.id, page: 1, quote: '' })}
                   >
                     {f.name}
@@ -974,7 +952,7 @@ function Question({
         <legend className="sr-only">{q.text}</legend>
         {q.choices.map((c, i) => (
           <div className="option-row" key={i}>
-            <label className="inline">
+            <label className="check">
               <input
                 type="radio"
                 name={q.id}
@@ -985,11 +963,7 @@ function Question({
               {q.suggested === i ? ' (suggested)' : ''}
             </label>
             {c.source ? (
-              <button
-                type="button"
-                className="section-link evidence"
-                onClick={() => setSource(c.source!)}
-              >
+              <button type="button" className="link evidence" onClick={() => setSource(c.source!)}>
                 {files.get(c.source.fileId)?.name ?? 'Source'}
                 {c.source.page ? `, p. ${c.source.page}` : ''}
               </button>
@@ -1006,7 +980,7 @@ function Question({
           />
         </label>
       </fieldset>
-      <div className="actions">
+      <div className="btnrow">
         <button
           type="button"
           disabled={!reviewable || pending || (choice === null && !text.trim())}
@@ -1073,9 +1047,9 @@ function SourcePanel({
             {!file.storageKey ? (
               <p className="import-source-empty">This file is no longer kept.</p>
             ) : !canSeeIdentity ? (
-              <WarningLine>The source page needs permission to view identity details.</WarningLine>
+              <Message>Needs permission to view identity details</Message>
             ) : error ? (
-              <p className="feedback error">{error}</p>
+              <Message kind="failure">{error}</Message>
             ) : !page ? (
               <p className="import-source-empty">Opening the page…</p>
             ) : page.visual && file.kind === 'image' ? (
@@ -1230,7 +1204,7 @@ function ApplyDialog({
               </tbody>
             </table>
             {p.missing.length ? (
-              <WarningLine blocking>A new company needs: {p.missing.join(', ')}.</WarningLine>
+              <Message kind="blocker">New company needs {p.missing.join(', ')}</Message>
             ) : null}
             <p>
               {isNew
@@ -1240,11 +1214,7 @@ function ApplyDialog({
             <p>Either everything here is saved or nothing is.</p>
           </>
         )}
-        {error ? (
-          <p className="feedback error" role="alert">
-            {error}
-          </p>
-        ) : null}
+        {error ? <Message kind="failure">{error}</Message> : null}
       </div>
       <div className="import-apply-actions">
         {skipped ? (
@@ -1287,7 +1257,7 @@ function ValueForm({
   if (!keys.length) return null;
   return (
     <form
-      className="import-value-form"
+      className="form import-value-form"
       onSubmit={async (e) => {
         e.preventDefault();
         setPending(true);
@@ -1299,24 +1269,19 @@ function ValueForm({
         setPending(false);
       }}
     >
-      <label>
-        Field
-        <select value={key} onChange={(e) => setKey(e.target.value)}>
-          {keys.map((k) => (
-            <option key={k} value={k}>
-              {fieldLabel(k)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Value
+      <Field label="Field">
+        <Dropdown
+          options={keys.map((k) => ({ value: k, label: fieldLabel(k) }))}
+          value={key}
+          onChange={setKey}
+        />
+      </Field>
+      <Field label="Value">
         <input value={value} onChange={(e) => setValue(e.target.value)} required maxLength={2000} />
-      </label>
-      <label>
-        Applies from
+      </Field>
+      <Field label="Applies from">
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-      </label>
+      </Field>
       <button type="submit" disabled={pending || !value.trim()}>
         {pending ? 'Saving…' : 'Save value'}
       </button>
@@ -1543,9 +1508,28 @@ function CorrectDrawer({
   const file = files.get(s.source.fileId);
   const dirty = defs.some((f) => (values[f.key] ?? '') !== (initial[f.key] ?? ''));
   return (
-    <Drawer title={title} onClose={onClose}>
+    <Drawer
+      title={title}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="submit"
+            form="import-correct"
+            className="primary"
+            disabled={pending || !dirty}
+          >
+            {pending ? 'Saving…' : 'Save correction'}
+          </button>
+        </>
+      }
+    >
       <form
-        className="import-correct-form"
+        id="import-correct"
+        className="form"
         data-dirty={dirty ? 'true' : 'false'}
         onSubmit={async (e) => {
           e.preventDefault();
@@ -1559,22 +1543,18 @@ function CorrectDrawer({
         }}
       >
         {defs.map((f) => (
-          <label key={f.key} className={f.wide ? 'wide' : undefined}>
-            {f.label}
+          <Field key={f.key} label={f.label}>
             {f.type === 'select' ? (
-              <select
+              <Dropdown
                 value={values[f.key] ?? ''}
-                onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
-              >
-                {f.options!.includes(values[f.key] ?? '') ? null : (
-                  <option value={values[f.key] ?? ''}>{values[f.key] ?? ''}</option>
-                )}
-                {f.options!.map((o) => (
-                  <option key={o} value={o}>
-                    {optionLabel(f.key, o)}
-                  </option>
-                ))}
-              </select>
+                onChange={(value) => setValues({ ...values, [f.key]: value })}
+                options={[
+                  ...(f.options!.includes(values[f.key] ?? '') || !values[f.key]
+                    ? []
+                    : [{ value: values[f.key]!, label: values[f.key]! }]),
+                  ...f.options!.map((o) => ({ value: o, label: optionLabel(f.key, o) })),
+                ]}
+              />
             ) : (
               <input
                 type={f.type === 'date' ? 'date' : 'text'}
@@ -1584,22 +1564,14 @@ function CorrectDrawer({
                 onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
               />
             )}
-          </label>
+          </Field>
         ))}
         {file ? (
-          <p className="import-correct-source wide">
+          <p className="muted">
             From {file.name}
             {s.source.page ? `, page ${s.source.page}` : ''}
           </p>
         ) : null}
-        <div className="import-drawer-actions wide">
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="primary" disabled={pending || !dirty}>
-            {pending ? 'Saving…' : 'Save correction'}
-          </button>
-        </div>
       </form>
     </Drawer>
   );

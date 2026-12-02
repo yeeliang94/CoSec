@@ -19,23 +19,11 @@ td{padding:16px 10px 16px 0;border-bottom:1px solid #e7eaed;white-space:nowrap;o
 <dc-import name="Sidebar" current="companies" hint-size="208px,900px"></dc-import>
 <main style="flex: 1 1 0; min-width: 0; padding: 30px 32px 50px; box-sizing: border-box">
 <dc-import name="CompanyHeader" tab="overview" hint-size="100%,150px"></dc-import>
-<p style="margin: 24px 0 0; display: flex; align-items: center; gap: 8px; font-size: 14px">
-<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#5f4c24" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3zM12 10v4M12 17h.01"></path></svg>
-<span>Opening company information is unverified.</span>
-<a href="CompanyOpeningReview.dc.html" style="font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; gap: 4px">Review opening record<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></a>
-</p>
-<div style="display: flex; gap: 48px; margin-top: 28px">
-<section style="flex: 1 1 0; min-width: 0">
-<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px">
-<h2 style="margin: 0; font-size: 17px; font-weight: 600">Branches</h2>
-<a href="CompanyBranches.dc.html" style="font-size: 13px; font-weight: 500">Change branches</a>
-</div>
-<table style="width: 100%; border-collapse: collapse">
-<thead><tr><th>Address</th><th>Opened</th><th style="padding-right: 0">Closed</th></tr></thead>
-<tbody><tr><td>22 Jalan Pantai, Johor Bahru</td><td>3 Mar 2023</td><td style="padding-right: 0"></td></tr></tbody>
-</table>
-</section>
-<dc-import name="CompanyDetails" hint-size="320px,420px"></dc-import>
+<div style="display: flex; align-items: center; justify-content: space-between; margin-top: 24px"><span style="display: inline-flex; align-items: center; gap: 8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5f4c24" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3zM12 10v4M12 17h.01"></path></svg>Upload a source document first</span><a href="CompanyDocuments.dc.html" style="font-size: 14px; font-weight: 500">Open documents</a></div>
+<div style="display: flex; flex-direction: column; gap: 40px; margin-top: 24px">
+<dc-import name="CompanyDetails" hint-size="100%,280px"></dc-import>
+<section><div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px"><h2 style="margin: 0; font-size: 17px; font-weight: 600">People</h2><a href="CompanyPeople.dc.html" style="font-size: 14px; font-weight: 500">Open people</a></div><table style="width: 100%; border-collapse: collapse; table-layout: fixed"><colgroup><col style="width: 50%"><col><col></colgroup><thead><tr><th>Person</th><th>Role</th><th style="padding-right: 0">From</th></tr></thead><tbody><tr><td>Siti Noor binti Ahmad</td><td>Director</td><td style="padding-right: 0">15 Oct 2020</td></tr><tr><td>Lim Wei Jie</td><td>Director</td><td style="padding-right: 0">15 Oct 2020</td></tr></tbody></table></section>
+<section><div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px"><h2 style="margin: 0; font-size: 17px; font-weight: 600">Branches</h2><a href="CompanyBranches.dc.html" style="font-size: 14px; font-weight: 500">Edit branches</a></div><table style="width: 100%; border-collapse: collapse; table-layout: fixed"><colgroup><col style="width: 50%"><col><col></colgroup><thead><tr><th>Address</th><th>Opened</th><th style="padding-right: 0">Closed</th></tr></thead><tbody><tr><td>22 Jalan Pantai, Johor Bahru</td><td>3 Mar 2023</td><td style="padding-right: 0"></td></tr></tbody></table></section>
 </div>
 </main>
 </div>

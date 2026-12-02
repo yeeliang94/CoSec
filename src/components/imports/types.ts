@@ -12,7 +12,12 @@ export type ImportListItem = ImportBatch & {
   applied: number;
   waitingOnYou: number;
 };
-export type ImportList = { imports: ImportListItem[]; gatewayProblem: string | null };
+export type ImportList = {
+  imports: ImportListItem[];
+  gatewayProblem: string | null;
+  /** Each missing setup item, such as "Gateway address" or "API key". */
+  setupMissing: string[];
+};
 export type RowSummary = {
   id: string;
   folder: string;

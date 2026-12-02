@@ -10,33 +10,89 @@
 <helmet>
 <style>
 body{margin:0}
-a{color:#284b5c;text-decoration:none}a:hover{color:#1e3b4b;text-decoration:underline}
-th{font-size:12px;font-weight:400;color:#65707a;text-align:left;padding:0 10px 10px 0;border-bottom:1px solid #e0e3e6}
-td{padding:16px 10px 16px 0;border-bottom:1px solid #e7eaed;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-select{-webkit-appearance:none;appearance:none;padding-right:34px !important;background-image:url(/_blob/6de67599c7c5d719bba71e3ae53a6245) !important;background-repeat:no-repeat !important;background-position:right 12px center !important;background-size:12px 12px !important}
+*{box-sizing:border-box}
+a{color:#284b5c;text-decoration:underline;text-decoration-color:#8a949c;text-underline-offset:3px}
+a:hover{color:#1e3b4b;text-decoration-color:#1e3b4b}
+h1{margin:0;font-size:20px;font-weight:600;line-height:1.3;text-wrap:balance}
+h2,h3{margin:0;font-size:16px;font-weight:600;line-height:1.3}
+.back{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#606972;text-decoration:none}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:36px}
+.back+.ph{margin-top:8px}
+.acts{display:flex;align-items:center;gap:24px}
+.sechead{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:24px}
+.t{width:100%;border-collapse:collapse;table-layout:fixed}
+.t th{height:36px;padding:0 16px;font-size:12px;font-weight:400;color:#606972;text-align:left;border-bottom:1px solid #e0e3e6;white-space:nowrap}
+.t td{height:44px;padding:0 16px;border-bottom:1px solid #e0e3e6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.t th:first-child,.t td:first-child{padding-left:0}
+.t th:last-child,.t td:last-child{padding-right:0}
+.t th.sorted{color:#252b32}
+.t td.name{font-weight:600}
+.t td.name a{color:#252b32;text-decoration:none}
+.lf{display:flex;align-items:center;gap:8px;min-height:44px;border-bottom:1px solid #e0e3e6;color:#606972}
+.lf input{flex:1;min-width:0;height:44px;border:0;padding:0;font:inherit;color:#252b32;background:transparent;outline:none}
+.lf input::placeholder{color:#606972}
+.lfdd{display:inline-flex;align-items:center;gap:4px;border:0;background:transparent;padding:0;font:inherit;color:#252b32;cursor:pointer}
+.lfdd svg{color:#606972}
+.more{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:44px;color:#606972}
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:240px;color:#606972}
+.facts{display:grid;grid-template-columns:2fr 1fr 1fr;gap:16px 32px;margin:0}
+.facts div{min-width:0}
+.facts dt{font-size:12px;color:#606972}
+.facts dd{margin:4px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.muted{color:#606972}
+label{display:block;font-size:14px;font-weight:400;margin-bottom:4px}
+.in{display:block;width:100%;min-height:36px;padding:0 16px;border:1px solid #8a949c;border-radius:4px;font:inherit;color:#252b32;background:#ffffff}
+textarea.in{padding:8px 16px;min-height:80px;resize:none}
+.dd{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:36px;padding:0 16px;border:1px solid #8a949c;border-radius:4px;font:inherit;color:#252b32;background:#ffffff;text-align:left}
+.dd svg{color:#606972}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 16px;border:1px solid #8a949c;border-radius:4px;background:#ffffff;font:inherit;color:#252b32;text-decoration:none;cursor:pointer}
+.btn.primary{background:#284b5c;border-color:#284b5c;color:#ffffff;font-weight:600}
+.lk{border:0;background:transparent;padding:0;font:inherit;color:#284b5c;text-decoration:underline;text-decoration-color:#8a949c;text-underline-offset:3px;cursor:pointer}
+.form{display:flex;flex-direction:column;gap:16px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.check{display:flex;align-items:center;gap:8px;min-height:36px;margin:0}
+fieldset{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:16px;min-width:0}
+legend{padding:0;margin-bottom:16px;font-size:16px;font-weight:600;line-height:1.3}
+.groups{display:flex;flex-direction:column;gap:32px}
+.backdrop{position:absolute;inset:0;background:rgba(28,45,57,0.32)}
+.drawer{position:absolute;top:0;right:0;width:650px;height:900px;background:#ffffff;box-shadow:0 4px 16px rgba(28,45,57,0.08);display:flex;flex-direction:column}
+.dhead{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:24px 24px 0}
+.qbtn{width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:4px;color:#606972;text-decoration:none}
+.qbtn:hover{background:#f5f7f8}
+.dbody{flex:1 1 auto;overflow:auto;padding:24px;scrollbar-gutter:stable}
+.dfoot{display:flex;justify-content:flex-end;gap:8px;padding:24px;border-top:1px solid #e0e3e6}
+.sec{margin-top:32px}
+.sechead+.t,.sechead+.facts,.sechead+.empty{margin-top:16px}
+.sechead+p{margin:8px 0 0}
 </style>
 </helmet>
 <div style="display: flex; min-height: 900px; background: #ffffff; color: #252b32; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.45">
 <dc-import name="Sidebar" current="documents" hint-size="208px,900px"></dc-import>
-<main style="flex: 1 1 0; min-width: 0; padding: 30px 32px 50px; box-sizing: border-box">
-<header style="display: flex; align-items: center; justify-content: space-between">
-<h1 style="margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.45px; line-height: 1.3">Documents</h1>
-<div style="display: flex; gap: 16px"><a href="Main.dc.html" style="font-size: 13px; font-weight: 500">Resolutions</a><a href="Templates.dc.html" style="font-size: 13px; font-weight: 500">Templates</a></div>
-</header>
-<div style="display: flex; gap: 8px; margin-top: 24px">
-<input type="search" aria-label="Search documents" placeholder="Search documents" style="width: 280px; height: 35px; box-sizing: border-box; padding: 0 10px; border: 1px solid #b9c2c9; border-radius: 4px; font: inherit">
-<select aria-label="Company" style="width: 218px; height: 35px; padding: 0 10px; border: 1px solid #b9c2c9; border-radius: 4px; font: inherit; background: #ffffff"><option>All companies</option></select>
-</div>
-<table style="width: 100%; border-collapse: collapse; margin-top: 24px; table-layout: fixed">
-<thead><tr><th style="width: 30%">Document</th><th style="width: 30%">File name</th><th style="width: 20%">Company</th><th style="width: 12%">Uploaded</th><th style="width: 8%; padding-right: 0; text-align: right">Size</th></tr></thead>
+<main style="flex: 1 1 0; min-width: 0; padding: 24px 32px 32px">
+<header><div class="ph"><h1>Documents</h1><div class="acts"><a href="DocumentsUpload.dc.html">Upload document</a></div></div></header>
+<div style="margin-top: 16px">
+<div class="lf"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6"></circle><path d="m15 15 6 6"></path></svg><input type="search" placeholder="Search documents" aria-label="Search documents"><button type="button" class="lfdd" aria-label="Company">All companies<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></div>
+<table class="t">
+<thead><tr><th style="width: 50%">Document</th><th>Company</th><th>Source</th><th class="sorted" aria-sort="descending"><span style="display: inline-flex; align-items: center; gap: 4px">Added<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg></span></th></tr></thead>
 <tbody>
-<tr><td><a href="#" style="font-weight: 600">Directors' written resolution, Directors' fees for 2026</a></td><td>Directors' fees for 2026.docx</td><td>Bayu Services Sdn. Bhd.</td><td>16 Nov 2026</td><td style="padding-right: 0; text-align: right">12 KB</td></tr>
-<tr><td><a href="#" style="font-weight: 600">Form 49, consent to act</a></td><td>signed-copy.pdf</td><td>Meranti Trading Sdn. Bhd.</td><td>16 Nov 2026</td><td style="padding-right: 0; text-align: right">84 KB</td></tr>
-<tr><td><a href="#" style="font-weight: 600">SSM company profile</a></td><td>ssm-profile-2026.pdf</td><td>Meranti Trading Sdn. Bhd.</td><td>28 Oct 2026</td><td style="padding-right: 0; text-align: right">210 KB</td></tr>
-<tr><td><a href="#" style="font-weight: 600">SSM company profile</a></td><td>ssm-profile-aster.pdf</td><td>Aster Advisory Sdn. Bhd.</td><td>28 Oct 2026</td><td style="padding-right: 0; text-align: right">198 KB</td></tr>
-<tr><td><a href="#" style="font-weight: 600">Constitution</a></td><td>constitution-cedar.pdf</td><td>Cedar Field Sdn. Bhd.</td><td>28 Oct 2026</td><td style="padding-right: 0; text-align: right">1,240 KB</td></tr>
+<tr><td class="name"><a href="#" title="Directors' written resolution, Change of directors and change of registered office address">Directors' written resolution, Change of directors and change of registered office address</a></td><td title="Aster Advisory Sdn. Bhd.">Aster Advisory Sdn. Bhd.</td><td>Generated</td><td>2 Dec 2026</td></tr>
+<tr><td class="name"><a href="#" title="Appointment of Lim Wei Jie as director">Appointment of Lim Wei Jie as director</a></td><td title="Aster Advisory Sdn. Bhd.">Aster Advisory Sdn. Bhd.</td><td>Generated</td><td>2 Dec 2026</td></tr>
+<tr><td class="name"><a href="#" title="Form 49, consent to act">Form 49, consent to act</a></td><td title="Meranti Trading Sdn. Bhd.">Meranti Trading Sdn. Bhd.</td><td>Uploaded</td><td>28 Nov 2026</td></tr>
+<tr><td class="name"><a href="#" title="Directors' fees for 2026">Directors' fees for 2026</a></td><td title="Bayu Services Sdn. Bhd.">Bayu Services Sdn. Bhd.</td><td>Generated</td><td>16 Nov 2026</td></tr>
+<tr><td class="name"><a href="#" title="SSM company profile">SSM company profile</a></td><td title="Meranti Trading Sdn. Bhd.">Meranti Trading Sdn. Bhd.</td><td>Uploaded</td><td>28 Oct 2026</td></tr>
+<tr><td class="name"><a href="#" title="SSM company profile">SSM company profile</a></td><td title="Aster Advisory Sdn. Bhd.">Aster Advisory Sdn. Bhd.</td><td>Uploaded</td><td>28 Oct 2026</td></tr>
+<tr><td class="name"><a href="#" title="Constitution">Constitution</a></td><td title="Cedar Field Sdn. Bhd.">Cedar Field Sdn. Bhd.</td><td>Uploaded</td><td>28 Oct 2026</td></tr>
+<tr><td class="name"><a href="#" title="Resignation of Chong Wei as director">Resignation of Chong Wei as director</a></td><td title="Linden Ventures Sdn. Bhd.">Linden Ventures Sdn. Bhd.</td><td>Generated</td><td>27 Oct 2026</td></tr>
+<tr><td class="name"><a href="#" title="Allotment of shares to Lim Wei Jie">Allotment of shares to Lim Wei Jie</a></td><td title="Meranti Trading Sdn. Bhd.">Meranti Trading Sdn. Bhd.</td><td>Generated</td><td>24 Oct 2026</td></tr>
+<tr><td class="name"><a href="#" title="Return of allotment of shares">Return of allotment of shares</a></td><td title="Meranti Trading Sdn. Bhd.">Meranti Trading Sdn. Bhd.</td><td>Uploaded</td><td>24 Oct 2026</td></tr>
+<tr><td class="name"><a href="#" title="Appointment of auditors">Appointment of auditors</a></td><td title="Cedar Field Sdn. Bhd.">Cedar Field Sdn. Bhd.</td><td>Generated</td><td>21 Oct 2026</td></tr>
+<tr><td class="name"><a href="#" title="Register of members">Register of members</a></td><td title="Ruang Studio Sdn. Bhd.">Ruang Studio Sdn. Bhd.</td><td>Uploaded</td><td>20 Oct 2026</td></tr>
+<tr><td class="name"><a href="#" title="Opening of a bank account">Opening of a bank account</a></td><td title="Bayu Services Sdn. Bhd.">Bayu Services Sdn. Bhd.</td><td>Generated</td><td>17 Oct 2026</td></tr>
+<tr><td class="name"><a href="#" title="Audited financial statements 2025">Audited financial statements 2025</a></td><td title="Linden Ventures Sdn. Bhd.">Linden Ventures Sdn. Bhd.</td><td>Uploaded</td><td>15 Oct 2026</td></tr>
 </tbody>
 </table>
+<div class="more"><span>50 of 64 documents</span><button type="button" class="lk">Show 50 more</button></div>
+</div>
 </main>
 </div>
 </x-dc>

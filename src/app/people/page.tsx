@@ -1,7 +1,6 @@
 'use client';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import Link from 'next/link';
 import {
   type CompanyRelationship,
   type OtherDirectorship,
@@ -10,27 +9,38 @@ import {
   type ResolutionCase,
 } from '@/domain/resolution/model';
 import { ParticularsEdit, PersonParticulars } from '@/components/people/particulars';
+import { CutLink } from '@/components/people/cut-link';
 import { caseStatus } from '@/domain/resolution/cases';
-import { personEmail } from '@/domain/resolution/particulars';
+import { particularsAt, personEmail } from '@/domain/resolution/particulars';
 import type { AuditEntryView } from '@/domain/resolution/records';
+import { roleOf } from '@/domain/model';
+import { currentDate, auditActionLabel, formatDate, useWorkspace } from '@/components/workspace';
 import {
-  currentDate,
+  CutText,
+  Disclosure,
+  Drawer,
+  Dropdown,
   Empty,
-  auditActionLabel,
-  formatDate,
-  Icon,
+  Facts,
+  Field,
+  Hint,
+  ListFilter,
+  Message,
+  NoCompanyAccess,
   PageHeader,
-  useWorkspace,
-} from '@/components/workspace';
+  SectionHead,
+  StatusLine,
+  Tabs,
+  hasNoCompanyAccess,
+  type Fact,
+} from '@/components/ui';
 import { getJson, newRequestId, postJson } from '@/components/resolution/api';
-import { Drawer } from '@/components/resolution/drawer';
 import { roleName } from '@/components/resolution/relationships';
 import { AddToCompany } from '@/components/company/add-to-company';
 import { LoadState, useLoad } from '@/components/resolution/use-load';
 import { ActionFeedback, useAction } from '@/components/resolution/use-action';
 import { CustomValueInput } from '@/components/resolution/custom-value';
 import { canLeaveEditing } from '@/components/edit-guard';
-import { Tabs } from '@/components/tabs';
 import type { PersonKind } from '@/domain/resolution/model';
 
 type PersonRow = Person & { relationships: CompanyRelationship[] };
@@ -42,6 +52,9 @@ export default function PeoplePage() {
     </Suspense>
   );
 }
+
+/** Search and the company filter appear only on lists longer than this (DESIGN.md Grouping 4). */
+const FILTER_FROM = 10;
 
 function PeopleDirectory() {
   const { data } = useWorkspace();
@@ -67,10 +80,20 @@ function PeopleDirectory() {
     return getJson<{ people: PersonRow[] }>('/api/people?' + params).then((value) => ({
       ...value,
       kind,
+      filtered: Boolean(search || companyId),
     }));
   }, [search, companyId, kind]);
   // Rows loaded for the other tab are not shown while this tab's list loads.
   const rows = people.data?.kind === kind ? people.data.people : undefined;
+  // The list is long enough to need search once any unfiltered load of this tab is.
+  const [longList, setLongList] = useState<Record<PersonKind, boolean>>({
+    individual: false,
+    organisation: false,
+  });
+  useEffect(() => {
+    if (people.data && !people.data.filtered && people.data.people.length > FILTER_FROM)
+      setLongList((value) => ({ ...value, [people.data!.kind]: true }));
+  }, [people.data]);
   // Loaded once for the page; each person's resolutions are filtered from it.
   const cases = useLoad(() => getJson<{ cases: ResolutionCase[] }>('/api/resolution-cases'), []);
   // The first person shown stays selected while filters change, until a person is chosen.
@@ -85,17 +108,13 @@ function PeopleDirectory() {
   }, [selected, listed]);
   if (!data) return null;
   const canManage = data.actor.capabilities.includes('manage_people');
-  const companyName = (id: string) => data.companies.find((c) => c.id === id)?.name || 'Company';
-  const today = currentDate();
-  const summary = (person: PersonRow) => {
-    const links = person.relationships;
-    if (!links.length) return 'Not linked yet';
-    const current = links.filter((r) => !r.endDate || r.endDate > today);
-    const first = current[0] ?? links[0];
-    const text = `${companyName(first.companyId)}, ${roleName(first.role)}`;
-    if (!current.length) return `${text}, ended ${formatDate(first.endDate)}`;
-    return current.length > 1 ? `${text} and ${current.length - 1} more` : text;
-  };
+  const organisations = kind === 'organisation';
+  const filtering = Boolean(search || query || companyId);
+  const details = listDetails(
+    rows ?? [],
+    currentDate(),
+    (id) => data.companies.find((c) => c.id === id)?.name ?? '',
+  );
   const choose = async (id: string) => {
     if (id === selected || !(await canLeaveEditing())) return;
     router.push(`/people?kind=${kind}&person=` + encodeURIComponent(id), { scroll: false });
@@ -105,16 +124,18 @@ function PeopleDirectory() {
     firstPerson.current = '';
     router.push('/people?kind=' + next, { scroll: false });
   };
+  const newLabel = organisations ? 'New organisation' : 'New person';
+  const create = canManage ? (
+    <button type="button" className="link" onClick={() => setCreating(true)}>
+      {newLabel}
+    </button>
+  ) : null;
+  // A reader with no companies sees only people they created themselves; when there are none,
+  // say why the list is empty instead of suggesting the workspace has no people (finding 8).
+  const noAccess = hasNoCompanyAccess(data.actor) && rows?.length === 0 && !filtering;
   return (
-    <div className="people-page">
-      <PageHeader title="People">
-        {canManage ? (
-          <button type="button" className="primary" onClick={() => setCreating(true)}>
-            <Icon kind="plus" />
-            {kind === 'organisation' ? 'New organisation' : 'New person'}
-          </button>
-        ) : null}
-      </PageHeader>
+    <div className="people">
+      <PageHeader title="People" actions={create} />
       {creating ? (
         <NewPerson
           kind={kind}
@@ -128,110 +149,98 @@ function PeopleDirectory() {
           }}
         />
       ) : null}
-      <Tabs
-        tabs={[
-          { id: 'individual' as const, label: 'Individuals' },
-          { id: 'organisation' as const, label: 'Organisations' },
-        ]}
-        selected={kind}
-        onChange={(next) => void chooseKind(next)}
-        ariaLabel="People"
-        idPrefix="people-kind"
-        className="section-nav record-tabs people-kind-tabs"
-        activeClassName="active"
-        controls="people-kind-panel"
-      />
-      <div className="people-layout" id="people-kind-panel" role="tabpanel">
-        <section className="people-list-panel" aria-label="People list">
-          <div className="toolbar people-filters">
-            <label className="search">
-              <span className="sr-only">Search people</span>
-              <Icon kind="search" />
-              <input
-                type="search"
-                placeholder={kind === 'organisation' ? 'Search organisations' : 'Search by name'}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-            </label>
-            <label>
-              <span className="sr-only">Company</span>
-              <select
-                value={companyId}
-                onChange={async (event) => {
-                  const next = event.target.value;
-                  if (await canLeaveEditing()) setCompanyId(next);
+      <div className="people-split">
+        <section className="people-list" aria-label="People list">
+          <Tabs
+            tabs={[
+              { id: 'individual' as const, label: 'Individuals' },
+              { id: 'organisation' as const, label: 'Organisations' },
+            ]}
+            selected={kind}
+            onChange={(next) => void chooseKind(next)}
+            ariaLabel="People"
+            idPrefix="people-kind"
+            controls="people-kind-panel"
+          />
+          <div className="people-list-body" id="people-kind-panel" role="tabpanel">
+            {longList[kind] || filtering ? (
+              <ListFilter
+                search={query}
+                onSearch={setQuery}
+                placeholder={organisations ? 'Search organisations' : 'Search people'}
+                filter={{
+                  label: 'Company',
+                  value: companyId,
+                  onChange: async (next) => {
+                    if (await canLeaveEditing()) setCompanyId(next);
+                  },
+                  options: [
+                    { value: '', label: 'All companies' },
+                    ...data.companies.map((c) => ({ value: c.id, label: c.name })),
+                  ],
                 }}
-              >
-                <option value="">All companies</option>
-                {data.companies.map((company) => (
-                  <option key={company.id} value={company.id}>
-                    {company.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <div className="people-list-scroll">
+              />
+            ) : null}
             <LoadState
               loading={people.loading && !people.data}
               error={people.error}
               reload={() => void people.reload()}
-              label="people"
+              label={organisations ? 'organisations' : 'people'}
             />
             {rows ? (
               rows.length ? (
-                <ul className="people-list">
-                  {rows.map((person) => {
-                    const text = summary(person);
-                    return (
-                      <li key={person.id}>
-                        <button
-                          type="button"
-                          className="person-row"
-                          ref={person.id === selected ? selectedRow : undefined}
-                          aria-current={person.id === selected ? 'true' : undefined}
-                          onClick={() => void choose(person.id)}
-                        >
-                          <span className="person-row-name">{person.fullName}</span>
-                          <span className="person-row-summary" title={text}>
-                            {person.migrationNote ? `Needs review, ${text}` : text}
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
+                <ul className="people-rows">
+                  {rows.map((person) => (
+                    <li key={person.id}>
+                      <button
+                        type="button"
+                        className="people-row"
+                        ref={person.id === selected ? selectedRow : undefined}
+                        aria-current={person.id === selected ? 'true' : undefined}
+                        onClick={() => void choose(person.id)}
+                      >
+                        <span className="cut">{person.fullName}</span>
+                        {details.get(person.id) ? (
+                          <span className="people-row-detail">{details.get(person.id)}</span>
+                        ) : null}
+                      </button>
+                    </li>
+                  ))}
                 </ul>
-              ) : search || query || companyId ? (
-                <Empty>
-                  {kind === 'organisation' ? 'No matching organisations' : 'No matching people'}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setQuery('');
-                      setSearch('');
-                      setCompanyId('');
-                    }}
-                  >
-                    Clear filters
-                  </button>
+              ) : filtering ? (
+                <Empty
+                  action={
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() => {
+                        setQuery('');
+                        setSearch('');
+                        setCompanyId('');
+                      }}
+                    >
+                      Clear search
+                    </button>
+                  }
+                >
+                  {organisations ? 'No matching organisations' : 'No matching people'}
                 </Empty>
+              ) : noAccess ? (
+                <NoCompanyAccess admin={roleOf(data.actor.capabilities) === 'admin'} />
               ) : (
-                <Empty>{kind === 'organisation' ? 'No organisations yet' : 'No people yet'}</Empty>
+                <Empty action={create}>{organisations ? 'No organisations' : 'No people'}</Empty>
               )
             ) : null}
           </div>
         </section>
-        <section className="person-panel" aria-label="Person">
-          {selected ? (
+        <section className="people-detail" aria-label={organisations ? 'Organisation' : 'Person'}>
+          {selected && rows?.length ? (
             <PersonDetail
               key={selected}
               id={selected}
               resolutions={cases.data?.cases.filter((item) => item.personId === selected)}
               onChanged={() => void people.reload()}
             />
-          ) : rows ? (
-            <Empty>Select a person</Empty>
           ) : null}
         </section>
       </div>
@@ -243,65 +252,89 @@ function NewPerson({ kind, onDone }: { kind: PersonKind; onDone: (id?: string) =
   const organisation = kind === 'organisation';
   const action = useAction();
   const [fullName, setFullName] = useState('');
+  const [registration, setRegistration] = useState('');
   const [email, setEmail] = useState('');
   const [notes, setNotes] = useState('');
+  // Kept while the form is unchanged, so trying again after a failure never makes a second record.
   const [requestId, setRequestId] = useState(newRequestId);
+  const close = async () => {
+    if (await canLeaveEditing()) await onDone();
+  };
   return (
-    <Drawer title={organisation ? 'New organisation' : 'New person'} onClose={() => void onDone()}>
+    <Drawer
+      title={organisation ? 'New organisation' : 'New person'}
+      onClose={() => void onDone()}
+      footer={
+        <>
+          <button type="button" onClick={() => void close()}>
+            Cancel
+          </button>
+          <button className="primary" form="new-person" disabled={action.pending}>
+            {organisation ? 'Create organisation' : 'Create person'}
+          </button>
+        </>
+      }
+    >
       <form
-        className="form-grid"
-        data-dirty={fullName || email || notes ? 'true' : 'false'}
+        id="new-person"
+        className="form"
+        data-dirty={fullName || registration || email || notes ? 'true' : 'false'}
         onChange={() => setRequestId(newRequestId())}
         onSubmit={async (event) => {
           event.preventDefault();
-          const person = await action.run(
-            () =>
-              postJson<Person>('/api/people', {
-                action: 'create',
-                requestId,
-                kind,
-                fullName: fullName.trim(),
-                email: email.trim() || null,
-                notes,
-              }),
-            organisation ? 'Organisation created' : 'Person created',
-          );
+          const person = await action.run(async () => {
+            const created = await postJson<Person>('/api/people', {
+              action: 'create',
+              requestId,
+              kind,
+              fullName: fullName.trim(),
+              email: email.trim() || null,
+              notes,
+            });
+            // The registration number is a dated particular of the organisation, recorded from
+            // the day it is created (finding 29).
+            if (organisation && registration.trim())
+              await postJson('/api/people', {
+                action: 'set_particulars',
+                id: created.id,
+                expectedRevision: created.revision,
+                requestId: newRequestId(),
+                values: {
+                  identityType: ORGANISATION_REGISTRATION,
+                  identityNumber: registration.trim(),
+                },
+                effectiveDate: currentDate(),
+                reason: 'Recorded when the organisation was created',
+              });
+            return created;
+          });
           if (person) await onDone(person.id);
         }}
       >
-        <label>
-          {organisation ? 'Name as registered' : 'Full name'}
+        <ActionFeedback error={action.error} status="" />
+        <Field label={organisation ? 'Name' : 'Full name'}>
           <input
             required
             maxLength={255}
             value={fullName}
             onChange={(event) => setFullName(event.target.value)}
           />
-        </label>
-        <label>
-          Email
+        </Field>
+        {organisation ? (
+          <Field label="Registration number">
+            <input
+              maxLength={255}
+              value={registration}
+              onChange={(event) => setRegistration(event.target.value)}
+            />
+          </Field>
+        ) : null}
+        <Field label="Email">
           <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
-        </label>
-        <label className="full">
-          Notes
+        </Field>
+        <Field label="Notes">
           <textarea value={notes} onChange={(event) => setNotes(event.target.value)} />
-        </label>
-        <div className="full form-footer">
-          <ActionFeedback error={action.error} status={action.status} />
-          <div className="actions">
-            <button className="primary" disabled={action.pending}>
-              {organisation ? 'Create organisation' : 'Create person'}
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                if (await canLeaveEditing()) await onDone();
-              }}
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
+        </Field>
       </form>
     </Drawer>
   );
@@ -332,16 +365,16 @@ function PersonDetail({
     [],
   );
   const [panel, setPanel] = useState<Panel | null>(null);
-  const [status, setStatus] = useState('');
+  const [result, setResult] = useState<{ key: number; text: string } | null>(null);
   const open = (next: Panel) => {
-    setStatus('');
+    setResult(null);
     setPanel(next);
   };
   // The drawer closes on success, so the result is announced here on the page.
   const saved = (message: string) => async () => {
     await load.reload();
     onChanged();
-    setStatus(message);
+    setResult({ key: Date.now(), text: message });
   };
   const person = load.data?.person;
   const canManage = Boolean(data?.actor.capabilities.includes('manage_people'));
@@ -349,52 +382,46 @@ function PersonDetail({
   const customValues = Object.entries(person?.customValues ?? {});
   const relationships = load.data?.relationships ?? [];
   const showSource = relationships.some((r) => r.projectedFrom);
+  const showUntil = relationships.some((r) => r.endDate);
+  const email = person ? personEmail(person, currentDate()) : '';
+  const facts: Fact[] = [
+    ...(email && email !== '—' ? [{ label: 'Email', value: email }] : []),
+    ...(person?.notes ? [{ label: 'Notes', value: person.notes, wrap: true }] : []),
+  ];
   return (
     <>
       <LoadState
-        loading={false}
+        loading={load.loading && !load.data}
         error={load.error}
         reload={() => void load.reload()}
-        label="person"
+        label={person?.kind === 'organisation' ? 'organisation' : 'person'}
       />
-      {load.loading && !load.data && !load.error ? (
-        <div className="loading person-skeleton" role="status" aria-busy="true">
-          <div className="skeleton short" />
-          <div className="skeleton heading" />
-          <div className="skeleton" />
-          <div className="skeleton" />
-          <div className="skeleton short" />
-          <span className="sr-only">Loading person</span>
-        </div>
-      ) : null}
       {person && data ? (
-        <>
-          <div className="person-heading">
+        <div className="person">
+          <div className="sechead person-head">
             <h2>{person.fullName}</h2>
             {canManage ? (
-              <div className="header-actions">
-                <button type="button" onClick={() => open('edit')}>
+              <div className="person-actions">
+                <button type="button" className="link" onClick={() => open('edit')}>
                   Edit
                 </button>
-                <button type="button" onClick={() => open('link')}>
+                <button type="button" className="link" onClick={() => open('link')}>
                   Add to a company
                 </button>
               </div>
             ) : null}
           </div>
-          {status ? (
-            <p className="success person-status" role="status">
-              {status}
-            </p>
+          {result ? (
+            <StatusLine key={result.key} onExpire={() => setResult(null)}>
+              {result.text}
+            </StatusLine>
           ) : null}
-          <dl className="record-meta person-facts">
-            <div>
-              <dt>Email</dt>
-              <dd>{personEmail(person, currentDate())}</dd>
-            </div>
-          </dl>
-          {person.migrationNote ? <p className="warning">{person.migrationNote}</p> : null}
-          {person.notes ? <p className="prose person-notes">{person.notes}</p> : null}
+          {person.migrationNote ? (
+            <Message>
+              Imported details need review <Hint text={person.migrationNote} />
+            </Message>
+          ) : null}
+          {facts.length ? <Facts items={facts} columns={2} /> : null}
           <PersonParticulars
             person={person}
             relationships={relationships}
@@ -402,58 +429,61 @@ function PersonDetail({
             canViewIdentity={data.actor.capabilities.includes('view_identity')}
             onEdit={() => open('particulars')}
           />
-          <section className="section">
-            <h3>Companies</h3>
+          <section className="sec">
+            <SectionHead title="Companies" />
             {relationships.length ? (
-              <div className="table-wrap">
-                <table className="records-table person-companies-table">
-                  <caption className="sr-only">Companies this person is linked to</caption>
-                  <thead>
-                    <tr>
-                      <th className="col-company">Company</th>
-                      <th className="col-role">Role</th>
-                      <th className="col-date">From</th>
-                      <th className="col-date">Until</th>
-                      {showSource ? <th className="col-source">Source</th> : null}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {relationships.map((r) => {
-                      const company =
-                        data.companies.find((c) => c.id === r.companyId)?.name || 'Company';
-                      const role = roleName(r.role) + (r.capacity ? `, ${r.capacity}` : '');
-                      return (
-                        <tr key={r.id}>
-                          <td title={company}>
-                            <Link href={'/companies/' + r.companyId}>{company}</Link>
+              <table className="t person-companies">
+                <caption className="sr-only">Companies this person is linked to</caption>
+                {/* Dates are never cut, so their columns have a fixed width (finding 24). */}
+                <colgroup>
+                  <col />
+                  <col />
+                  <col className="person-date-col" />
+                  {showUntil ? <col className="person-date-col" /> : null}
+                  {showSource ? <col className="person-source-col" /> : null}
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th scope="col">Company</th>
+                    <th scope="col">Role</th>
+                    <th scope="col">From</th>
+                    {showUntil ? <th scope="col">Until</th> : null}
+                    {showSource ? <th scope="col">Source</th> : null}
+                  </tr>
+                </thead>
+                <tbody>
+                  {relationships.map((r) => {
+                    const company =
+                      data.companies.find((c) => c.id === r.companyId)?.name || 'Company';
+                    const role = roleName(r.role) + (r.capacity ? `, ${r.capacity}` : '');
+                    return (
+                      <tr key={r.id}>
+                        <td className="name">
+                          <CutLink href={'/companies/' + r.companyId} text={company} />
+                        </td>
+                        <td>
+                          <CutText text={role} />
+                        </td>
+                        <td className="tabular">{r.startDate ? formatDate(r.startDate) : ''}</td>
+                        {showUntil ? (
+                          <td className="tabular">{r.endDate ? formatDate(r.endDate) : ''}</td>
+                        ) : null}
+                        {showSource ? (
+                          <td>
+                            {r.projectedFrom
+                              ? 'shareEntryIds' in r.projectedFrom
+                                ? 'Share register'
+                                : 'Officer record'
+                              : ''}
                           </td>
-                          <td title={role}>{role}</td>
-                          <td>{r.startDate ? formatDate(r.startDate) : ''}</td>
-                          <td>{r.endDate ? formatDate(r.endDate) : ''}</td>
-                          {showSource ? (
-                            <td>
-                              {r.projectedFrom
-                                ? 'shareEntryIds' in r.projectedFrom
-                                  ? 'Share register'
-                                  : 'Officer record'
-                                : ''}
-                            </td>
-                          ) : null}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                        ) : null}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             ) : (
-              <Empty>
-                Not linked to a company yet
-                {canManage ? (
-                  <button type="button" onClick={() => open('link')}>
-                    Add to a company
-                  </button>
-                ) : null}
-              </Empty>
+              <p className="muted">Not linked to a company</p>
             )}
           </section>
           {person.kind === 'organisation' ? null : (
@@ -464,98 +494,136 @@ function PersonDetail({
             />
           )}
           {resolutions ? (
-            <section className="section">
-              <h3>Resolutions</h3>
+            <section className="sec">
+              <SectionHead title="Resolutions" />
               {resolutions.length ? (
-                <ul className="list-plain person-resolutions">
-                  {resolutions.map((item) => (
-                    <li key={item.id}>
-                      <Link href={'/resolutions/' + item.id}>{item.title}</Link>
-                      <span>
-                        {caseStatus(
-                          item,
-                          (userId) => data.users.find((u) => u.id === userId)?.name || userId,
-                        )}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                <table className="t">
+                  <caption className="sr-only">Resolutions about this person</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Resolution</th>
+                      <th scope="col">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {resolutions.map((item) => (
+                      <tr key={item.id}>
+                        <td className="name">
+                          <CutLink href={'/resolutions/' + item.id} text={item.title} />
+                        </td>
+                        <td>
+                          <CutText
+                            text={caseStatus(
+                              item,
+                              (userId) => data.users.find((u) => u.id === userId)?.name || userId,
+                            )}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               ) : (
-                <p className="muted">No resolutions about this person</p>
+                <p className="muted">No resolutions</p>
               )}
             </section>
           ) : null}
           {person.nameHistory.length ? (
-            <section className="section">
-              <h3>Name history</h3>
-              <ul className="list-plain">
-                {person.nameHistory.map((entry, i) => (
-                  <li key={i}>
-                    {entry.name}
-                    <p className="metadata">
-                      Until {formatDate(entry.until)}, {entry.reason}
-                    </p>
-                  </li>
-                ))}
-              </ul>
+            <section className="sec">
+              <SectionHead title="Name history" />
+              <table className="t">
+                <caption className="sr-only">Earlier names</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Until</th>
+                    <th scope="col">Reason</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {person.nameHistory.map((entry, i) => (
+                    <tr key={i}>
+                      <td>
+                        <CutText text={entry.name} />
+                      </td>
+                      <td className="tabular">{formatDate(entry.until)}</td>
+                      <td>
+                        <CutText text={entry.reason} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </section>
           ) : null}
           {customValues.length || (canManage && activeDefinitions.length) ? (
-            <section className="section">
-              <div className="person-section-heading">
-                <h3>Custom values</h3>
-                {canManage && activeDefinitions.length ? (
-                  <button type="button" onClick={() => open('custom')}>
-                    Set a custom value
-                  </button>
-                ) : null}
-              </div>
+            <section className="sec">
+              <SectionHead
+                title="Custom values"
+                action={
+                  canManage && activeDefinitions.length ? (
+                    <button type="button" className="link" onClick={() => open('custom')}>
+                      Set a custom value
+                    </button>
+                  ) : null
+                }
+              />
               {customValues.length ? (
-                <dl className="custom-values">
-                  {customValues.map(([key, values]) => {
+                <Facts
+                  columns={2}
+                  items={customValues.map(([key, values]) => {
                     const current = values.at(-1);
-                    return (
-                      <div key={key}>
-                        <dt>
-                          {definitions.data?.definitions.find((d) => d.id === key)?.label || key}
-                        </dt>
-                        <dd>
-                          {String(current?.value ?? '')}
-                          <span className="metadata">
-                            , from {formatDate(current?.effectiveDate)}
-                          </span>
-                        </dd>
-                      </div>
-                    );
+                    return {
+                      label: definitions.data?.definitions.find((d) => d.id === key)?.label || key,
+                      value: (
+                        <Hint text={`From ${formatDate(current?.effectiveDate)}`} focusable block>
+                          <span className="cut">{String(current?.value ?? '')}</span>
+                        </Hint>
+                      ),
+                    };
                   })}
-                </dl>
-              ) : null}
+                />
+              ) : (
+                <p className="muted">No custom values</p>
+              )}
             </section>
           ) : null}
-          <details className="disclosure">
-            <summary>Record history</summary>
-            <dl className="record-meta">
-              <div>
-                <dt>Created</dt>
-                <dd>{formatDate(person.createdAt)}</dd>
-              </div>
-              <div>
-                <dt>Revision</dt>
-                <dd>{person.revision}</dd>
-              </div>
-            </dl>
-            <ul className="list-plain">
-              {load.data!.audit.map((entry) => (
-                <li key={entry.id}>
-                  {auditActionLabel(entry.action)}
-                  <p className="metadata">
-                    {entry.actorName}, {formatDate(entry.at)}
-                    {entry.reason ? `, ${entry.reason}` : ''}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          </details>
+          <section className="sec">
+            <Disclosure summary="Record history">
+              <Facts
+                columns={2}
+                items={[
+                  { label: 'Created', value: formatDate(person.createdAt) },
+                  { label: 'Revision', value: String(person.revision) },
+                ]}
+              />
+              {load.data!.audit.length ? (
+                <table className="t person-history">
+                  <caption className="sr-only">Changes to this record</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Change</th>
+                      <th scope="col">By</th>
+                      <th scope="col">Date and time</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {load.data!.audit.map((entry) => (
+                      <tr key={entry.id}>
+                        <td>
+                          <CutText text={auditActionLabel(entry.action)} />
+                        </td>
+                        <td>
+                          <CutText text={entry.actorName} />
+                        </td>
+                        <td className="tabular">{formatDate(entry.at)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : null}
+            </Disclosure>
+          </section>
           {panel === 'edit' ? (
             <PersonEdit
               person={person}
@@ -594,8 +662,37 @@ function PersonDetail({
               onClose={() => setPanel(null)}
             />
           ) : null}
-        </>
+        </div>
       ) : null}
+    </>
+  );
+}
+
+/** Cancel, then the primary: the fixed action bar of every drawer on this page. */
+function DrawerActions({
+  form,
+  label,
+  pending,
+  onClose,
+}: {
+  form: string;
+  label: string;
+  pending: boolean;
+  onClose: () => void;
+}) {
+  return (
+    <>
+      <button
+        type="button"
+        onClick={async () => {
+          if (await canLeaveEditing()) onClose();
+        }}
+      >
+        Cancel
+      </button>
+      <button className="primary" form={form} disabled={pending}>
+        {label}
+      </button>
     </>
   );
 }
@@ -617,12 +714,28 @@ function PersonEdit({
   });
   const changed = form.fullName !== person.fullName || form.notes !== person.notes;
   return (
-    <Drawer title="Correct details" onClose={onClose}>
+    <Drawer
+      title="Correct details"
+      onClose={onClose}
+      footer={
+        <DrawerActions
+          form="person-edit"
+          label="Save correction"
+          pending={edit.pending}
+          onClose={onClose}
+        />
+      }
+    >
       <form
-        className="form-stack"
+        id="person-edit"
+        className="form"
         data-dirty={changed || form.reason ? 'true' : 'false'}
         onSubmit={async (event) => {
           event.preventDefault();
+          if (!changed) {
+            edit.setError('Change the name or notes before saving.');
+            return;
+          }
           const ok = await edit.run(() =>
             postJson('/api/people', {
               action: 'update',
@@ -641,43 +754,27 @@ function PersonEdit({
           }
         }}
       >
-        <label>
-          Full name
+        <ActionFeedback error={edit.error} status="" conflict={edit.conflict} />
+        <Field label={person.kind === 'organisation' ? 'Name' : 'Full name'}>
           <input
             required
             value={form.fullName}
             onChange={(event) => setForm({ ...form, fullName: event.target.value })}
           />
-        </label>
-        <label>
-          Notes
+        </Field>
+        <Field label="Notes">
           <textarea
             value={form.notes}
             onChange={(event) => setForm({ ...form, notes: event.target.value })}
           />
-        </label>
-        <label>
-          Reason for the correction
+        </Field>
+        <Field label="Reason for the correction">
           <input
             required
             value={form.reason}
             onChange={(event) => setForm({ ...form, reason: event.target.value })}
           />
-        </label>
-        <ActionFeedback error={edit.error} status={edit.status} conflict={edit.conflict} />
-        <div className="actions">
-          <button className="primary" disabled={edit.pending || !changed}>
-            Save correction
-          </button>
-          <button
-            type="button"
-            onClick={async () => {
-              if (await canLeaveEditing()) onClose();
-            }}
-          >
-            Cancel
-          </button>
-        </div>
+        </Field>
       </form>
     </Drawer>
   );
@@ -707,9 +804,21 @@ function PersonCustomValue({
     value.definitionId || value.value || value.reason || value.effectiveDate !== initialDate,
   );
   return (
-    <Drawer title="Set a custom value" onClose={onClose}>
+    <Drawer
+      title="Set a custom value"
+      onClose={onClose}
+      footer={
+        <DrawerActions
+          form="person-custom"
+          label="Record value"
+          pending={custom.pending}
+          onClose={onClose}
+        />
+      }
+    >
       <form
-        className="form-stack"
+        id="person-custom"
+        className="form"
         data-dirty={dirty ? 'true' : 'false'}
         onSubmit={async (event) => {
           event.preventDefault();
@@ -731,59 +840,37 @@ function PersonCustomValue({
           }
         }}
       >
-        <label>
-          Field
-          <select
+        <ActionFeedback error={custom.error} status="" conflict={custom.conflict} />
+        <Field label="Field">
+          <Dropdown
+            name="definitionId"
             required
+            placeholder="Choose a field"
             value={value.definitionId}
-            onChange={(event) =>
-              setValue({ ...value, definitionId: event.target.value, value: '' })
-            }
-          >
-            <option value="">Select…</option>
-            {definitions.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.label}
-              </option>
-            ))}
-          </select>
-        </label>
+            onChange={(next) => setValue({ ...value, definitionId: next, value: '' })}
+            options={definitions.map((d) => ({ value: d.id, label: d.label }))}
+          />
+        </Field>
         <CustomValueInput
           definition={definition}
           value={value.value}
           onChange={(v) => setValue({ ...value, value: v })}
         />
-        <label>
-          Applies from
+        <Field label="Applies from">
           <input
             type="date"
             required
             value={value.effectiveDate}
             onChange={(event) => setValue({ ...value, effectiveDate: event.target.value })}
           />
-        </label>
-        <label>
-          Reason
+        </Field>
+        <Field label="Reason">
           <input
             required
             value={value.reason}
             onChange={(event) => setValue({ ...value, reason: event.target.value })}
           />
-        </label>
-        <ActionFeedback error={custom.error} status={custom.status} conflict={custom.conflict} />
-        <div className="actions">
-          <button className="primary" disabled={custom.pending}>
-            Record value
-          </button>
-          <button
-            type="button"
-            onClick={async () => {
-              if (await canLeaveEditing()) onClose();
-            }}
-          >
-            Cancel
-          </button>
-        </div>
+        </Field>
       </form>
     </Drawer>
   );
@@ -801,39 +888,41 @@ function OtherDirectorships({
   const rows = person.otherDirectorships ?? [];
   if (!rows.length && !canManage) return null;
   return (
-    <section className="section">
-      <div className="person-section-heading">
-        <h3>Other directorships</h3>
-        {canManage ? (
-          <button type="button" onClick={onEdit}>
-            Edit other directorships
-          </button>
-        ) : null}
-      </div>
+    <section className="sec">
+      <SectionHead
+        title="Other directorships"
+        action={
+          canManage ? (
+            <button type="button" className="link" onClick={onEdit}>
+              Edit other directorships
+            </button>
+          ) : null
+        }
+      />
       {rows.length ? (
-        <div className="table-wrap">
-          <table className="records-table person-companies-table">
-            <caption className="sr-only">Directorships in companies outside the workspace</caption>
-            <thead>
-              <tr>
-                <th className="col-company">Company</th>
-                <th className="col-date">Appointed</th>
-                <th className="col-date">Ceased</th>
+        <table className="t">
+          <caption className="sr-only">Directorships in companies outside the workspace</caption>
+          <thead>
+            <tr>
+              <th scope="col">Company</th>
+              <th scope="col">Appointed</th>
+              <th scope="col">Ceased</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id}>
+                <td>
+                  <CutText text={row.companyName} />
+                </td>
+                <td className="tabular">{row.appointedOn ? formatDate(row.appointedOn) : ''}</td>
+                <td className="tabular">{row.ceasedOn ? formatDate(row.ceasedOn) : ''}</td>
               </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.id}>
-                  <td title={row.companyName}>{row.companyName}</td>
-                  <td>{row.appointedOn ? formatDate(row.appointedOn) : ''}</td>
-                  <td>{row.ceasedOn ? formatDate(row.ceasedOn) : ''}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </table>
       ) : (
-        <p className="muted">No directorships outside the workspace recorded</p>
+        <p className="muted">No other directorships</p>
       )}
     </section>
   );
@@ -876,12 +965,28 @@ function OtherDirectorshipsEdit({
   const update = (key: string, patch: Partial<DirectorshipRow>) =>
     setRows(rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
   return (
-    <Drawer title="Other directorships" onClose={onClose}>
+    <Drawer
+      title="Other directorships"
+      onClose={onClose}
+      footer={
+        <DrawerActions
+          form="person-directorships"
+          label="Save other directorships"
+          pending={edit.pending}
+          onClose={onClose}
+        />
+      }
+    >
       <form
-        className="form-stack"
+        id="person-directorships"
+        className="form"
         data-dirty={changed || reason ? 'true' : 'false'}
         onSubmit={async (event) => {
           event.preventDefault();
+          if (!changed) {
+            edit.setError('Change a directorship before saving.');
+            return;
+          }
           const ok = await edit.run(() =>
             postJson('/api/people', {
               action: 'set_other_directorships',
@@ -903,15 +1008,38 @@ function OtherDirectorshipsEdit({
           }
         }}
       >
+        <ActionFeedback error={edit.error} status="" conflict={edit.conflict} />
+        <div className="sechead">
+          <h3>Directorships</h3>
+          <button
+            type="button"
+            className="link"
+            disabled={rows.length >= 50}
+            onClick={() =>
+              setRows([
+                ...rows,
+                { key: newRequestId(), companyName: '', appointedOn: '', ceasedOn: '' },
+              ])
+            }
+          >
+            Add a directorship
+          </button>
+        </div>
         {rows.length ? (
-          <table className="records-table other-directorships-edit">
+          <table className="t directorships-edit">
             <caption className="sr-only">Directorships in companies outside the workspace</caption>
+            <colgroup>
+              <col />
+              <col className="directorship-date-col" />
+              <col className="directorship-date-col" />
+              <col className="directorship-remove-col" />
+            </colgroup>
             <thead>
               <tr>
-                <th className="col-company">Company</th>
-                <th className="col-date">Appointed</th>
-                <th className="col-date">Ceased</th>
-                <th className="col-action">
+                <th scope="col">Company</th>
+                <th scope="col">Appointed</th>
+                <th scope="col">Ceased</th>
+                <th scope="col">
                   <span className="sr-only">Remove</span>
                 </th>
               </tr>
@@ -919,7 +1047,7 @@ function OtherDirectorshipsEdit({
             <tbody>
               {rows.map((row, index) => (
                 <tr key={row.key}>
-                  <td>
+                  <td className="ctl">
                     <input
                       required
                       maxLength={255}
@@ -928,7 +1056,7 @@ function OtherDirectorshipsEdit({
                       onChange={(event) => update(row.key, { companyName: event.target.value })}
                     />
                   </td>
-                  <td>
+                  <td className="ctl">
                     <input
                       type="date"
                       aria-label={`Appointed ${index + 1}`}
@@ -936,7 +1064,7 @@ function OtherDirectorshipsEdit({
                       onChange={(event) => update(row.key, { appointedOn: event.target.value })}
                     />
                   </td>
-                  <td>
+                  <td className="ctl">
                     <input
                       type="date"
                       aria-label={`Ceased ${index + 1}`}
@@ -944,10 +1072,11 @@ function OtherDirectorshipsEdit({
                       onChange={(event) => update(row.key, { ceasedOn: event.target.value })}
                     />
                   </td>
-                  <td>
+                  <td className="ctl">
                     <button
                       type="button"
-                      className="text-button"
+                      className="link"
+                      aria-label={`Remove directorship ${index + 1}`}
                       onClick={() => setRows(rows.filter((r) => r.key !== row.key))}
                     >
                       Remove
@@ -960,39 +1089,40 @@ function OtherDirectorshipsEdit({
         ) : (
           <p className="muted">No other directorships</p>
         )}
-        <div className="actions">
-          <button
-            type="button"
-            disabled={rows.length >= 50}
-            onClick={() =>
-              setRows([
-                ...rows,
-                { key: newRequestId(), companyName: '', appointedOn: '', ceasedOn: '' },
-              ])
-            }
-          >
-            Add a directorship
-          </button>
-        </div>
-        <label>
-          Reason
+        <Field label="Reason">
           <input required value={reason} onChange={(event) => setReason(event.target.value)} />
-        </label>
-        <ActionFeedback error={edit.error} status={edit.status} conflict={edit.conflict} />
-        <div className="actions">
-          <button className="primary" disabled={edit.pending || !changed}>
-            Save other directorships
-          </button>
-          <button
-            type="button"
-            onClick={async () => {
-              if (await canLeaveEditing()) onClose();
-            }}
-          >
-            Cancel
-          </button>
-        </div>
+        </Field>
       </form>
     </Drawer>
   );
+}
+
+/** The type recorded with a registration number typed in New organisation. */
+const ORGANISATION_REGISTRATION = 'Company Registration No.';
+
+/**
+ * The muted detail beside a name in the list: "Needs review" for an imported record that needs
+ * checking, and for two people with the same name, what tells them apart (the ID number's last
+ * four digits, or their first company).
+ */
+function listDetails(rows: PersonRow[], today: string, companyName: (id: string) => string) {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    const name = row.fullName.trim().toLowerCase();
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  const details = new Map<string, string>();
+  for (const row of rows) {
+    if (row.migrationNote) {
+      details.set(row.id, 'Needs review');
+      continue;
+    }
+    if ((counts.get(row.fullName.trim().toLowerCase()) ?? 0) < 2) continue;
+    const digits = (particularsAt(row, today).identityNumber ?? '').replace(/\D/g, '');
+    const company = row.relationships[0] ? companyName(row.relationships[0].companyId) : '';
+    if (digits.length >= 4) details.set(row.id, `ID ending ${digits.slice(-4)}`);
+    else if (company) details.set(row.id, company);
+    else if (row.email) details.set(row.id, row.email);
+  }
+  return details;
 }

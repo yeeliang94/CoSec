@@ -10,33 +10,89 @@
 <helmet>
 <style>
 body{margin:0}
-.st a{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:3px;color:#252b32;text-decoration:none;font-size:13px}
-.st a:hover{background:#f0f4f6}
+*{box-sizing:border-box}
+a{color:#284b5c;text-decoration:underline;text-decoration-color:#8a949c;text-underline-offset:3px}
+a:hover{color:#1e3b4b;text-decoration-color:#1e3b4b}
+h1{margin:0;font-size:20px;font-weight:600;line-height:1.3;text-wrap:balance}
+h2,h3{margin:0;font-size:16px;font-weight:600;line-height:1.3}
+p,ol,dl{margin:0}
+.back{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#606972;text-decoration:none}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:36px}
+.back+.ph{margin-top:8px}
+.muted{color:#606972}
+.sec+.sec{margin-top:32px}
+.sechead{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:24px}
+.sechead+*{margin-top:16px}
+.sechead+p,.sechead+ol{margin-top:8px}
+.t{width:100%;border-collapse:collapse;table-layout:fixed}
+.t th{height:36px;padding:0 16px;font-size:12px;font-weight:400;color:#606972;text-align:left;border-bottom:1px solid #e0e3e6;white-space:nowrap}
+.t th:first-child{width:50%}
+.t td{height:44px;padding:0 16px;border-bottom:1px solid #e0e3e6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.t th:first-child,.t td:first-child{padding-left:0}
+.t th:last-child,.t td:last-child{padding-right:0}
+.t .num{text-align:right}
+.t td.name{font-weight:600}
+.t td.name a{color:#252b32;text-decoration:none}
+.t td.danger{color:#a83230}
+.t tr.grp td{color:#606972}
+.in{width:100%;height:28px;padding:0 8px;border:1px solid #8a949c;border-radius:4px;font:inherit;color:#252b32;text-align:right;background:#ffffff}
+.in::placeholder{color:#606972}
+.msg{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:36px}
+.msg .f{display:flex;align-items:center;gap:8px;color:#252b32}
+.msg .f svg{color:#606972}
+.msg.blocker .f svg{color:#a83230}
+.disc{display:inline-flex;align-items:center;gap:4px;color:#284b5c;text-decoration:underline;text-decoration-color:#8a949c;text-underline-offset:3px}
+.form{display:flex;flex-direction:column;gap:16px;max-width:640px}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label,.field .lb{font-size:14px}
+.input{width:100%;min-height:36px;padding:0 16px;border:1px solid #8a949c;border-radius:4px;font:inherit;color:#252b32;background:#ffffff;display:flex;align-items:center}
+textarea.input{min-height:72px;padding:8px 16px}
+.dd{display:flex;align-items:center;justify-content:space-between}
+.dd .ph-t{color:#606972}
+.ff{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:36px;padding:0 16px;border:1px solid #8a949c;border-radius:4px}
+.ff .n{display:flex;gap:8px;min-width:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 16px;border:1px solid #8a949c;border-radius:4px;background:#ffffff;color:#252b32;font:inherit;text-decoration:none}
+.btn.primary{border-color:#284b5c;background:#284b5c;color:#ffffff;font-weight:600}
+.btn[disabled]{background:#f5f7f8;border-color:#e0e3e6;color:#606972}
+.hint{position:absolute;padding:8px;border:1px solid #e0e3e6;border-radius:8px;background:#ffffff;box-shadow:0 4px 16px rgba(28,45,57,.08);font-size:12px;color:#252b32;max-width:280px}
+.num-list{display:flex;flex-direction:column;gap:8px;padding:0;list-style:decimal inside}
+.steplist{width:220px;flex:none;margin:0 0 0 -16px;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}
+.steplist a{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;padding:0 16px;border-radius:4px;color:#252b32;text-decoration:none}
+.steplist a svg{color:#606972}
+.steplist a.cur{background:#284b5c;color:#ffffff}
+.steplist a.cur svg{color:#ffffff}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:16px 32px}
+.facts.one{grid-template-columns:1fr}
+.facts dt{font-size:12px;color:#606972}
+.facts dd{margin:4px 0 0}
+.tabs{display:flex;gap:24px;border-bottom:1px solid #e0e3e6}
+.tabs span{min-height:36px;padding:8px 0;color:#606972}
+.tabs span.on{color:#252b32;font-weight:600;border-bottom:2px solid #284b5c;margin-bottom:-1px}
+.drawer{position:absolute;top:0;right:0;width:650px;height:900px;background:#ffffff;display:flex;flex-direction:column}
+.dhead{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:24px}
+.dbody{flex:1;overflow:auto;padding:0 24px}
+.dfoot{display:flex;justify-content:flex-end;gap:8px;padding:24px;border-top:1px solid #e0e3e6}
+.quiet{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;color:#606972}
 </style>
 </helmet>
-<nav class="st" aria-label="Return sections" style="width: 220px; height: 100%; min-height: 700px; box-sizing: border-box; padding: 20px 14px; border-right: 1px solid #e0e3e6; background: #ffffff; display: flex; flex-direction: column; gap: 2px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; line-height: 1.45">
-<a href="AnnualReturnFiling.dc.html" style="{{s.filing}}">Filing information</a>
-<a href="AnnualReturnCompany.dc.html" style="{{s.a}}">A Company</a>
-<a href="AnnualReturnShareCapital.dc.html" style="{{s.b}}">B Share capital</a>
-<a href="AnnualReturnCharges.dc.html" style="{{s.c}}">C Charges</a>
-<a href="AnnualReturnOfficers.dc.html" style="{{s.d}}">D Officers<sc-if value="{{warn}}" hint-placeholder-val="{{ true }}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="{{ic.d}}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Something missing"><path d="M12 3 2 20h20L12 3zM12 10v4M12 17h.01"></path></svg></sc-if></a>
-<a href="AnnualReturnMembers.dc.html" style="{{s.e}}">E Members<sc-if value="{{warn}}" hint-placeholder-val="{{ true }}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="{{ic.e}}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Something missing"><path d="M12 3 2 20h20L12 3zM12 10v4M12 17h.01"></path></svg></sc-if></a>
-<a href="AnnualReturnAnalysis.dc.html" style="{{s.f}}">F Shareholding analysis</a>
-<a href="AnnualReturnCertificate.dc.html" style="{{s.g}}">G Certificate</a>
-<a href="AnnualReturnCheck.dc.html" style="{{s.check}}">Check and download</a>
-<sc-if value="{{warn}}" hint-placeholder-val="{{ true }}"><p style="margin: auto 0 0; padding: 12px 10px 0; border-top: 1px solid #e0e3e6; display: flex; align-items: center; gap: 6px; font-size: 13px; color: #252b32; white-space: nowrap"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#5f4c24" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 3 2 20h20L12 3zM12 10v4M12 17h.01"></path></svg>3 items to fill<a href="AnnualReturnCheck.dc.html" style="display: inline; padding: 0; margin-left: 2px; font-weight: 500; color: #284b5c; background: transparent">Review</a></p></sc-if>
-</nav>
+<ol class="steplist" aria-label="Steps" style="margin-left: 0; background: #ffffff; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.45; color: #252b32">
+<li><a href="AnnualReturnFiling.dc.html" class="{{c.filing}}"><span>Filing information</span></a></li>
+<li><a href="AnnualReturnCompany.dc.html" class="{{c.a}}"><span>A Company</span></a></li>
+<li><a href="AnnualReturnShareCapital.dc.html" class="{{c.b}}"><span>B Share capital</span></a></li>
+<li><a href="AnnualReturnCharges.dc.html" class="{{c.c}}"><span>C Charges</span></a></li>
+<li><a href="AnnualReturnOfficers.dc.html" class="{{c.d}}"><span>D Officers</span><sc-if value="{{warn}}" hint-placeholder-val="{{ true }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3zM12 10v4M12 17h.01"></path></svg></sc-if></a></li>
+<li><a href="AnnualReturnMembers.dc.html" class="{{c.e}}"><span>E Members</span></a></li>
+<li><a href="AnnualReturnAnalysis.dc.html" class="{{c.f}}"><span>F Shareholding analysis</span></a></li>
+<li><a href="AnnualReturnCertificate.dc.html" class="{{c.g}}"><span>G Certificate</span></a></li>
+<li><a href="AnnualReturnCheck.dc.html" class="{{c.check}}"><span>Check and download</span></a></li>
+</ol>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"step":{"editor":"enum","options":["filing","a","b","c","d","e","f","g","check"],"default":"d"},"warnings":{"editor":"boolean","default":true},"$preview":{"width":220,"height":700}}'>
+<script type="text/x-dc" data-dc-script data-props='{"step":{"editor":"enum","options":["filing","a","b","c","d","e","f","g","check"],"default":"d"},"warnings":{"editor":"boolean","default":true},"$preview":{"width":220,"height":360}}'>
 class Component extends DCLogic {
-  renderVals() {
-    const cur = this.props.step ?? 'd';
-    const keys = ['filing', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'check'];
-    const s = {};
-    keys.forEach((k) => { s[k] = k === cur ? 'background: #284b5c; color: #ffffff;' : 'color: #252b32;'; });
-    const ic = { d: cur === 'd' ? '#ffffff' : '#5f4c24', e: cur === 'e' ? '#ffffff' : '#5f4c24' };
-    return { s, ic, warn: this.props.warnings ?? true };
-  }
+  renderVals() { const cur = this.props.step ?? 'd';
+    const c = {};
+    ['filing', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'check'].forEach((k) => { c[k] = k === cur ? 'cur' : ''; });
+    return { c, warn: this.props.warnings ?? true }; }
 }
 </script>
 </body>

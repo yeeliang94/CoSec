@@ -429,24 +429,91 @@ export function goToVersionField(location: string) {
   return Boolean(field);
 }
 
-/** Validation issues; each navigates to its location when possible. */
+/**
+ * Problem text in business words: "wording" for what the code calls a clause, "paragraph" for a
+ * block, and a location read as a short trail ("Directors' written resolution wording, paragraph 3").
+ * The domain still writes developer terms; this keeps them off the screen.
+ */
+export function businessIssueText(text: string) {
+  return text
+    .replace(/\bthe clauses go\b/gi, 'the wording goes')
+    .replace(/\bclause slots?\b/gi, (m) => (m[0] === 'C' ? 'Wording slot' : 'wording slot'))
+    .replace(/\bclauses\b/gi, (m) => (m[0] === 'C' ? 'Wording' : 'wording'))
+    .replace(/\bclause\b/gi, (m) => (m[0] === 'C' ? 'Wording' : 'wording'))
+    .replace(/\bblock (\d+)/gi, 'paragraph $1');
+}
+
+export function issuePlace(location: string) {
+  return location
+    .split(' › ')
+    .flatMap((part) => {
+      const named = /^(\w+) "([^"]+)"$/.exec(part.trim());
+      if (!named) return [businessIssueText(part.trim())];
+      const [, kind, name] = named;
+      // The wording or layout being edited is the page itself; naming it again adds nothing.
+      if (kind === 'clause' || kind === 'assembly') return [];
+      if (kind === 'wording') return [`${name} wording`];
+      if (kind === 'field') return [`question ${name}`];
+      return [`${kind} ${name}`];
+    })
+    .filter(Boolean)
+    .join(', ');
+}
+
+/**
+ * The page's problems plus any the server added when a submit was refused (missing source or
+ * effective date, for example). A refused submit opens the list; the next edit clears the extras.
+ */
+export function useSubmitIssues(pageIssues: Issue[]) {
+  const [extra, setExtra] = useState<Issue[]>([]);
+  const [openKey, setOpenKey] = useState(0);
+  const seen = new Set(pageIssues.map((i) => `${i.location}|${i.message}`));
+  return {
+    issues: [...pageIssues, ...extra.filter((i) => !seen.has(`${i.location}|${i.message}`))],
+    openKey,
+    onIssues: (issues: Issue[]) => {
+      setExtra(issues);
+      setOpenKey((n) => n + 1);
+    },
+    clear: () => setExtra((current) => (current.length ? [] : current)),
+  };
+}
+
+/**
+ * Problems in this version, as a count ("2 to fix") that opens the list; each row goes to its place
+ * when it can. `openKey` changing (a failed submit) opens the list and brings it into view.
+ */
 export function IssueList({
   issues,
   converter,
   onNavigate,
-  title = 'Validation',
+  title = 'Problems to fix',
+  openKey = 0,
 }: {
   issues: Issue[];
   converter: { wording: string; name: string; issue: ConvertIssue }[];
   onNavigate: (target: { wording?: string; block?: number; location: string }) => void;
   title?: string;
+  openKey?: number;
 }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!openKey || !ref.current) return;
+    ref.current.open = true;
+    ref.current.scrollIntoView({ block: 'nearest' });
+    ref.current.querySelector('summary')?.focus();
+  }, [openKey]);
   if (!issues.length && !converter.length) return null;
   const errors = issues.filter((i) => i.severity !== 'warning');
   const warnings = issues.filter((i) => i.severity === 'warning');
   const blocking = errors.length + converter.length;
+  const counts = [
+    blocking ? `${blocking} to fix` : '',
+    warnings.length ? `${warnings.length} to check` : '',
+  ].filter(Boolean);
   return (
     <details
+      ref={ref}
       className={'tb-issues' + (blocking ? ' blocking' : '')}
       role="region"
       aria-label={title}
@@ -454,8 +521,7 @@ export function IssueList({
     >
       <summary>
         <Icon kind="warning" />
-        {blocking ? `${blocking} to fix` : 'No blocking issues'}
-        {warnings.length ? `, ${warnings.length} to check` : ''}
+        {counts.join(', ')}
       </summary>
       <ul>
         {converter.map((item, i) => (
@@ -471,15 +537,16 @@ export function IssueList({
                 })
               }
             >
-              {item.issue.message}
+              {businessIssueText(item.issue.message).replace(/\.$/, '')}
             </button>
             <span className="metadata">
-              , {item.name}, block {item.issue.blockIndex + 1}, not saved until removed
+              , {item.name} wording, paragraph {item.issue.blockIndex + 1}, not saved until removed
             </span>
           </li>
         ))}
         {[...errors, ...warnings].map((issue, i) => {
           const block = /block (\d+)/.exec(issue.location);
+          const place = issuePlace(issue.location);
           return (
             <li key={i} className={issue.severity === 'warning' ? 'muted' : undefined}>
               <button
@@ -493,9 +560,11 @@ export function IssueList({
                 }
               >
                 {issue.severity === 'warning' ? 'Check: ' : ''}
-                {issue.message}
+                {place
+                  ? businessIssueText(issue.message).replace(/\.$/, '')
+                  : businessIssueText(issue.message)}
               </button>
-              {issue.location ? <span className="metadata">, {issue.location}</span> : null}
+              {place ? <span className="metadata">, {place}</span> : null}
             </li>
           );
         })}

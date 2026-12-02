@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import type { TemplateStatus } from '@/domain/resolution/model';
 import { formatDate, useWorkspace } from '@/components/workspace';
 import { canLeaveEditing, hasUnsavedEdits } from '@/components/edit-guard';
-import { errorText, newRequestId, postJson } from './api';
+import { ApiError, errorText, newRequestId, postJson, type Issue } from './api';
+import { Message } from '@/components/ui';
 
 type VersionLike = {
   id: string;
@@ -36,6 +37,7 @@ export function VersionLifecycle({
   diff,
   onChanged,
   onNewVersion,
+  onIssues,
 }: {
   heading: React.ReactNode;
   saveControl: React.ReactNode;
@@ -47,6 +49,8 @@ export function VersionLifecycle({
   diff: React.ReactNode;
   onChanged: () => Promise<void> | void;
   onNewVersion: (id: string) => void;
+  /** Problems the server found when submitting; the page shows them in its "N to fix" list. */
+  onIssues?: (issues: Issue[]) => void;
 }) {
   const { data } = useWorkspace();
   const [pending, setPending] = useState('');
@@ -85,7 +89,11 @@ export function VersionLifecycle({
       setStatus(done);
       await onChanged();
     } catch (e) {
-      setError(errorText(e));
+      const issues = e instanceof ApiError ? e.issues : [];
+      if (action === 'submit' && issues.length && onIssues) {
+        onIssues(issues);
+        setError('');
+      } else setError(errorText(e));
     } finally {
       setPending('');
     }
@@ -138,13 +146,9 @@ export function VersionLifecycle({
         </div>
       </header>
       {version.status === 'Returned' && version.returnReason ? (
-        <p className="warning">Returned: {version.returnReason}</p>
+        <Message>Returned: {version.returnReason}</Message>
       ) : null}
-      {error ? (
-        <p className="feedback error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      {error ? <Message kind="failure">{error}</Message> : null}
       <p className="sr-only" role="status">
         {status}
       </p>

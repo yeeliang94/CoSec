@@ -6,6 +6,8 @@ import { canLeaveEditing, installEditGuards } from './edit-guard';
 import { installSelectEnterGuard } from './select-enter-guard';
 import { signInUrl } from './sign-in-return';
 import type { Workspace } from '@/domain/model';
+import { Hint } from './ui/hint';
+import { Message } from './ui/message';
 
 type Context = {
   data: Workspace | null;
@@ -70,13 +72,26 @@ export function Icon({
     ),
     document: (
       <>
-        <path d="M5 2h9l5 5v15H5zM14 2v6h5M8 12h8M8 16h8" />
+        <path d="M6 2h8l4 4v16H6zM14 2v4h4M9 12h6M9 16h6" />
       </>
     ),
     settings: (
       <>
         <circle cx="12" cy="12" r="3" />
-        <path d="m9 3 1-1h4l1 3 3 1 3 3-1 3 1 3-3 3-3 1-1 3h-4l-1-3-3-1-3-3 1-3-1-3 3-3 3-1z" />
+        <path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1" />
+      </>
+    ),
+    user: (
+      <>
+        <circle cx="12" cy="8" r="4" />
+        <path d="M4 21c.8-4 4-6.5 8-6.5s7.2 2.5 8 6.5" />
+      </>
+    ),
+    signout: <path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" />,
+    panel: (
+      <>
+        <rect x="3" y="4" width="18" height="16" rx="1.5" />
+        <path d="M9 4v16M13 10l2 2-2 2" />
       </>
     ),
     resolution: (
@@ -182,6 +197,58 @@ export function useDocumentTitle(title: string | null | undefined) {
     return () => setOverride(null);
   }, [title, setOverride]);
 }
+/** A rail item; on the narrow rail it shows its icon only, with its name in a hint. */
+function RailItem({
+  label,
+  compact,
+  children,
+}: {
+  label: string;
+  compact: boolean;
+  children: React.ReactNode;
+}) {
+  return compact ? <Hint text={label}>{children}</Hint> : <>{children}</>;
+}
+function RailLink({
+  href,
+  label,
+  icon,
+  compact,
+  current,
+}: {
+  href: string;
+  label: string;
+  icon: string;
+  compact: boolean;
+  current: boolean;
+}) {
+  return (
+    <RailItem label={label} compact={compact}>
+      <Link
+        href={href}
+        className="rail-item"
+        aria-label={label}
+        aria-current={current ? 'page' : undefined}
+      >
+        <Icon kind={icon} />
+        {compact ? null : <span>{label}</span>}
+      </Link>
+    </RailItem>
+  );
+}
+/** Waiting for the workspace: nothing for 300ms, then one muted line (DESIGN.md Behaviour). */
+export function PageLoading({ text = 'Loading…' }: { text?: string }) {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setShown(true), 300);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return (
+    <p className="page-loading" role="status">
+      {shown ? text : <span className="sr-only">{text}</span>}
+    </p>
+  );
+}
 /** Working screens keep the document in view, so the rail narrows to icons there. */
 const FOCUS_ROUTES =
   /^\/(resolutions\/(?!companies\/)[^/]+|annual-returns\/[^/]+|templates\/(clauses|assemblies)\/[^/]+|companies\/imports\/[^/]+\/[^/]+)\/?$/;
@@ -252,53 +319,58 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
               <a href="#main" className="skip-link">
                 Skip to content
               </a>
-              <aside className="sidebar">
-                {focus ? (
-                  <button
-                    type="button"
-                    className="rail-toggle"
-                    aria-label={compact ? 'Expand navigation' : 'Collapse navigation'}
-                    aria-expanded={!compact}
-                    onClick={() => setRailOpen(!railOpen)}
-                  >
-                    <Icon kind="menu" />
-                  </button>
-                ) : null}
-                <Link href="/resolutions" className="brand">
-                  CoSec<span>Workspace</span>
-                </Link>
-                <div className="nav-label">Workspace</div>
-                <nav aria-label="Main navigation">
+              <aside className="rail sidebar">
+                <div className="rail-head">
+                  {compact ? null : (
+                    <Link href="/resolutions" className="rail-name">
+                      CoSec Workspace
+                    </Link>
+                  )}
+                  {focus ? (
+                    <Hint text={compact ? 'Widen the menu' : 'Narrow the menu'}>
+                      <button
+                        type="button"
+                        className="rail-btn"
+                        aria-label={compact ? 'Widen the menu' : 'Narrow the menu'}
+                        aria-expanded={!compact}
+                        onClick={() => setRailOpen(!railOpen)}
+                      >
+                        <Icon kind="panel" />
+                      </button>
+                    </Hint>
+                  ) : null}
+                </div>
+                <nav aria-label="Main navigation" className="rail-nav">
                   {navigation.map(([href, label, icon]) => (
-                    <Link
+                    <RailLink
                       key={href}
                       href={href}
-                      aria-label={label}
-                      aria-current={
-                        navigationPath === href || navigationPath.startsWith(href + '/')
-                          ? 'page'
-                          : undefined
-                      }
-                    >
-                      <Icon kind={icon} />
-                      <span>{label}</span>
-                    </Link>
+                      label={label}
+                      icon={icon}
+                      compact={compact}
+                      current={navigationPath === href || navigationPath.startsWith(href + '/')}
+                    />
                   ))}
                 </nav>
-                <div className="sidebar-bottom">
-                  <Link
+                <div className="rail-foot">
+                  <RailLink
                     href="/settings"
-                    aria-label="Settings"
-                    aria-current={navigationPath === '/settings' ? 'page' : undefined}
-                  >
-                    <Icon kind="settings" />
-                    <span>Settings</span>
-                  </Link>
-                  <div className="sidebar-account">
-                    <span title={data?.actor.name}>{data?.actor.name || 'Loading…'}</span>
+                    label="Settings"
+                    icon="settings"
+                    compact={compact}
+                    current={navigationPath === '/settings'}
+                  />
+                  {compact ? null : (
+                    <div className="rail-me">
+                      <Icon kind="user" />
+                      <span className="cut">{data?.actor.name || 'Loading…'}</span>
+                    </div>
+                  )}
+                  <RailItem label="Sign out" compact={compact}>
                     <button
                       type="button"
-                      className="sidebar-signout"
+                      className="rail-item"
+                      aria-label={compact ? 'Sign out' : undefined}
                       onClick={async () => {
                         if (!(await canLeaveEditing())) return;
                         await request('/api/auth/sign-out', {});
@@ -306,32 +378,27 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
                         router.push('/login');
                       }}
                     >
-                      Sign out
+                      <Icon kind="signout" />
+                      {compact ? null : <span>Sign out</span>}
                     </button>
-                  </div>
+                  </RailItem>
                 </div>
               </aside>
               <div className="workspace-main">
                 <main id="main" tabIndex={-1}>
                   {error ? (
-                    <div className="feedback error" role="alert">
-                      {error}{' '}
-                      <button type="button" onClick={() => void refresh()}>
-                        Retry
-                      </button>
-                    </div>
+                    <Message
+                      kind="failure"
+                      action={
+                        <button type="button" className="link" onClick={() => void refresh()}>
+                          Try again
+                        </button>
+                      }
+                    >
+                      {error}
+                    </Message>
                   ) : null}
-                  {loading && !data ? (
-                    <div className="loading" role="status">
-                      <div className="skeleton heading" />
-                      <div className="skeleton" />
-                      <div className="skeleton" />
-                      <div className="skeleton" />
-                      <span className="sr-only">Loading workspace</span>
-                    </div>
-                  ) : data ? (
-                    children
-                  ) : null}
+                  {loading && !data ? <PageLoading /> : data ? children : null}
                 </main>
               </div>
             </>

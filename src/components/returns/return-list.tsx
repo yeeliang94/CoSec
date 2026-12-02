@@ -3,11 +3,14 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { daysBetween, dueGroup } from '@/domain/ar1/returns';
 import type { ReturnRow } from '@/server/ar1/returns';
-import { currentDate, formatDate, useWorkspace } from '@/components/workspace';
+import { currentDate, formatDate, formatDay, useWorkspace } from '@/components/workspace';
+import { CutText, SectionHead } from '@/components/ui';
 import { StartReturn } from './start-return';
+import { overdueText, readableDate } from './display';
 
 const GROUPS = ['Overdue', 'Due this week', 'Later'] as const;
 
+/** The due date with how long it is overdue, for a key fact such as a company's next return. */
 export function dueText(dueDate: string, today: string) {
   const days = daysBetween(today, dueDate);
   if (days >= 0) return formatDate(dueDate);
@@ -15,19 +18,23 @@ export function dueText(dueDate: string, today: string) {
 }
 
 /**
- * Returns as a table. Open returns are grouped by due date; downloaded ones are listed by the date
- * of their latest download. `showCompany` drops the company columns on a company's own record.
+ * Returns as tables. Open returns are grouped by due date under section headings; downloaded ones
+ * are one table. On the Annual returns list (`showCompany`) the first column is the company, which
+ * opens its return; on a company's record it is the return itself. Every cell holds one value on
+ * one line; the due date and the days overdue have their own columns, so neither is cut short.
  */
 export function ReturnTable({
   rows,
   tab,
   showCompany,
   from,
+  headingLevel = 2,
 }: {
   rows: ReturnRow[];
   tab: 'Open' | 'Downloaded';
   showCompany: boolean;
   from: 'list' | 'company';
+  headingLevel?: 2 | 3;
 }) {
   const { data } = useWorkspace();
   const [starting, setStarting] = useState<ReturnRow | null>(null);
@@ -36,73 +43,77 @@ export function ReturnTable({
   const canStart = Boolean(
     data?.actor.capabilities.some((c) => c === 'prepare_job' || c === 'generate_documents'),
   );
+  const open = tab === 'Open';
+  const opener = (r: ReturnRow) => {
+    const text = showCompany ? r.companyName : `Annual return ${r.calendarYear}`;
+    if (r.returnId)
+      return (
+        <Link className="ar-open" href={`/annual-returns/${r.returnId}?from=${from}`}>
+          <CutText text={text} />
+        </Link>
+      );
+    if (canStart)
+      return (
+        <button type="button" className="link ar-open" onClick={() => setStarting(r)}>
+          <CutText text={text} />
+        </button>
+      );
+    return <CutText text={text} />;
+  };
   const table = (list: ReturnRow[], caption: string) => (
-    <div className="table-wrap">
-      <table className="records-table returns-table">
-        <caption className="sr-only">{caption}</caption>
-        <thead>
-          <tr>
-            {showCompany ? <th>Company</th> : null}
-            {showCompany ? <th>Registration no.</th> : null}
-            <th>Return</th>
-            <th>Status</th>
-            <th className="col-date">{tab === 'Open' ? 'Due' : 'Downloaded'}</th>
-            <th>Prepared by</th>
-          </tr>
-        </thead>
-        <tbody>
-          {list.map((r) => {
-            const title = `Annual return ${r.calendarYear}`;
-            const overdue = tab === 'Open' && r.dueDate < today;
-            return (
-              <tr key={`${r.companyId}-${r.returnDate}`}>
-                {showCompany ? (
-                  <td title={r.companyName}>
-                    <Link href={`/companies/${r.companyId}?tab=returns`}>{r.companyName}</Link>
-                  </td>
-                ) : null}
-                {showCompany ? <td>{r.registrationNumber}</td> : null}
+    <table className="t ar-list">
+      <caption className="sr-only">{caption}</caption>
+      <thead>
+        <tr>
+          <th>{showCompany ? 'Company' : 'Return'}</th>
+          {showCompany ? <th>Year</th> : null}
+          <th>Status</th>
+          <th>{open ? 'Due' : 'Downloaded'}</th>
+          {open ? <th>Overdue</th> : <th>Prepared by</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {list.map((r) => {
+          const overdue = open ? overdueText(r.dueDate, today) : '';
+          return (
+            <tr key={`${r.companyId}-${r.returnDate}`}>
+              <td className="name">{opener(r)}</td>
+              {showCompany ? <td className="ar-fig">{r.calendarYear}</td> : null}
+              <td>{r.status}</td>
+              <td className={overdue ? 'ar-fig ar-overdue' : 'ar-fig'}>
+                {open ? readableDate(r.dueDate) : r.downloadedAt ? formatDay(r.downloadedAt) : ''}
+              </td>
+              {open ? (
+                <td className="ar-fig ar-overdue">{overdue}</td>
+              ) : (
                 <td>
-                  {r.returnId ? (
-                    <Link href={`/annual-returns/${r.returnId}?from=${from}`}>{title}</Link>
-                  ) : canStart ? (
-                    <button type="button" className="text-button" onClick={() => setStarting(r)}>
-                      {title}
-                    </button>
-                  ) : (
-                    title
-                  )}
+                  <CutText text={userName(r.preparedBy)} />
                 </td>
-                <td>{r.status}</td>
-                <td className={overdue ? 'danger-text' : undefined}>
-                  {tab === 'Open'
-                    ? dueText(r.dueDate, today)
-                    : r.downloadedAt
-                      ? formatDate(r.downloadedAt.slice(0, 10))
-                      : ''}
-                </td>
-                <td>{userName(r.preparedBy)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+              )}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
   return (
     <>
-      {tab === 'Open'
-        ? GROUPS.map((group) => {
+      {open ? (
+        <div className="ar-groups">
+          {GROUPS.map((group) => {
             const list = rows.filter((r) => dueGroup(r.dueDate, today) === group);
             if (!list.length) return null;
             return (
-              <section className="resolution-group" key={group} aria-label={group}>
-                <h2>{group}</h2>
+              <section className="sec" key={group} aria-label={group}>
+                <SectionHead title={group} level={headingLevel} />
                 {table(list, group)}
               </section>
             );
-          })
-        : table(rows, 'Downloaded returns')}
+          })}
+        </div>
+      ) : (
+        table(rows, 'Downloaded returns')
+      )}
       {starting ? (
         <StartReturn
           companyId={starting.companyId}

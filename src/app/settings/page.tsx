@@ -1,16 +1,61 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import type { Capability, Company, Preferences } from '@/domain/model';
 import { ROLE_LABELS, roleOf } from '@/domain/model';
-import { useWorkspace, PageHeader, request } from '@/components/workspace';
-import { ActionForm } from '@/components/forms';
+import { useWorkspace, request } from '@/components/workspace';
+import {
+  CutText,
+  Drawer,
+  Dropdown,
+  Field,
+  Hint,
+  Message,
+  PageHeader,
+  SectionHead,
+  StatusLine,
+} from '@/components/ui';
 import { defaultImportSettings } from '@/domain/imports';
+import { groupDigits, readWholeNumber } from '@/components/imports/setup';
+import type { ImportList } from '@/components/imports/types';
+import './settings.css';
+
+/** An action's result for a StatusLine: a new key per result restarts its fade. */
+type Result = { key: number; text: string; failure: boolean } | null;
+function useResult() {
+  const [result, setResult] = useState<Result>(null);
+  const count = useRef(0);
+  const show = (text: string, failure = false) =>
+    setResult({ key: ++count.current, text, failure });
+  const line = result ? (
+    <StatusLine key={result.key} failure={result.failure} onExpire={() => setResult(null)}>
+      {result.text}
+    </StatusLine>
+  ) : null;
+  return { line, show, clear: () => setResult(null) };
+}
+const errorOf = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
+
+/** Marks a form as changed for the edit guard, and clears the mark once it is saved. */
+function markDirty(form: HTMLFormElement | null, dirty: boolean) {
+  if (form) form.dataset.dirty = dirty ? 'true' : 'false';
+}
+
+const TEXT_SIZES = [
+  { value: 'default', label: 'Default' },
+  { value: 'large', label: 'Large' },
+  { value: 'larger', label: 'Larger' },
+];
+const DENSITIES = [
+  { value: 'comfortable', label: 'Comfortable' },
+  { value: 'compact', label: 'Compact' },
+];
+
+/** The reader's own preferences. Each one applies and saves as soon as it is changed. */
 function Personal() {
   const { data, refresh } = useWorkspace();
-  const [status, setStatus] = useState('');
-  const [pending, setPending] = useState(false);
   const [draft, setDraft] = useState<Preferences | null>(null);
+  const result = useResult();
   const savedPreferences = data?.actor.preferences;
   useEffect(() => {
     if (!savedPreferences) return;
@@ -33,86 +78,54 @@ function Personal() {
   }, [draft, savedPreferences]);
   if (!data) return null;
   const preferences = draft || data.actor.preferences;
-  function preview(next: Preferences) {
+  async function choose(next: Preferences) {
     setDraft(next);
-  }
-  async function save(value: Preferences) {
-    setPending(true);
-    setStatus('');
+    result.clear();
     try {
-      await request('/api/preferences', value);
+      await request('/api/preferences', next);
       await refresh();
       setDraft(null);
-      setStatus('Preferences saved');
+      result.show('Preferences saved');
     } catch (e) {
-      setStatus(e instanceof Error ? e.message : 'Preferences could not be saved');
-    } finally {
-      setPending(false);
+      result.show(errorOf(e, 'Preferences could not be saved'), true);
     }
   }
   return (
-    <section data-dirty={draft ? 'true' : 'false'}>
-      <h2>Personal preferences</h2>
-      <div className="form-grid">
-        <label>
-          Text size
-          <select
+    <section className="sec settings-sec">
+      <SectionHead title="Personal preferences" />
+      <div className="form">
+        {result.line}
+        <Field label="Text size">
+          <Dropdown
+            options={TEXT_SIZES}
             value={preferences.textSize}
-            onChange={(e) =>
-              preview({ ...preferences, textSize: e.target.value as Preferences['textSize'] })
+            onChange={(value) =>
+              void choose({ ...preferences, textSize: value as Preferences['textSize'] })
             }
-          >
-            <option value="default">Default</option>
-            <option value="large">Large</option>
-            <option value="larger">Larger</option>
-          </select>
-        </label>
-        <label>
-          List density
-          <select
+          />
+        </Field>
+        <Field label="List density">
+          <Dropdown
+            options={DENSITIES}
             value={preferences.density}
-            onChange={(e) =>
-              preview({ ...preferences, density: e.target.value as Preferences['density'] })
+            onChange={(value) =>
+              void choose({ ...preferences, density: value as Preferences['density'] })
             }
-          >
-            <option value="comfortable">Comfortable</option>
-            <option value="compact">Compact</option>
-          </select>
-        </label>
-        <label className="inline">
+          />
+        </Field>
+        <label className="check">
           <input
             type="checkbox"
             checked={preferences.reducedMotion}
-            onChange={(e) => preview({ ...preferences, reducedMotion: e.target.checked })}
+            onChange={(e) => void choose({ ...preferences, reducedMotion: e.target.checked })}
           />
-          Reduce motion
+          <span>Reduce motion</span>
         </label>
-      </div>
-      <div className="actions">
-        <button disabled={pending} onClick={() => void save(preferences)}>
-          {pending ? 'Saving…' : 'Save preferences'}
-        </button>
-        <button
-          disabled={pending}
-          onClick={() => {
-            const value: Preferences = {
-              textSize: 'default',
-              density: 'comfortable',
-              reducedMotion: false,
-            };
-            preview(value);
-            void save(value);
-          }}
-        >
-          Reset preferences
-        </button>
-        <span role="status" className="metadata">
-          {status}
-        </span>
       </div>
     </section>
   );
 }
+
 type AdminUser = {
   id: string;
   name: string;
@@ -122,358 +135,550 @@ type AdminUser = {
   active: boolean;
   updatedAt: string;
 };
+function companyCount(user: AdminUser, companies: Company[]) {
+  const n = user.companyIds.filter((id) => companies.some((c) => c.id === id)).length;
+  if (companies.length && n === companies.length) return 'All companies';
+  if (!n) return '';
+  return `${n} ${n === 1 ? 'company' : 'companies'}`;
+}
+
+/** Staff accounts and the companies each one can see. Add and edit open the user drawer. */
 function Users() {
   const { data } = useWorkspace();
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
-  const [selected, setSelected] = useState<AdminUser | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [error, setError] = useState('');
-  const [pending, setPending] = useState(false);
+  // null: drawer closed; 'new': New user; otherwise the user being edited.
+  const [editing, setEditing] = useState<AdminUser | 'new' | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const result = useResult();
   async function load() {
     try {
-      const result = await request<{ users: AdminUser[]; companies: Company[] }>(
+      const reply = await request<{ users: AdminUser[]; companies: Company[] }>(
         '/api/users',
         undefined,
         'GET',
       );
-      setUsers(result.users);
-      setCompanies(result.companies);
+      setUsers(reply.users);
+      setCompanies(reply.companies);
+      setLoadError('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Users unavailable');
+      setLoadError(errorOf(e, 'Users could not be loaded'));
     }
   }
   useEffect(() => {
     void load();
   }, []);
   if (!data) return null;
-  const companyNames = (user: AdminUser) =>
-    companies.length && user.companyIds.length === companies.length
-      ? 'All companies'
-      : companies
-          .filter((company) => user.companyIds.includes(company.id))
-          .map((company) => company.name)
-          .join(', ');
+  // Status gets a column only while some account is switched off, so emails keep their room.
+  const anyInactive = users.some((user) => !user.active);
   return (
-    <section id="users">
-      <div className="page-header">
-        <h2>Users and company access</h2>
-        <button
-          onClick={() => {
-            setSelected(null);
-            setCreating(true);
-          }}
-        >
-          Add user
-        </button>
-      </div>
-      {error ? (
-        <div className="feedback error" role="alert">
-          {error}
-        </div>
-      ) : null}
-      <div className="table-wrap">
-        <table className="users-table">
-          <caption className="sr-only">Internal staff accounts</caption>
-          <thead>
-            <tr>
-              <th>Staff member</th>
-              <th>Email</th>
-              <th>Role</th>
-              <th>Companies</th>
-              <th>Status</th>
-              <th>Access</th>
+    <section className="sec settings-sec" id="users">
+      <SectionHead
+        title="Users and company access"
+        action={
+          <button type="button" className="link" onClick={() => setEditing('new')}>
+            Add user
+          </button>
+        }
+      />
+      {loadError ? <Message kind="failure">{loadError}</Message> : null}
+      {result.line}
+      <table className="t settings-users">
+        <caption className="sr-only">Staff accounts</caption>
+        <thead>
+          <tr>
+            <th>Staff member</th>
+            <th>Email</th>
+            <th>Role</th>
+            <th>Companies</th>
+            {anyInactive ? <th>Status</th> : null}
+          </tr>
+        </thead>
+        <tbody>
+          {users.map((user) => (
+            <tr key={user.id}>
+              <td className="name">
+                <button
+                  type="button"
+                  className="link"
+                  aria-label={`Edit ${user.name}`}
+                  onClick={() => setEditing(user)}
+                >
+                  <CutText text={user.name} />
+                </button>
+              </td>
+              <td>
+                <CutText text={user.email} />
+              </td>
+              <td>{ROLE_LABELS[roleOf(user.capabilities)]}</td>
+              <td>{companyCount(user, companies)}</td>
+              {anyInactive ? <td>{user.active ? 'Active' : 'Inactive'}</td> : null}
             </tr>
-          </thead>
-          <tbody>
-            {users.map((user) => (
-              <tr key={user.id}>
-                <td>{user.name}</td>
-                <td className="user-email">{user.email}</td>
-                <td>{ROLE_LABELS[roleOf(user.capabilities)]}</td>
-                <td className="user-companies" title={companyNames(user)}>
-                  {companyNames(user)}
-                </td>
-                <td>{user.active ? 'Active' : 'Inactive'}</td>
-                <td>
-                  <button
-                    className="text-button"
-                    onClick={() => {
-                      setSelected(user);
-                      setCreating(false);
-                    }}
-                  >
-                    Edit access
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {selected || creating ? (
-        <div className="form-section">
-          <div className="page-header">
-            <h3>{selected ? 'Edit ' + selected.name : 'New staff account'}</h3>
-            <button
-              onClick={() => {
-                setSelected(null);
-                setCreating(false);
-              }}
-            >
-              Close form
-            </button>
-          </div>
-          <form
-            key={selected?.id || 'new'}
-            onSubmit={async (event) => {
-              event.preventDefault();
-              setError('');
-              setPending(true);
-              const form = new FormData(event.currentTarget);
-              const body: Record<string, unknown> = {
-                action: selected ? 'update' : 'create',
-                name: form.get('name'),
-                role: form.get('role'),
-                companyIds: form.getAll('companyIds'),
-                requestId: crypto.randomUUID(),
-              };
-              if (selected) {
-                body.id = selected.id;
-                body.expectedUpdatedAt = selected.updatedAt;
-                body.active = form.get('active') === 'on';
-              } else body.email = form.get('email');
-              if (form.get('password')) body.password = form.get('password');
-              try {
-                await request('/api/users', body);
-                await load();
-                setSelected(null);
-                setCreating(false);
-              } catch (e) {
-                setError(e instanceof Error ? e.message : 'User could not be saved');
-              } finally {
-                setPending(false);
-              }
-            }}
-          >
-            <div className="form-grid">
-              <label>
-                Name
-                <input name="name" defaultValue={selected?.name || ''} required />
-              </label>
-              {!selected ? (
-                <label>
-                  Email
-                  <input name="email" type="email" required autoComplete="off" />
-                </label>
-              ) : (
-                <label className="inline">
-                  <input type="checkbox" name="active" defaultChecked={selected.active} />
-                  Active account
-                </label>
-              )}
-              <label className="full">
-                {selected ? 'New password (optional)' : 'Initial password'}
-                <input
-                  name="password"
-                  type="password"
-                  required={!selected}
-                  minLength={12}
-                  autoComplete="new-password"
-                />
-              </label>
-              <fieldset>
-                <legend>Role</legend>
-                <label className="inline">
-                  <input
-                    type="radio"
-                    name="role"
-                    value="user"
-                    defaultChecked={!selected || roleOf(selected.capabilities) === 'user'}
-                  />
-                  User — prepares and reviews work, and sees identity numbers
-                </label>
-                <label className="inline">
-                  <input
-                    type="radio"
-                    name="role"
-                    value="admin"
-                    defaultChecked={selected ? roleOf(selected.capabilities) === 'admin' : false}
-                  />
-                  Admin — also manages users, settings and templates
-                </label>
-              </fieldset>
-              <fieldset>
-                <legend>Company access</legend>
-                {companies.map((company) => (
-                  <label className="inline" key={company.id}>
-                    <input
-                      type="checkbox"
-                      name="companyIds"
-                      value={company.id}
-                      defaultChecked={selected?.companyIds.includes(company.id)}
-                    />
-                    {company.name}
-                  </label>
-                ))}
-              </fieldset>
-            </div>
-            <div className="actions">
-              <button disabled={pending}>{pending ? 'Saving…' : 'Save account access'}</button>
-            </div>
-          </form>
-        </div>
+          ))}
+        </tbody>
+      </table>
+      {editing ? (
+        <UserDrawer
+          user={editing === 'new' ? null : editing}
+          companies={companies}
+          onClose={() => setEditing(null)}
+          onSaved={async (text) => {
+            setEditing(null);
+            await load();
+            result.show(text);
+          }}
+        />
       ) : null}
     </section>
   );
 }
+
+/** New user (primary "Create account") or an existing user's access (primary "Save"). */
+function UserDrawer({
+  user,
+  companies,
+  onClose,
+  onSaved,
+}: {
+  user: AdminUser | null;
+  companies: Company[];
+  onClose: () => void;
+  onSaved: (result: string) => Promise<void>;
+}) {
+  const [error, setError] = useState('');
+  const [pending, setPending] = useState(false);
+  const formId = 'user-form';
+  const role = user ? roleOf(user.capabilities) : 'user';
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    setError('');
+    setPending(true);
+    const form = new FormData(formElement);
+    const body: Record<string, unknown> = {
+      action: user ? 'update' : 'create',
+      name: form.get('name'),
+      role: form.get('role'),
+      companyIds: form.getAll('companyIds'),
+      requestId: crypto.randomUUID(),
+    };
+    if (user) {
+      body.id = user.id;
+      body.expectedUpdatedAt = user.updatedAt;
+      body.active = form.get('active') === 'on';
+    } else body.email = form.get('email');
+    if (form.get('password')) body.password = form.get('password');
+    try {
+      await request('/api/users', body);
+      markDirty(formElement, false);
+      await onSaved(user ? 'Account saved' : 'Account created');
+    } catch (e) {
+      setError(errorOf(e, user ? 'The account could not be saved' : 'Account not created'));
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <Drawer
+      title={user ? user.name : 'New user'}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" type="submit" form={formId} disabled={pending}>
+            {user ? (pending ? 'Saving…' : 'Save') : pending ? 'Creating…' : 'Create account'}
+          </button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        className="form"
+        inert={pending}
+        aria-busy={pending}
+        onChange={(e) => markDirty(e.currentTarget, true)}
+        onSubmit={(e) => void submit(e)}
+      >
+        {error ? <Message kind="failure">{error}</Message> : null}
+        <Field label="Name">
+          <input name="name" defaultValue={user?.name ?? ''} required autoFocus={!user} />
+        </Field>
+        {user ? null : (
+          <Field label="Email">
+            <input name="email" type="email" required autoComplete="off" />
+          </Field>
+        )}
+        <Field label={user ? 'New password (optional)' : 'Initial password'}>
+          <input
+            name="password"
+            type="password"
+            required={!user}
+            minLength={12}
+            autoComplete="new-password"
+          />
+        </Field>
+        {user ? (
+          <label className="check">
+            <input type="checkbox" name="active" defaultChecked={user.active} />
+            <span>Active account</span>
+          </label>
+        ) : null}
+        <fieldset className="choices">
+          <legend>Role</legend>
+          <RoleChoice
+            value="user"
+            checked={role === 'user'}
+            hint="Prepares and reviews work, and sees identity numbers"
+          >
+            User
+          </RoleChoice>
+          <RoleChoice
+            value="admin"
+            checked={role === 'admin'}
+            hint="Also manages users, settings and templates"
+          >
+            Admin
+          </RoleChoice>
+        </fieldset>
+        <fieldset className="choices">
+          <legend>Company access</legend>
+          {companies.map((company) => (
+            <label className="check" key={company.id}>
+              <input
+                type="checkbox"
+                name="companyIds"
+                value={company.id}
+                defaultChecked={user?.companyIds.includes(company.id)}
+              />
+              <span>{company.name}</span>
+            </label>
+          ))}
+        </fieldset>
+      </form>
+    </Drawer>
+  );
+}
+function RoleChoice({
+  value,
+  checked,
+  hint,
+  children,
+}: {
+  value: string;
+  checked: boolean;
+  hint: string;
+  children: ReactNode;
+}) {
+  return (
+    <label className="check">
+      <input type="radio" name="role" value={value} defaultChecked={checked} />
+      <span>{children}</span>
+      <Hint text={hint} label={`About ${String(children)}`} />
+    </label>
+  );
+}
+
+/** One settings form: saves its fields to /api/settings and reports the result above them. */
+function SettingsForm({
+  id,
+  action,
+  label,
+  saved,
+  build,
+  children,
+  actions,
+}: {
+  id: string;
+  action: 'defaults' | 'import';
+  label: string;
+  /** The status line after a save, such as "Firm details saved". */
+  saved: string;
+  /** The values to send, or an error sentence when a field cannot be read. */
+  build: (form: FormData) => Record<string, unknown> | string;
+  children: ReactNode;
+  /** More buttons after the save button, on the same row. */
+  actions?: ReactNode;
+}) {
+  const { data, refresh } = useWorkspace();
+  const [pending, setPending] = useState(false);
+  const result = useResult();
+  const requestKey = useRef('');
+  if (!data) return null;
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const values = build(new FormData(formElement));
+    if (typeof values === 'string') {
+      result.show(values, true);
+      return;
+    }
+    setPending(true);
+    result.clear();
+    try {
+      await request('/api/settings', {
+        ...values,
+        action,
+        expectedRevision: data!.settings.revision,
+        requestId: requestKey.current || (requestKey.current = crypto.randomUUID()),
+      });
+      requestKey.current = '';
+      markDirty(formElement, false);
+      await refresh();
+      result.show(saved);
+    } catch (e) {
+      result.show(errorOf(e, 'The change could not be saved'), true);
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <form
+      id={id}
+      className="form"
+      inert={pending}
+      aria-busy={pending}
+      onInput={(e) => {
+        requestKey.current = '';
+        markDirty(e.currentTarget, true);
+      }}
+      onSubmit={(e) => void submit(e)}
+    >
+      {result.line}
+      {children}
+      <div className="btnrow">
+        <button type="submit" disabled={pending}>
+          {pending ? 'Saving…' : label}
+        </button>
+        {actions}
+      </div>
+    </form>
+  );
+}
+
+/** Text fields: an empty one is left out, which clears the saved value. */
+function textValues(form: FormData, names: string[]) {
+  const values: Record<string, unknown> = {};
+  for (const name of names) {
+    const value = String(form.get(name) ?? '').trim();
+    if (value) values[name] = value;
+  }
+  return values;
+}
+
+function Firm() {
+  const { data } = useWorkspace();
+  if (!data) return null;
+  const s = data.settings;
+  return (
+    <section className="sec settings-sec">
+      <SectionHead title="Firm" />
+      <SettingsForm
+        id="firm-form"
+        action="defaults"
+        label="Save firm details"
+        saved="Firm details saved"
+        build={(form) =>
+          textValues(form, [
+            'firmName',
+            'firmRegistrationNumber',
+            'firmPhone',
+            'firmEmail',
+            'firmAddress',
+          ])
+        }
+      >
+        <Field label="Firm name">
+          <input name="firmName" defaultValue={s.firmName} required maxLength={120} />
+        </Field>
+        <Field label="Firm registration number">
+          <input name="firmRegistrationNumber" defaultValue={s.firmRegistrationNumber ?? ''} />
+        </Field>
+        <Field label="Firm phone">
+          <input name="firmPhone" type="tel" defaultValue={s.firmPhone ?? ''} />
+        </Field>
+        <Field label="Firm email">
+          <input name="firmEmail" type="email" defaultValue={s.firmEmail ?? ''} />
+        </Field>
+        <Field label="Firm address">
+          <textarea name="firmAddress" defaultValue={s.firmAddress ?? ''} rows={1} />
+        </Field>
+      </SettingsForm>
+    </section>
+  );
+}
+
+function ApprovalPolicy() {
+  return (
+    <section className="sec settings-sec">
+      <SectionHead title="Approval policy" />
+      <p className="settings-fact">
+        <span>Independent review</span>
+        <Hint
+          text="The person who prepares a resolution cannot approve it"
+          label="About independent review"
+        />
+      </p>
+    </section>
+  );
+}
+
+const LIMITS: { name: string; label: string }[] = [
+  { name: 'companiesAtOnce', label: 'Companies read at a time' },
+  { name: 'maxTurns', label: 'Turns per company' },
+  { name: 'maxMinutes', label: 'Minutes per company' },
+  { name: 'maxTokensPerCompany', label: 'Tokens per company' },
+  { name: 'dailyTokenLimit', label: 'Tokens per day' },
+];
+
+/** A whole number field that shows "3,000,000" and regroups the digits when it is left. */
+function CountInput({ name, value }: { name: string; value: number }) {
+  return (
+    <input
+      name={name}
+      inputMode="numeric"
+      className="settings-count"
+      defaultValue={groupDigits(value)}
+      required
+      onBlur={(e) => {
+        const n = readWholeNumber(e.currentTarget.value);
+        if (Number.isFinite(n)) e.currentTarget.value = groupDigits(n);
+      }}
+    />
+  );
+}
+
 /** The model gateway and limits for bulk import. The key stays in .env. */
 function BulkImportSettings() {
   const { data } = useWorkspace();
   const [checking, setChecking] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [keySet, setKeySet] = useState<boolean | null>(null);
+  const check = useResult();
+  useEffect(() => {
+    request<ImportList>('/api/imports', undefined, 'GET')
+      .then((reply) => setKeySet(!reply.setupMissing.includes('API key')))
+      .catch(() => setKeySet(null));
+  }, []);
   if (!data) return null;
-  const values = { ...defaultImportSettings, ...(data.settings.importSettings ?? {}) };
+  const saved = { ...defaultImportSettings, ...(data.settings.importSettings ?? {}) };
+  const checkOff = !saved.gatewayUrl
+    ? 'Enter the gateway address first'
+    : !saved.model
+      ? 'Enter the model name first'
+      : keySet === false
+        ? 'Add the API key first'
+        : '';
   return (
-    <section id="bulk-import">
-      <h2>Bulk import</h2>
-      <ActionForm
-        url="/api/settings"
+    <section className="sec settings-sec" id="bulk-import">
+      <SectionHead title="Bulk import" />
+      {check.line}
+      <SettingsForm
+        id="import-form"
         action="import"
         label="Save bulk import settings"
-        extra={{ expectedRevision: data.settings.revision }}
-        fields={[
-          { name: 'gatewayUrl', label: 'Gateway address', value: values.gatewayUrl, full: true },
-          { name: 'model', label: 'Model name', value: values.model },
-          { name: 'providerHeader', label: 'Provider header', value: values.providerHeader },
-          {
-            name: 'companiesAtOnce',
-            label: 'Companies read at a time',
-            type: 'number',
-            value: String(values.companiesAtOnce),
-          },
-          {
-            name: 'maxTurns',
-            label: 'Turns per company',
-            type: 'number',
-            value: String(values.maxTurns),
-          },
-          {
-            name: 'maxMinutes',
-            label: 'Minutes per company',
-            type: 'number',
-            value: String(values.maxMinutes),
-          },
-          {
-            name: 'maxTokensPerCompany',
-            label: 'Tokens per company',
-            type: 'number',
-            value: String(values.maxTokensPerCompany),
-          },
-          {
-            name: 'dailyTokenLimit',
-            label: 'Tokens per day',
-            type: 'number',
-            value: String(values.dailyTokenLimit),
-          },
-        ]}
-      />
-      <div className="actions">
-        <button
-          type="button"
-          disabled={checking || !values.gatewayUrl}
-          onClick={async () => {
-            setChecking(true);
-            setResult(null);
-            try {
-              const reply = await request<{ seconds: number }>('/api/imports/check', {});
-              setResult({ ok: true, text: `The gateway answered in ${reply.seconds} seconds.` });
-            } catch (e) {
-              setResult({ ok: false, text: e instanceof Error ? e.message : 'The check failed.' });
-            } finally {
-              setChecking(false);
-            }
-          }}
-        >
-          {checking ? 'Checking…' : 'Check connection'}
-        </button>
-        {result ? (
-          <span role="status" className={result.ok ? 'metadata' : 'feedback error'}>
-            {result.text}
+        saved="Bulk import settings saved"
+        actions={
+          <Hint text={checkOff || 'Ask the gateway to answer once'} disabled={!checkOff}>
+            <button
+              type="button"
+              disabled={checking || Boolean(checkOff)}
+              onClick={async () => {
+                setChecking(true);
+                check.clear();
+                try {
+                  const reply = await request<{ seconds: number }>('/api/imports/check', {});
+                  check.show(`Gateway answered in ${reply.seconds} seconds`);
+                } catch (e) {
+                  check.show(errorOf(e, 'The check failed'), true);
+                } finally {
+                  setChecking(false);
+                }
+              }}
+            >
+              {checking ? 'Checking…' : 'Check connection'}
+            </button>
+          </Hint>
+        }
+        build={(form) => {
+          const values: Record<string, unknown> = {
+            gatewayUrl: String(form.get('gatewayUrl') ?? '').trim(),
+            model: String(form.get('model') ?? '').trim(),
+            providerHeader: String(form.get('providerHeader') ?? '').trim(),
+          };
+          for (const limit of LIMITS) {
+            const n = readWholeNumber(String(form.get(limit.name) ?? ''));
+            if (!Number.isFinite(n)) return `Enter ${limit.label.toLowerCase()} as a whole number.`;
+            values[limit.name] = n;
+          }
+          return values;
+        }}
+      >
+        <Field label="Gateway address">
+          <input
+            name="gatewayUrl"
+            type="url"
+            defaultValue={saved.gatewayUrl}
+            placeholder="https://"
+          />
+        </Field>
+        <Field label="Model name">
+          <input name="model" defaultValue={saved.model} />
+        </Field>
+        <Field label="Provider header">
+          <input name="providerHeader" defaultValue={saved.providerHeader} />
+        </Field>
+        <div className="field">
+          <span className="settings-label">
+            API key
+            <Hint
+              text="Set OPENAI_API_KEY in the .env file, then restart the app"
+              label="About the API key"
+            />
           </span>
-        ) : null}
-      </div>
+          <span className="settings-value">
+            {keySet === null ? '' : keySet ? 'Set' : 'Not set'}
+          </span>
+        </div>
+        {LIMITS.map((limit) => (
+          <Field key={limit.name} label={limit.label}>
+            <CountInput
+              name={limit.name}
+              value={saved[limit.name as keyof typeof saved] as number}
+            />
+          </Field>
+        ))}
+      </SettingsForm>
     </section>
   );
 }
 
 export default function Settings() {
   const { data } = useWorkspace();
+  const ready = Boolean(data);
+  // Sections appear only once the workspace loads, so a link to #users or #bulk-import scrolls then.
+  useEffect(() => {
+    if (!ready || !window.location.hash) return;
+    document.getElementById(decodeURIComponent(window.location.hash.slice(1)))?.scrollIntoView();
+  }, [ready]);
   if (!data) return null;
   const firm = data.actor.capabilities.includes('manage_catalogue');
   const admin = data.actor.capabilities.includes('manage_users');
   return (
     <>
-      <PageHeader title="Settings">
-        {data.actor.capabilities.includes('view_audit') ? (
-          <Link className="section-link" href="/audit">
-            Audit log
-          </Link>
-        ) : null}
-      </PageHeader>
-      <div className="settings-sections">
-        <Personal />
-        {admin ? <Users /> : null}
-        {firm ? (
-          <section>
-            <h2>Firm</h2>
-            <ActionForm
-              url="/api/settings"
-              action="defaults"
-              label="Save firm details"
-              extra={{ expectedRevision: data.settings.revision }}
-              fields={[
-                {
-                  name: 'firmName',
-                  label: 'Firm name',
-                  value: data.settings.firmName,
-                  required: true,
-                  full: true,
-                },
-                {
-                  name: 'firmRegistrationNumber',
-                  label: 'Firm registration number',
-                  value: data.settings.firmRegistrationNumber ?? '',
-                },
-                {
-                  name: 'firmPhone',
-                  label: 'Firm phone',
-                  value: data.settings.firmPhone ?? '',
-                },
-                {
-                  name: 'firmEmail',
-                  label: 'Firm email',
-                  value: data.settings.firmEmail ?? '',
-                },
-                {
-                  name: 'firmAddress',
-                  label: 'Firm address',
-                  type: 'textarea',
-                  value: data.settings.firmAddress ?? '',
-                  full: true,
-                },
-              ]}
-            />
-            <dl className="record-meta form-section">
-              <div>
-                <dt>Approval policy</dt>
-                <dd>Independent review</dd>
-              </div>
-            </dl>
-          </section>
-        ) : null}
-        {firm ? <BulkImportSettings /> : null}
-      </div>
+      <PageHeader
+        title="Settings"
+        actions={
+          data.actor.capabilities.includes('view_audit') ? (
+            <Link href="/audit">Audit log</Link>
+          ) : null
+        }
+      />
+      <Personal />
+      {admin ? <Users /> : null}
+      {firm ? <Firm /> : null}
+      {firm ? <ApprovalPolicy /> : null}
+      {firm ? <BulkImportSettings /> : null}
     </>
   );
 }

@@ -1,17 +1,34 @@
 'use client';
-import { Fragment, useEffect, useState } from 'react';
-import Link from 'next/link';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { AuditEntryView } from '@/domain/resolution/records';
 import {
-  Empty,
-  Icon,
-  PageHeader,
   auditActionLabel,
   formatDate,
+  Icon,
+  PageLoading,
   sentenceCase,
   useWorkspace,
 } from '@/components/workspace';
+import {
+  CutText,
+  DayGroups,
+  Disclosure,
+  Drawer,
+  Dropdown,
+  Empty,
+  Facts,
+  Field,
+  ListFilter,
+  Message,
+  PageHeader,
+  Pair,
+  StatusLine,
+  timeOfDay,
+  type Fact,
+} from '@/components/ui';
+import { canLeaveEditing } from '@/components/edit-guard';
 import { download, errorText, getJson } from '@/components/resolution/api';
+import { describeChanges, summaryRows } from './audit-detail';
 
 const ENTITY_TYPES = [
   ['person', 'Person'],
@@ -30,67 +47,58 @@ const ENTITY_TYPES = [
 ] as const;
 
 function entityLabel(type: string | null | undefined) {
-  if (!type) return '—';
+  if (!type) return '';
   return ENTITY_TYPES.find(([value]) => value === type)?.[1] || sentenceCase(type);
 }
 
-function fieldLabel(path: string) {
-  return path
-    .split('.')
-    .map((part, index) => (index ? sentenceCase(part).toLowerCase() : sentenceCase(part)))
-    .join(', ');
-}
-
+/** Server-side filters. The company is chosen on the list line; the rest in the Filters drawer. */
 type Filters = {
   companyId: string;
   entityType: string;
-  action: string;
   actorId: string;
   from: string;
   to: string;
 };
-const empty: Filters = { companyId: '', entityType: '', action: '', actorId: '', from: '', to: '' };
-
-function show(value: unknown) {
-  if (value === undefined) return '—';
-  if (value === null) return 'empty';
-  if (typeof value === 'string') return value || 'empty';
-  return JSON.stringify(value);
-}
+const NO_FILTERS: Filters = { companyId: '', entityType: '', actorId: '', from: '', to: '' };
 
 export default function AuditPage() {
   const { data } = useWorkspace();
-  const [filters, setFilters] = useState<Filters>(empty);
-  const [applied, setApplied] = useState<Filters | null>(null);
+  const [applied, setApplied] = useState<Filters>(NO_FILTERS);
   const [entries, setEntries] = useState<AuditEntryView[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [total, setTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   const [open, setOpen] = useState<string[]>([]);
+  const [query, setQuery] = useState('');
+  const [filtering, setFiltering] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [status, setStatus] = useState('');
+  const [result, setResult] = useState<{ key: number; text: string } | null>(null);
 
-  const query = (value: Filters, next?: string | null) => {
-    const params = new URLSearchParams();
-    for (const [key, v] of Object.entries(value)) if (v.trim()) params.set(key, v.trim());
-    if (next) params.set('cursor', next);
-    return params.toString();
+  const params = (value: Filters, next?: string | null) => {
+    const search = new URLSearchParams();
+    for (const [key, v] of Object.entries(value)) if (v.trim()) search.set(key, v.trim());
+    if (next) search.set('cursor', next);
+    return search.toString();
   };
   async function search(value: Filters, more = false) {
     setLoading(true);
     setError('');
     try {
-      const result = await getJson<{
+      const page = await getJson<{
         entries: AuditEntryView[];
         nextCursor: string | null;
         total?: number;
-      }>('/api/audit?' + query(value, more ? cursor : null));
-      setEntries(more ? [...entries, ...result.entries] : result.entries);
-      setCursor(result.nextCursor);
-      if (!more) setTotal(result.total ?? null);
+      }>('/api/audit?' + params(value, more ? cursor : null));
+      setEntries(more ? [...entries, ...page.entries] : page.entries);
+      setCursor(page.nextCursor);
+      if (!more) {
+        setTotal(page.total ?? null);
+        setOpen([]);
+      }
       setApplied(value);
-      if (!more) setOpen([]);
+      setLoaded(true);
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -99,243 +107,383 @@ export default function AuditPage() {
   }
   const allowed = Boolean(data?.actor.capabilities.includes('view_audit'));
   useEffect(() => {
-    if (allowed) void search(empty);
+    if (allowed) void search(NO_FILTERS);
   }, [allowed]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const users = useMemo(() => data?.users ?? [], [data?.users]);
+  // Search reads the entries already loaded; "Show 50 more" loads further ones.
+  const shown = useMemo(() => {
+    const words = query.trim().toLowerCase();
+    if (!words) return entries;
+    return entries.filter((entry) =>
+      [auditActionLabel(entry.action), entry.companyName, entry.actorName, entry.reason]
+        .join(' ')
+        .toLowerCase()
+        .includes(words),
+    );
+  }, [entries, query]);
   if (!data) return null;
-  const caps = data.actor.capabilities;
+  const back = { href: '/settings', label: 'Settings' };
   if (!allowed)
     return (
       <>
-        <PageHeader title="Audit log" />
+        <PageHeader title="Audit log" back={back} />
         <Empty>Not available</Empty>
       </>
     );
-  const set = (key: keyof Filters, value: string) => setFilters({ ...filters, [key]: value });
+  const canExport = data.actor.capabilities.includes('export_audit');
+  const drawerFilters = (f: Filters) => Boolean(f.entityType || f.actorId || f.from || f.to);
+  const filterWords = [
+    applied.actorId ? `By ${users.find((u) => u.id === applied.actorId)?.name ?? 'one user'}` : '',
+    applied.entityType ? `${entityLabel(applied.entityType)} records` : '',
+    applied.from ? `from ${formatDate(applied.from)}` : '',
+    applied.to ? `to ${formatDate(applied.to)}` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const toggle = (id: string) =>
+    setOpen((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
+
+  const exportCsv = async () => {
+    setExporting(true);
+    setResult(null);
+    setError('');
+    try {
+      const body = Object.fromEntries(Object.entries(applied).filter(([, v]) => v.trim()));
+      await download(
+        '/api/audit/export',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        },
+        'audit.csv',
+      );
+      setResult({ key: Date.now(), text: 'Audit log exported' });
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <>
-      <Link href="/settings" className="back-link">
-        <Icon kind="back" />
-        Settings
-      </Link>
-      <PageHeader title="Audit log">
-        {caps.includes('export_audit') ? (
-          <button
-            type="button"
-            disabled={exporting}
-            onClick={async () => {
-              setExporting(true);
-              setStatus('');
-              setError('');
-              try {
-                const body = Object.fromEntries(
-                  Object.entries(applied ?? empty).filter(([, v]) => v.trim()),
-                );
-                await download(
-                  '/api/audit/export',
-                  {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(body),
-                  },
-                  'audit.csv',
-                );
-                setStatus('CSV exported. The export itself is recorded in the audit log.');
-              } catch (e) {
-                setError(errorText(e));
-              } finally {
-                setExporting(false);
-              }
-            }}
-          >
-            {exporting ? 'Exporting…' : 'Export CSV'}
-          </button>
+      <PageHeader
+        title="Audit log"
+        back={back}
+        actions={
+          <>
+            <button type="button" className="link" onClick={() => setFiltering(true)}>
+              Filters
+            </button>
+            {canExport ? (
+              <button
+                type="button"
+                className="link"
+                disabled={exporting}
+                onClick={() => void exportCsv()}
+              >
+                {exporting ? 'Exporting…' : 'Export CSV'}
+              </button>
+            ) : null}
+          </>
+        }
+      />
+      <div className="audit-body">
+        <p className="sr-only" role="status">
+          {loading ? 'Loading audit entries' : loaded ? `${shown.length} entries shown` : ''}
+        </p>
+        {error ? <Message kind="failure">{error}</Message> : null}
+        {result ? (
+          <StatusLine key={result.key} onExpire={() => setResult(null)}>
+            {result.text}
+          </StatusLine>
         ) : null}
-      </PageHeader>
-      <form
-        className="form-grid audit-filters"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void search(filters);
-        }}
-      >
-        <label>
-          Company
-          <select value={filters.companyId} onChange={(e) => set('companyId', e.target.value)}>
-            <option value="">All companies</option>
-            {data.companies.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Record type
-          <select value={filters.entityType} onChange={(e) => set('entityType', e.target.value)}>
-            <option value="">All types</option>
-            {ENTITY_TYPES.map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Action
-          <input value={filters.action} onChange={(e) => set('action', e.target.value)} />
-        </label>
-        <label>
-          Actor
-          <select value={filters.actorId} onChange={(e) => set('actorId', e.target.value)}>
-            <option value="">Anyone</option>
-            {data.users.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          From
-          <input type="date" value={filters.from} onChange={(e) => set('from', e.target.value)} />
-        </label>
-        <label>
-          To
-          <input type="date" value={filters.to} onChange={(e) => set('to', e.target.value)} />
-        </label>
-        <div className="actions full">
-          <button disabled={loading}>Apply filters</button>
-          {JSON.stringify(filters) !== JSON.stringify(empty) ? (
+        {filterWords ? (
+          <div className="msg audit-filtered">
+            <span className="msg-fact">
+              <span>{filterWords}</span>
+            </span>
+            <span className="msg-action">
+              <button
+                type="button"
+                className="link"
+                onClick={() => void search({ ...NO_FILTERS, companyId: applied.companyId })}
+              >
+                Clear filters
+              </button>
+            </span>
+          </div>
+        ) : null}
+        {(total ?? 0) > 10 || applied.companyId || query ? (
+          <ListFilter
+            search={query}
+            onSearch={setQuery}
+            placeholder="Search the audit log"
+            filter={{
+              label: 'Company',
+              value: applied.companyId,
+              onChange: (companyId) => void search({ ...applied, companyId }),
+              options: [
+                { value: '', label: 'All companies' },
+                ...data.companies.map((c) => ({ value: c.id, label: c.name })),
+              ],
+            }}
+          />
+        ) : null}
+        {shown.length ? (
+          <DayGroups
+            items={shown}
+            when={(entry) => entry.at}
+            render={(items) => (
+              <table className="t audit-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Action</th>
+                    <th scope="col">Company</th>
+                    <th scope="col">By</th>
+                    <th scope="col">Time</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((entry) => {
+                    const expanded = open.includes(entry.id);
+                    const label = auditActionLabel(entry.action);
+                    return (
+                      <Fragment key={entry.id}>
+                        <tr
+                          className="audit-row"
+                          data-open={expanded ? 'true' : undefined}
+                          onClick={() => toggle(entry.id)}
+                        >
+                          <td>
+                            <button
+                              type="button"
+                              className="audit-open"
+                              aria-expanded={expanded}
+                              aria-controls={expanded ? `audit-${entry.id}` : undefined}
+                            >
+                              <span className="cut">{label}</span>
+                              <Icon kind="chevron" />
+                            </button>
+                          </td>
+                          <td>{entry.companyName ? <CutText text={entry.companyName} /> : null}</td>
+                          <td>
+                            <CutText text={entry.actorName} />
+                          </td>
+                          <td className="tabular">
+                            <time dateTime={entry.at}>{timeOfDay(entry.at)}</time>
+                          </td>
+                        </tr>
+                        {expanded ? (
+                          <tr className="audit-detail-row">
+                            <td colSpan={4} id={`audit-${entry.id}`}>
+                              <AuditDetail entry={entry} />
+                            </td>
+                          </tr>
+                        ) : null}
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          />
+        ) : !loaded && !error ? (
+          <PageLoading text="Loading audit entries…" />
+        ) : loaded && !loading ? (
+          <Empty
+            action={
+              query || applied.companyId || drawerFilters(applied) ? (
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => {
+                    setQuery('');
+                    void search(NO_FILTERS);
+                  }}
+                >
+                  Clear filters
+                </button>
+              ) : null
+            }
+          >
+            {query || applied.companyId || drawerFilters(applied)
+              ? 'No matching entries'
+              : 'No entries'}
+          </Empty>
+        ) : null}
+        {cursor && total !== null ? (
+          <div className="moreline">
+            <span>
+              {entries.length} of {total} entries
+            </span>
             <button
               type="button"
-              className="quiet"
-              onClick={() => {
-                setFilters(empty);
-                void search(empty);
-              }}
+              className="link"
+              disabled={loading}
+              onClick={() => void search(applied, true)}
             >
-              Clear filters
+              {loading ? 'Loading…' : 'Show 50 more'}
             </button>
-          ) : null}
-        </div>
-      </form>
-      {error ? (
-        <div className="feedback error" role="alert">
-          {error}
-        </div>
-      ) : null}
-      <p className="sr-only" role="status">
-        {status || (loading ? 'Loading audit entries' : `${entries.length} entries shown`)}
-      </p>
-      {status ? <p className="success">{status}</p> : null}
-      {total !== null ? (
-        <p className="metadata">
-          {entries.length} of {total} entries
-        </p>
-      ) : null}
-      {entries.length ? (
-        <div className="table-wrap">
-          <table className="audit-table">
-            <caption className="sr-only">Audit entries, newest first</caption>
-            <thead>
-              <tr>
-                <th>Time</th>
-                <th>Actor</th>
-                <th>Company</th>
-                <th>Action</th>
-                <th>Record</th>
-                <th>Reference</th>
-                <th>Reason</th>
-                <th>
-                  <span className="sr-only">Details</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {entries.map((entry) => {
-                const expanded = open.includes(entry.id);
-                return (
-                  <Fragment key={entry.id}>
-                    <tr>
-                      <td className="nowrap tabular">
-                        <time dateTime={entry.at}>{formatDate(entry.at)}</time>
-                      </td>
-                      <td>{entry.actorName}</td>
-                      <td>{entry.companyName}</td>
-                      <td>{auditActionLabel(entry.action)}</td>
-                      <td>{entityLabel(entry.entityType)}</td>
-                      <td className="muted tabular nowrap" title={entry.entityId}>
-                        {entry.entityId.slice(0, 6)}
-                      </td>
-                      <td>{entry.reason}</td>
-                      <td className="nowrap">
-                        {entry.changes.length || entry.summary ? (
-                          <button
-                            type="button"
-                            className="text-button"
-                            aria-expanded={expanded}
-                            aria-label={`${expanded ? 'Hide' : 'Show'} details, ${auditActionLabel(entry.action)}`}
-                            onClick={() =>
-                              setOpen(
-                                expanded
-                                  ? open.filter((id) => id !== entry.id)
-                                  : [...open, entry.id],
-                              )
-                            }
-                          >
-                            {expanded ? 'Hide details' : 'Show details'}
-                          </button>
-                        ) : null}
-                      </td>
-                    </tr>
-                    {expanded ? (
-                      <tr className="audit-changes">
-                        <td colSpan={8}>
-                          {entry.summary ? <p>{entry.summary}</p> : null}
-                          {entry.changes.length ? (
-                            <table>
-                              <caption className="sr-only">Changes</caption>
-                              <thead>
-                                <tr>
-                                  <th>Field</th>
-                                  <th>Before</th>
-                                  <th>After</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {entry.changes.map((change, i) => (
-                                  <tr key={i}>
-                                    <td title={change.path}>{fieldLabel(change.path)}</td>
-                                    <td className="change-value">{show(change.before)}</td>
-                                    <td className="change-value">{show(change.after)}</td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          ) : null}
-                        </td>
-                      </tr>
-                    ) : null}
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      ) : !loading && applied ? (
-        <Empty>No matching audit entries</Empty>
-      ) : null}
-      {cursor ? (
-        <div className="actions">
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => void search(applied ?? empty, true)}
-          >
-            {loading ? 'Loading…' : 'Load more'}
-          </button>
-        </div>
+          </div>
+        ) : null}
+      </div>
+      {filtering ? (
+        <AuditFilters
+          value={applied}
+          users={users}
+          onClose={() => setFiltering(false)}
+          onApply={(next) => {
+            setFiltering(false);
+            void search(next);
+          }}
+        />
       ) : null}
     </>
+  );
+}
+
+/** An opened entry: key facts, the changes in words, then the technical details. */
+function AuditDetail({ entry }: { entry: AuditEntryView }) {
+  const { rows, technical } = describeChanges(entry.changes);
+  const facts: Fact[] = [
+    ...(entry.reason ? [{ label: 'Reason', value: entry.reason, wrap: true }] : []),
+    ...(entry.entityType ? [{ label: 'Record', value: entityLabel(entry.entityType) }] : []),
+    { label: 'Date and time', value: formatDate(entry.at) },
+  ];
+  const tech: Fact[] = [
+    { label: 'Event', value: entry.action },
+    { label: 'Record ID', value: entry.entityId },
+    ...(entry.requestId ? [{ label: 'Request', value: entry.requestId }] : []),
+    ...technical,
+    ...summaryRows(entry.summary),
+  ];
+  return (
+    <div className="audit-detail">
+      <Facts items={facts} />
+      {rows.length ? (
+        <table className="t audit-changes">
+          <caption className="sr-only">Changes</caption>
+          <colgroup>
+            <col style={{ width: '50%' }} />
+            <col style={{ width: '25%' }} />
+            <col style={{ width: '25%' }} />
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col">Field</th>
+              <th scope="col">Before</th>
+              <th scope="col">After</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, index) => (
+              <tr key={index}>
+                <td>
+                  <CutText text={row.field} />
+                </td>
+                <td>
+                  <CutText text={row.before} />
+                </td>
+                <td>
+                  <CutText text={row.after} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+      <Disclosure summary="Technical details">
+        <Facts items={tech} />
+      </Disclosure>
+    </div>
+  );
+}
+
+function AuditFilters({
+  value,
+  users,
+  onClose,
+  onApply,
+}: {
+  value: Filters;
+  users: { id: string; name: string }[];
+  onClose: () => void;
+  onApply: (next: Filters) => void;
+}) {
+  const [form, setForm] = useState(value);
+  const dirty = JSON.stringify(form) !== JSON.stringify(value);
+  const set = (key: keyof Filters) => (next: string) => setForm((f) => ({ ...f, [key]: next }));
+  return (
+    <Drawer
+      title="Filter the audit log"
+      onClose={onClose}
+      footer={
+        <>
+          <button
+            type="button"
+            onClick={async () => {
+              if (await canLeaveEditing()) onClose();
+            }}
+          >
+            Cancel
+          </button>
+          <button className="primary" form="audit-filters">
+            Apply filters
+          </button>
+        </>
+      }
+    >
+      <form
+        id="audit-filters"
+        className="form"
+        data-dirty={dirty ? 'true' : 'false'}
+        onSubmit={(event) => {
+          event.preventDefault();
+          onApply(form);
+        }}
+      >
+        <Field label="By">
+          <Dropdown
+            value={form.actorId}
+            onChange={set('actorId')}
+            options={[
+              { value: '', label: 'Anyone' },
+              ...users.map((u) => ({ value: u.id, label: u.name })),
+            ]}
+          />
+        </Field>
+        <Field label="Record type">
+          <Dropdown
+            value={form.entityType}
+            onChange={set('entityType')}
+            options={[
+              { value: '', label: 'All types' },
+              ...ENTITY_TYPES.map(([v, label]) => ({ value: v, label })),
+            ]}
+          />
+        </Field>
+        <Pair>
+          <Field label="From">
+            <input
+              type="date"
+              value={form.from}
+              max={form.to || undefined}
+              onChange={(event) => set('from')(event.target.value)}
+            />
+          </Field>
+          <Field label="To">
+            <input
+              type="date"
+              value={form.to}
+              min={form.from || undefined}
+              onChange={(event) => set('to')(event.target.value)}
+            />
+          </Field>
+        </Pair>
+      </form>
+    </Drawer>
   );
 }

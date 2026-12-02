@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CANDIDATE_KEY, type ResolvedDocument } from '@/domain/resolution/model';
-import { Empty, Icon } from '@/components/workspace';
+import { Icon } from '@/components/workspace';
+import { Empty, Message } from '@/components/ui';
 import {
   getJson,
   issueFields,
@@ -14,7 +15,12 @@ import type { CaseApi } from './case-workspace';
 import { DocumentPreview } from './document-preview';
 import { LoadState, useLoad } from './use-load';
 
-type Preview = { resolved: ResolvedDocument | null; issues: Issue[]; fields: IssueField[] };
+type Preview = {
+  resolved: ResolvedDocument | null;
+  issues: Issue[];
+  fields: IssueField[];
+  clauses: ClausesResponse | null;
+};
 
 // A per-person question can have a separate gap for each person, so the row is part of the key.
 const issueKey = (issue: Issue) =>
@@ -58,15 +64,25 @@ export function CasePreview({ api }: { api: CaseApi }) {
         issues.some((other) => other.fieldId === path.split('.')[1])
       );
     };
-    return { ...preview, issues: issues.filter((issue) => !fromMissingAnswer(issue)), fields };
+    return {
+      ...preview,
+      issues: issues.filter((issue) => !fromMissingAnswer(issue)),
+      fields,
+      clauses,
+    };
   }, [item.id, item.revision, hasSelection]);
 
-  const { setGaps } = ui;
+  const { setGaps, setClauses } = ui;
   const gaps = load.data?.issues;
   const fields = load.data?.fields;
+  const clausesData = load.data?.clauses;
   useEffect(() => {
     setGaps(gaps ?? [], fields ?? []);
   }, [gaps, fields, setGaps]);
+  // The saved form, shared with Finish (date warnings, the director list update).
+  useEffect(() => {
+    if (clausesData !== undefined) setClauses(clausesData);
+  }, [clausesData, setClauses]);
 
   // Wording being tried out shows in the page; the saved document returns as soon as it stops.
   // A trial is tied to the saved revision it was built from, so a later save never shows stale answers.
@@ -133,7 +149,7 @@ export function CasePreview({ api }: { api: CaseApi }) {
             <Icon kind="warning" />
             {count} {noun}
             {count === 1 ? '' : 's'} missing
-            <button type="button" className="section-link" onClick={ui.nextGap}>
+            <button type="button" className="link" onClick={ui.nextGap}>
               Go to next
             </button>
           </span>
@@ -141,14 +157,10 @@ export function CasePreview({ api }: { api: CaseApi }) {
         <span className="case-preview-tools">
           {load.data ? (
             <>
-              <button type="button" className="quiet-link" onClick={() => setShaded(!shaded)}>
+              <button type="button" className="link" onClick={() => setShaded(!shaded)}>
                 {shaded ? 'Hide field shading' : 'Show field shading'}
               </button>
-              <button
-                type="button"
-                className="quiet-link"
-                onClick={() => setActualSize(!actualSize)}
-              >
+              <button type="button" className="link" onClick={() => setActualSize(!actualSize)}>
                 {actualSize ? 'Fit to panel' : 'Actual size'}
               </button>
             </>
@@ -171,11 +183,7 @@ export function CasePreview({ api }: { api: CaseApi }) {
             label="preview"
           />
         )}
-        {load.data && load.error ? (
-          <p className="feedback error" role="alert">
-            {load.error}
-          </p>
-        ) : null}
+        {load.data && load.error ? <Message kind="failure">{load.error}</Message> : null}
       </div>
     </section>
   );

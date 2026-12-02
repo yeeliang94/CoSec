@@ -1,19 +1,29 @@
 'use client';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { CompanyRelationship } from '@/domain/resolution/model';
-import { DIRECTOR_DESIGNATIONS } from '@/domain/resolution/model';
+import { appointmentAt, DIRECTOR_DESIGNATIONS } from '@/domain/resolution/model';
 import { newRequestId, postJson } from '@/components/resolution/api';
-import { Drawer } from '@/components/resolution/drawer';
-import { ActionFeedback, useAction } from '@/components/resolution/use-action';
+import { useAction } from '@/components/resolution/use-action';
 import { canLeaveEditing } from '@/components/edit-guard';
-import type { ReturnView } from './step-parts';
+import { Drawer, Dropdown, Field } from '@/components/ui';
+import { ActionResult, type ReturnView } from './step-parts';
 
-/** The designation the panel opens with: the recorded one, or none so the user has to choose. */
-export function initialDesignation(relationship: Pick<CompanyRelationship, 'appointment'>): string {
-  return relationship.appointment?.designation ?? '';
+/**
+ * The designation the panel opens with: the one in force on the return date when `asAt` is given
+ * (so a designation recorded only from a later date is not offered as the answer), otherwise the
+ * recorded one; none means the user has to choose (QA finding 14).
+ */
+export function initialDesignation(
+  relationship: Pick<CompanyRelationship, 'appointment' | 'appointmentHistory'>,
+  asAt?: string,
+): string {
+  const appointment = asAt ? appointmentAt(relationship, asAt) : relationship.appointment;
+  return appointment?.designation ?? '';
 }
 
-/** Side panel that records a director's designation, alternate and nominee status. */
+const DESIGNATION_OPTIONS = DIRECTOR_DESIGNATIONS.map((d) => ({ value: d, label: d }));
+
+/** Drawer that records a director's designation, alternate and nominee status. */
 export function AppointmentEdit({
   view,
   relationship,
@@ -25,8 +35,11 @@ export function AppointmentEdit({
   onSaved: () => Promise<void>;
   onClose: () => void;
 }) {
+  const formId = `designation-${useId()}`;
   const edit = useAction();
-  const [designation, setDesignation] = useState<string>(initialDesignation(relationship));
+  const asAt = view.record.returnDate;
+  const start = initialDesignation(relationship, asAt);
+  const [designation, setDesignation] = useState<string>(start);
   const [alternateTo, setAlternateTo] = useState(relationship.appointment?.alternateTo ?? '');
   const [nominee, setNominee] = useState(relationship.appointment?.nominee ?? false);
   const [effectiveDate, setEffectiveDate] = useState('');
@@ -37,11 +50,34 @@ export function AppointmentEdit({
   const principals = view.relationships.filter(
     (r) => r.role === 'director' && r.personId !== relationship.personId,
   );
+  const dirty =
+    designation !== start ||
+    nominee !== (relationship.appointment?.nominee ?? false) ||
+    Boolean(effectiveDate || reason);
   return (
-    <Drawer title={person?.fullName ?? 'Director'} onClose={onClose}>
+    <Drawer
+      title="Record designation"
+      onClose={onClose}
+      footer={
+        <>
+          <button
+            type="button"
+            onClick={async () => {
+              if (!dirty || (await canLeaveEditing())) onClose();
+            }}
+          >
+            Cancel
+          </button>
+          <button className="primary" form={formId} disabled={edit.pending}>
+            {edit.pending ? 'Saving…' : 'Save designation'}
+          </button>
+        </>
+      }
+    >
       <form
-        className="form-stack"
-        data-dirty={reason ? 'true' : 'false'}
+        id={formId}
+        className="form"
+        data-dirty={dirty ? 'true' : 'false'}
         onSubmit={async (event) => {
           event.preventDefault();
           const ok = await edit.run(() =>
@@ -63,35 +99,42 @@ export function AppointmentEdit({
           }
         }}
       >
-        <label>
-          Designation
-          <select required value={designation} onChange={(e) => setDesignation(e.target.value)}>
-            <option value="">Select designation</option>
-            {DIRECTOR_DESIGNATIONS.map((d) => (
-              <option key={d}>{d}</option>
-            ))}
-          </select>
-        </label>
+        <ActionResult action={edit} />
+        <div className="field">
+          <span>Person</span>
+          <span className="ar-fixed">{person?.fullName ?? ''}</span>
+        </div>
+        <Field label="Designation">
+          <Dropdown
+            name="designation"
+            required
+            options={DESIGNATION_OPTIONS}
+            placeholder="Select designation"
+            value={designation}
+            onChange={setDesignation}
+          />
+        </Field>
         {designation === 'Alternate director' ? (
-          <label>
-            Alternate director to
-            <select required value={alternateTo} onChange={(e) => setAlternateTo(e.target.value)}>
-              <option value="">Select…</option>
-              {principals.map((r) => (
-                <option key={r.id} value={r.personId}>
-                  {view.people.find((p) => p.id === r.personId)?.fullName}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Field label="Alternate director to">
+            <Dropdown
+              name="alternateTo"
+              required
+              options={principals.map((r) => ({
+                value: r.personId,
+                label: view.people.find((p) => p.id === r.personId)?.fullName ?? '',
+              }))}
+              placeholder="Select director"
+              value={alternateTo}
+              onChange={setAlternateTo}
+            />
+          </Field>
         ) : null}
-        <label className="inline">
+        <label className="check">
           <input type="checkbox" checked={nominee} onChange={(e) => setNominee(e.target.checked)} />
           Nominee director
         </label>
         {recorded ? (
-          <label>
-            Applies from
+          <Field label="Applies from">
             <input
               type="date"
               required
@@ -100,26 +143,11 @@ export function AppointmentEdit({
               value={effectiveDate}
               onChange={(e) => setEffectiveDate(e.target.value)}
             />
-          </label>
+          </Field>
         ) : null}
-        <label>
-          Reason
+        <Field label="Reason">
           <input required value={reason} onChange={(e) => setReason(e.target.value)} />
-        </label>
-        <ActionFeedback error={edit.error} status={edit.status} conflict={edit.conflict} />
-        <div className="actions">
-          <button className="primary" disabled={edit.pending}>
-            Save to company record
-          </button>
-          <button
-            type="button"
-            onClick={async () => {
-              if (await canLeaveEditing()) onClose();
-            }}
-          >
-            Cancel
-          </button>
-        </div>
+        </Field>
       </form>
     </Drawer>
   );

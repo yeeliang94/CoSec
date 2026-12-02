@@ -5,10 +5,8 @@ import type { CompanyProfile } from '@/domain/resolution/model';
 import {
   addressProblems,
   COMPANY_PARTICULAR_KEYS,
-  companyAddress,
   companyAddressKey,
   companyParticularsAt,
-  joinAddress,
   addressFromOpening,
   PARTS,
   validateCompanyParticulars,
@@ -18,19 +16,18 @@ import {
   type CompanyParticularKey,
 } from '@/domain/ar1/company';
 import { COMPANY_STATUSES, COMPANY_TYPES, ORIGINS } from '@/domain/ar1/mtool-lists';
-import { formatYearEnd } from '@/domain/company';
 import { currentDate, formatDate } from '@/components/workspace';
-import { WarningLine } from '@/components/warning-line';
 import { getJson, newRequestId, postJson } from '@/components/resolution/api';
-import { Drawer } from '@/components/resolution/drawer';
-import { ActionFeedback, useAction } from '@/components/resolution/use-action';
-import { canLeaveEditing } from '@/components/edit-guard';
+import { useAction } from '@/components/resolution/use-action';
 import { AddressFields } from '@/components/address-fields';
+import { Drawer, Dropdown, Field, Message, Pair, SectionHead } from '@/components/ui';
+import { DrawerActions, SaveError } from './feedback';
 
 type Values = Record<CompanyParticularKey, string>;
 const emptyValues = () => Object.fromEntries(COMPANY_PARTICULAR_KEYS.map((k) => [k, ''])) as Values;
 const addressFrom = (values: Values, group: CompanyAddressGroup): Address =>
   Object.fromEntries(PARTS.map((p) => [p, values[companyAddressKey(group, p)]])) as Address;
+const fixCount = (n: number) => `Fix the ${n} ${n === 1 ? 'item' : 'items'} above first`;
 
 /** MSIC code with its description, looked up from the server's copy of mTool's list. */
 export function useMsicDescription(code: string) {
@@ -48,81 +45,6 @@ export function useMsicDescription(code: string) {
   return code ? description : null;
 }
 
-function MsicText({ code }: { code: string }) {
-  const description = useMsicDescription(code);
-  return (
-    <>
-      {code}
-      {description ? ` ${description}` : ''}
-    </>
-  );
-}
-
-/** The Details panel of a company record, from the particulars in force today. */
-export function CompanyDetails({
-  company,
-  profile,
-  canEdit,
-  onEdit,
-  nextReturn,
-}: {
-  company: Company;
-  profile: CompanyProfile | undefined;
-  canEdit: boolean;
-  onEdit: () => void;
-  nextReturn?: React.ReactNode;
-}) {
-  const values = companyParticularsAt(profile?.particulars, currentDate());
-  const registered = joinAddress(companyAddress(values, 'registered'));
-  const principal = joinAddress(companyAddress(values, 'principal'));
-  const codes = [values.msic1, values.msic2, values.msic3].filter(Boolean) as string[];
-  const fact = (label: string, value: React.ReactNode) =>
-    value ? (
-      <div key={label}>
-        <dt>{label}</dt>
-        <dd>{value}</dd>
-      </div>
-    ) : null;
-  return (
-    <aside className="detail-aside">
-      <div className="aside-heading">
-        <h2>Details</h2>
-        {canEdit ? (
-          <button type="button" className="text-button section-link" onClick={onEdit}>
-            Edit
-          </button>
-        ) : null}
-      </div>
-      <dl className="facts stacked">
-        {fact('Legal status', company.legalStatus)}
-        {fact('Status of company', values.status)}
-        {fact('Type of company', values.companyType)}
-        {fact('Former name', values.formerName)}
-        {fact('Incorporation date', formatDate(company.incorporationDate))}
-        {fact('Financial year end', formatYearEnd(company.financialYearEnd))}
-        {nextReturn ? fact('Next annual return due', nextReturn) : null}
-        {fact(
-          'Nature of business',
-          codes.length ? (
-            <>
-              {codes.map((code) => (
-                <span className="fact-line" key={code}>
-                  <MsicText code={code} />
-                </span>
-              ))}
-            </>
-          ) : (
-            values.natureOfBusiness || company.activity
-          ),
-        )}
-        {fact('Registered office', registered || company.address)}
-        {fact('Principal place of business', principal)}
-        {fact('Engagement status', company.engagementStatus)}
-      </dl>
-    </aside>
-  );
-}
-
 function MsicInput({
   value,
   onChange,
@@ -137,6 +59,7 @@ function MsicInput({
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<{ code: string; description: string }[]>([]);
   const description = useMsicDescription(value);
+  const listId = useId();
   useEffect(() => {
     const q = query.trim();
     if (q.length < 2) return;
@@ -153,46 +76,44 @@ function MsicInput({
       window.clearTimeout(timer);
     };
   }, [query]);
-  const listId = `msic-${label.replace(/\W+/g, '-').toLowerCase()}`;
-  const problemId = `${listId}-problem`;
-  const field = (
-    <label>
-      {label}
-      <input
-        list={listId}
-        aria-describedby={problem ? problemId : undefined}
-        maxLength={10}
-        value={value}
-        placeholder="Code or words, for example 62010 or programming"
-        onChange={(event) => {
-          const text = event.target.value;
-          const picked = results.find((r) => `${r.code} ${r.description}` === text);
-          onChange(picked ? picked.code : (text.trim().split(' ')[0] ?? ''));
-          setQuery(text);
-        }}
-      />
+  return (
+    <>
+      <Field label={label} error={problem}>
+        <input
+          list={listId}
+          maxLength={10}
+          value={value}
+          title={description ?? undefined}
+          placeholder="Code or words"
+          onChange={(event) => {
+            const text = event.target.value;
+            const picked = results.find((r) => `${r.code} ${r.description}` === text);
+            onChange(picked ? picked.code : (text.trim().split(' ')[0] ?? ''));
+            setQuery(text);
+          }}
+        />
+      </Field>
       <datalist id={listId}>
         {results.map((r) => (
           <option key={r.code} value={`${r.code} ${r.description}`} />
         ))}
       </datalist>
-      {value && description ? <span className="field-note">{description}</span> : null}
-    </label>
+    </>
   );
-  return problem ? (
-    <div>
-      {field}
-      <WarningLine field blocking id={problemId}>
-        {problem}
-      </WarningLine>
-    </div>
-  ) : (
-    field
+}
+
+/** A titled group inside a long drawer form: a 16px heading, then its fields. */
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="sec">
+      <SectionHead level={3} title={title} />
+      <div className="form">{children}</div>
+    </section>
   );
 }
 
 /**
- * Side panel that records company particulars as dated values. The annual return opens it with
+ * Drawer that records company particulars as dated values. The annual return opens it with
  * `missing` to mark what mTool will reject.
  */
 export function CompanyParticularsEdit({
@@ -201,7 +122,7 @@ export function CompanyParticularsEdit({
   onSaved,
   onClose,
   missing = [],
-  saveLabel = 'Save particulars',
+  saveLabel = 'Save details',
   asAt,
   opening,
 }: {
@@ -217,7 +138,7 @@ export function CompanyParticularsEdit({
   asAt?: string;
 }) {
   const edit = useAction();
-  const warningId = useId();
+  const formId = useId();
   const [initialDate] = useState(() => asAt ?? currentDate());
   const [initial] = useState<Values>(() => ({
     ...emptyValues(),
@@ -225,7 +146,7 @@ export function CompanyParticularsEdit({
   }));
   const [form, setForm] = useState<Values>(initial);
   // What New company recorded is offered, not filled in: an incomplete address would otherwise
-  // block Save for someone who opened the panel for another field.
+  // block Save for someone who opened the drawer for another field.
   const registeredEmpty = PARTS.every((p) => !form[companyAddressKey('registered', p)]);
   const openingAddress = registeredEmpty ? addressFromOpening(opening?.address) : null;
   const openingActivity = !form.natureOfBusiness ? opening?.activity?.trim() : '';
@@ -240,53 +161,33 @@ export function CompanyParticularsEdit({
   const set = (key: CompanyParticularKey) => (value: string) =>
     setForm((f) => ({ ...f, [key]: value }));
   const empty = (key: CompanyParticularKey) => missing.includes(key) && !form[key].trim();
-  const describedBy = (key: CompanyParticularKey) =>
-    issue(key) ? `${warningId}-${key}` : undefined;
-  /** The field, with its problem as a warning line under it rather than inside the label. */
-  const withIssue = (key: CompanyParticularKey, field: React.ReactNode) =>
-    issue(key) ? (
-      <div>
-        {field}
-        <WarningLine field blocking id={describedBy(key)}>
-          {issue(key)}
-        </WarningLine>
-      </div>
-    ) : (
-      field
-    );
-  const select = (key: CompanyParticularKey, label: string, options: readonly string[]) =>
-    withIssue(
-      key,
-      <label>
-        {label}
-        <select
-          value={form[key]}
-          className={empty(key) ? 'missing' : undefined}
-          aria-describedby={describedBy(key)}
-          onChange={(event) => set(key)(event.target.value)}
-        >
-          <option value="">Select…</option>
-          {options.map((o) => (
-            <option key={o}>{o}</option>
-          ))}
-        </select>
-      </label>,
-    );
-  const text = (key: CompanyParticularKey, label: string, type = 'text') =>
-    withIssue(
-      key,
-      <label>
-        {label}
-        <input
-          type={type}
-          maxLength={255}
-          value={form[key]}
-          className={empty(key) ? 'missing' : undefined}
-          aria-describedby={describedBy(key)}
-          onChange={(event) => set(key)(event.target.value)}
-        />
-      </label>,
-    );
+  const select = (key: CompanyParticularKey, label: string, options: readonly string[]) => (
+    <Field label={label} error={issue(key)}>
+      <Dropdown
+        value={form[key]}
+        placeholder="Choose"
+        className={empty(key) ? 'missing' : undefined}
+        options={[
+          ...(form[key] && !options.includes(form[key])
+            ? [{ value: form[key], label: form[key] }]
+            : []),
+          ...options.map((o) => ({ value: o, label: o })),
+        ]}
+        onChange={set(key)}
+      />
+    </Field>
+  );
+  const text = (key: CompanyParticularKey, label: string, type = 'text') => (
+    <Field label={label} error={issue(key)}>
+      <input
+        type={type}
+        maxLength={255}
+        value={form[key]}
+        className={empty(key) ? 'missing' : undefined}
+        onChange={(event) => set(key)(event.target.value)}
+      />
+    </Field>
+  );
   const address = (group: CompanyAddressGroup, countries?: readonly string[]) => (
     <AddressFields
       value={addressFrom(form, group)}
@@ -302,7 +203,7 @@ export function CompanyParticularsEdit({
     />
   );
   const keptAt = (flag: 'membersRegisterAtRegistered' | 'financialRecordsAtRegistered') => (
-    <label className="inline">
+    <label className="check">
       <input
         type="checkbox"
         checked={form[flag] === 'Yes'}
@@ -312,12 +213,29 @@ export function CompanyParticularsEdit({
     </label>
   );
   return (
-    <Drawer title="Company particulars" onClose={onClose}>
+    <Drawer
+      title="Company details"
+      onClose={onClose}
+      footer={
+        <DrawerActions
+          form={formId}
+          label={saveLabel}
+          pending={edit.pending}
+          blocked={issues.length ? fixCount(issues.length) : undefined}
+          onClose={onClose}
+        />
+      }
+    >
       <form
-        className="form-stack grouped-form"
+        id={formId}
+        className="company-form"
         data-dirty={dirty ? 'true' : 'false'}
         onSubmit={async (event) => {
           event.preventDefault();
+          if (!changes.length) {
+            edit.setError('Change a detail before saving.');
+            return;
+          }
           const ok = await edit.run(() =>
             postJson(`/api/companies/${companyId}/profile`, {
               action: 'set_particulars',
@@ -334,134 +252,99 @@ export function CompanyParticularsEdit({
           }
         }}
       >
-        <fieldset className="form-group">
-          <legend>Company</legend>
-          <div className="form-stack">
-            {select('origin', 'Origin', ORIGINS)}
-            {select('status', 'Status of company', COMPANY_STATUSES)}
-            {select('companyType', 'Type of company', COMPANY_TYPES)}
-            {text('formerName', 'Former name (optional)')}
-            {text('gstNumber', 'GST registration number (optional)')}
-          </div>
-        </fieldset>
-        <fieldset className="form-group">
-          <legend>Registered office</legend>
-          <div className="form-stack">
-            {openingAddress ? (
-              <p className="muted opening-suggestion">
-                <span>From New company: {opening?.address}</span>
+        <SaveError error={edit.error} />
+        <Group title="Company">
+          {select('origin', 'Origin', ORIGINS)}
+          {select('status', 'Status of company', COMPANY_STATUSES)}
+          {select('companyType', 'Type of company', COMPANY_TYPES)}
+          {text('formerName', 'Former name (optional)')}
+          {text('gstNumber', 'GST registration number (optional)')}
+        </Group>
+        <Group title="Registered office">
+          {openingAddress ? (
+            <Message
+              action={
                 <button
                   type="button"
-                  className="text-button section-link"
+                  className="link"
                   onClick={() => setForm((f) => ({ ...f, ...openingAddress }))}
                 >
                   Use this address
                 </button>
-              </p>
-            ) : null}
-            {address('registered', ['MALAYSIA'])}
-          </div>
-        </fieldset>
-        <fieldset className="form-group">
-          <legend>Register of members</legend>
-          <div className="form-stack">
-            {keptAt('membersRegisterAtRegistered')}
-            {form.membersRegisterAtRegistered === 'Yes' ? null : address('membersRegister')}
-          </div>
-        </fieldset>
-        <fieldset className="form-group">
-          <legend>Financial records</legend>
-          <div className="form-stack">
-            {keptAt('financialRecordsAtRegistered')}
-            {form.financialRecordsAtRegistered === 'Yes' ? null : address('financialRecords')}
-          </div>
-        </fieldset>
-        <fieldset className="form-group">
-          <legend>Principal place of business</legend>
-          <div className="form-stack">
-            {address('principal')}
+              }
+            >
+              Address typed in New company
+            </Message>
+          ) : null}
+          {address('registered', ['MALAYSIA'])}
+        </Group>
+        <Group title="Register of members">
+          {keptAt('membersRegisterAtRegistered')}
+          {form.membersRegisterAtRegistered === 'Yes' ? null : address('membersRegister')}
+        </Group>
+        <Group title="Financial records">
+          {keptAt('financialRecordsAtRegistered')}
+          {form.financialRecordsAtRegistered === 'Yes' ? null : address('financialRecords')}
+        </Group>
+        <Group title="Principal place of business">
+          {address('principal')}
+          <Pair>
             {text('phone', 'Phone (optional)', 'tel')}
             {text('fax', 'Fax (optional)', 'tel')}
-            {text('email', 'Email (optional)', 'email')}
-            {text('website', 'Website (optional)')}
-          </div>
-        </fieldset>
-        <fieldset className="form-group">
-          <legend>Nature of business</legend>
-          <div className="form-stack">
-            {openingActivity ? (
-              <p className="muted opening-suggestion">
-                <span>From New company: {openingActivity}</span>
+          </Pair>
+          {text('email', 'Email (optional)', 'email')}
+          {text('website', 'Website (optional)')}
+        </Group>
+        <Group title="Nature of business">
+          {openingActivity ? (
+            <Message
+              action={
                 <button
                   type="button"
-                  className="text-button section-link"
+                  className="link"
                   onClick={() => set('natureOfBusiness')(openingActivity)}
                 >
                   Use this description
                 </button>
-              </p>
-            ) : null}
-            <label>
-              Description
-              <textarea
-                maxLength={2000}
-                value={form.natureOfBusiness}
-                className={empty('natureOfBusiness') ? 'missing' : undefined}
-                onChange={(event) => set('natureOfBusiness')(event.target.value)}
-              />
-            </label>
-            {(['msic1', 'msic2', 'msic3'] as const).map((key, i) => (
-              <MsicInput
-                key={key}
-                label={i ? `MSIC code ${i + 1} (optional)` : 'Main MSIC code'}
-                value={form[key]}
-                problem={issue(key)}
-                onChange={set(key)}
-              />
-            ))}
-          </div>
-        </fieldset>
-        <fieldset className="form-group">
-          <legend>Record the change</legend>
-          <div className="form-stack">
-            <label>
-              Applies from
-              <input
-                type="date"
-                required
-                value={effectiveDate}
-                aria-describedby={lateDate ? `${warningId}-date` : undefined}
-                onChange={(event) => setEffectiveDate(event.target.value)}
-              />
-            </label>
-            {lateDate ? (
-              <WarningLine field id={`${warningId}-date`}>
-                The return reads particulars as at {formatDate(asAt)}; it will not see this change.
-              </WarningLine>
-            ) : null}
-            <label>
-              Reason
-              <input required value={reason} onChange={(event) => setReason(event.target.value)} />
-            </label>
-          </div>
-        </fieldset>
-        <ActionFeedback error={edit.error} status={edit.status} conflict={edit.conflict} />
-        <div className="actions">
-          <button
-            className="primary"
-            disabled={edit.pending || !changes.length || issues.length > 0}
+              }
+            >
+              Description typed in New company
+            </Message>
+          ) : null}
+          <Field label="Description">
+            <textarea
+              maxLength={2000}
+              value={form.natureOfBusiness}
+              className={empty('natureOfBusiness') ? 'missing' : undefined}
+              onChange={(event) => set('natureOfBusiness')(event.target.value)}
+            />
+          </Field>
+          {(['msic1', 'msic2', 'msic3'] as const).map((key, i) => (
+            <MsicInput
+              key={key}
+              label={i ? `MSIC code ${i + 1} (optional)` : 'Main MSIC code'}
+              value={form[key]}
+              problem={issue(key)}
+              onChange={set(key)}
+            />
+          ))}
+        </Group>
+        <Group title="Record the change">
+          <Field
+            label="Applies from"
+            error={lateDate ? `The return reads details as at ${formatDate(asAt)}` : undefined}
           >
-            {saveLabel}
-          </button>
-          <button
-            type="button"
-            onClick={async () => {
-              if (await canLeaveEditing()) onClose();
-            }}
-          >
-            Cancel
-          </button>
-        </div>
+            <input
+              type="date"
+              required
+              value={effectiveDate}
+              onChange={(event) => setEffectiveDate(event.target.value)}
+            />
+          </Field>
+          <Field label="Reason">
+            <input required value={reason} onChange={(event) => setReason(event.target.value)} />
+          </Field>
+        </Group>
       </form>
     </Drawer>
   );
@@ -497,6 +380,7 @@ export function BranchesEdit({
   onClose: () => void;
 }) {
   const edit = useAction();
+  const formId = useId();
   const [initial] = useState(() => JSON.stringify(profile.branches ?? []));
   const [branches, setBranches] = useState<Branch[]>(() =>
     profile.branches?.length ? structuredClone(profile.branches) : [emptyBranch()],
@@ -506,9 +390,21 @@ export function BranchesEdit({
   const update = (i: number, next: Partial<Branch>) =>
     setBranches((list) => list.map((b, j) => (j === i ? { ...b, ...next } : b)));
   return (
-    <Drawer title="Branches" onClose={onClose}>
+    <Drawer
+      title="Branches"
+      onClose={onClose}
+      footer={
+        <DrawerActions
+          form={formId}
+          label="Save branches"
+          pending={edit.pending}
+          onClose={onClose}
+        />
+      }
+    >
       <form
-        className="form-stack grouped-form"
+        id={formId}
+        className="company-form"
         data-dirty={dirty ? 'true' : 'false'}
         onSubmit={async (event) => {
           event.preventDefault();
@@ -527,113 +423,80 @@ export function BranchesEdit({
           }
         }}
       >
+        <SaveError error={edit.error} />
         {branches.map((branch, i) => (
-          <fieldset className="form-group" key={branch.id || i}>
-            <legend>Branch {i + 1}</legend>
-            <div className="form-stack">
+          <section className="sec" key={branch.id || i}>
+            <SectionHead
+              level={3}
+              title={`Branch ${i + 1}`}
+              action={
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => setBranches((list) => list.filter((_, j) => j !== i))}
+                >
+                  Remove
+                </button>
+              }
+            />
+            <div className="form">
               <AddressFields
                 value={branch}
                 problems={addressProblems(branch)}
                 onChange={(next) => update(i, next)}
               />
-              <label>
-                Phone (optional)
-                <input
-                  value={branch.phone}
-                  onChange={(e) => update(i, { phone: e.target.value })}
-                />
-              </label>
-              <label>
-                Email (optional)
-                <input
-                  type="email"
-                  value={branch.email}
-                  onChange={(e) => update(i, { email: e.target.value })}
-                />
-              </label>
-              <label>
-                Opened (optional)
-                <input
-                  type="date"
-                  value={branch.from ?? ''}
-                  onChange={(e) => update(i, { from: e.target.value || null })}
-                />
-              </label>
-              <label>
-                Closed (optional)
-                <input
-                  type="date"
-                  value={branch.until ?? ''}
-                  onChange={(e) => update(i, { until: e.target.value || null })}
-                />
-              </label>
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => setBranches((list) => list.filter((_, j) => j !== i))}
-              >
-                Remove branch {i + 1}
-              </button>
+              <Pair>
+                <Field label="Phone (optional)">
+                  <input
+                    value={branch.phone}
+                    onChange={(e) => update(i, { phone: e.target.value })}
+                  />
+                </Field>
+                <Field label="Email (optional)">
+                  <input
+                    type="email"
+                    value={branch.email}
+                    onChange={(e) => update(i, { email: e.target.value })}
+                  />
+                </Field>
+              </Pair>
+              <Pair>
+                <Field label="Opened (optional)">
+                  <input
+                    type="date"
+                    value={branch.from ?? ''}
+                    onChange={(e) => update(i, { from: e.target.value || null })}
+                  />
+                </Field>
+                <Field label="Closed (optional)">
+                  <input
+                    type="date"
+                    value={branch.until ?? ''}
+                    onChange={(e) => update(i, { until: e.target.value || null })}
+                  />
+                </Field>
+              </Pair>
             </div>
-          </fieldset>
+          </section>
         ))}
-        <button
-          type="button"
-          className="text-button section-link"
-          onClick={() => setBranches((list) => [...list, emptyBranch()])}
-        >
-          Add branch
-        </button>
-        <label>
-          Reason
-          <input required value={reason} onChange={(event) => setReason(event.target.value)} />
-        </label>
-        <ActionFeedback error={edit.error} status={edit.status} conflict={edit.conflict} />
-        <div className="actions">
-          <button className="primary" disabled={edit.pending || !dirty}>
-            Save branches
-          </button>
+        <p className="add-row">
           <button
             type="button"
-            onClick={async () => {
-              if (await canLeaveEditing()) onClose();
-            }}
+            className="link"
+            onClick={() => setBranches((list) => [...list, emptyBranch()])}
           >
-            Cancel
+            Add branch
           </button>
-        </div>
+        </p>
+        <section className="sec">
+          <SectionHead level={3} title="Record the change" />
+          <div className="form">
+            <Field label="Reason">
+              <input required value={reason} onChange={(event) => setReason(event.target.value)} />
+            </Field>
+          </div>
+        </section>
       </form>
     </Drawer>
-  );
-}
-
-/** Branch offices in force today, one per row. */
-export function BranchList({ branches }: { branches: Branch[] }) {
-  if (!branches.length) return <p className="muted">No branches recorded</p>;
-  return (
-    <div className="table-wrap">
-      <table className="records-table">
-        <caption className="sr-only">Branches</caption>
-        <thead>
-          <tr>
-            <th>Address</th>
-            <th className="col-date">Opened</th>
-            <th className="col-date">Closed</th>
-          </tr>
-        </thead>
-        <tbody>
-          {branches.map((b) => {
-            const text = joinAddress(b);
-            return (
-              <tr key={b.id}>
-                <td title={text}>{text}</td>
-                <td>{b.from ? formatDate(b.from) : ''}</td>
-                <td>{b.until ? formatDate(b.until) : ''}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
   );
 }

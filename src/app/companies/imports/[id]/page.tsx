@@ -2,15 +2,18 @@
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { formatDay, useDocumentTitle, useWorkspace } from '@/components/workspace';
 import {
-  BackLink,
+  CutText,
   Empty,
-  formatDay,
+  ListFilter,
+  Message,
   PageHeader,
-  useDocumentTitle,
-  useWorkspace,
-} from '@/components/workspace';
-import { WarningLine } from '@/components/warning-line';
+  TabPanel,
+  Tabs,
+  type DropdownOption,
+} from '@/components/ui';
+import { SetupMessage } from '@/components/imports/setup-message';
 import { errorText, getJson, postJson } from '@/components/resolution/api';
 import { LoadState, useLoad } from '@/components/resolution/use-load';
 import { StrayFiles } from '@/components/imports/stray-files';
@@ -51,13 +54,19 @@ function fileResult(f: { result: FileResult; note: string; otherCompany?: string
   if (f.result === 'Waiting') return 'Not read yet';
   return f.note ? `${f.result}: ${f.note}` : f.result;
 }
-const RESULT_FILTERS: [string, string][] = [
-  ['', 'All files'],
-  ['Used', 'Used'],
-  ['Not used', 'Not used'],
-  ['Another company', 'Looks like another company'],
-  ['Could not read', 'Could not read'],
+const RESULT_FILTERS: DropdownOption[] = [
+  { value: '', label: 'All files' },
+  { value: 'Used', label: 'Used' },
+  { value: 'Not used', label: 'Not used' },
+  { value: 'Another company', label: 'Looks like another company' },
+  { value: 'Could not read', label: 'Could not read' },
 ];
+const TABS = [
+  { id: 'companies' as const, label: 'Companies' },
+  { id: 'files' as const, label: 'Files' },
+];
+/** Search and the result filter appear only on a list longer than this (DESIGN.md Grouping 4). */
+const FILTER_FROM = 10;
 
 export default function ImportPageRoute() {
   return (
@@ -75,8 +84,6 @@ function ImportPage() {
   const { data } = useWorkspace();
   const view = useLoad(() => getJson<ImportView>(`/api/imports/${id}`), [id]);
   const [sorting, setSorting] = useState(false);
-  const [query, setQuery] = useState('');
-  const [result, setResult] = useState('');
   const [actionError, setActionError] = useState('');
   useDocumentTitle(view.data?.batch.name);
   const active = Boolean(
@@ -105,240 +112,67 @@ function ImportPage() {
     router.replace(`/companies/imports/${id}${t === 'files' ? '?tab=files' : ''}`);
   return (
     <>
-      <BackLink href="/companies/imports" label="Imports" />
-      <PageHeader title={v?.batch.name ?? 'Import'}>
-        {v ? (
-          <div className="header-actions">
-            {v.batch.status === 'Running' ? (
-              <button type="button" onClick={() => void act('pause')}>
-                Pause reading
-              </button>
-            ) : v.batch.status === 'Paused' ? (
-              <button type="button" onClick={() => void act('resume')}>
-                Resume reading
-              </button>
-            ) : null}
-            {next ? (
-              <Link className="button primary" href={`/companies/imports/${id}/${next.id}`}>
-                Review next company
-              </Link>
-            ) : null}
-          </div>
-        ) : null}
-      </PageHeader>
+      <PageHeader
+        title={v?.batch.name ?? 'Import'}
+        back={{ href: '/companies/imports', label: 'Imports' }}
+        actions={
+          v ? (
+            <>
+              {v.batch.status === 'Running' ? (
+                <button type="button" onClick={() => void act('pause')}>
+                  Pause reading
+                </button>
+              ) : v.batch.status === 'Paused' ? (
+                <button type="button" onClick={() => void act('resume')}>
+                  Resume reading
+                </button>
+              ) : null}
+              {next ? (
+                <Link className="button primary" href={`/companies/imports/${id}/${next.id}`}>
+                  Review next company
+                </Link>
+              ) : null}
+            </>
+          ) : null
+        }
+      />
       <LoadState
         loading={view.loading && !v}
         error={view.error}
         reload={() => void view.reload()}
         label="this import"
       />
-      {actionError ? (
-        <p className="feedback error" role="alert">
-          {actionError}
-        </p>
-      ) : null}
       {v ? (
         <>
-          <p className="import-status-line">
-            {v.batch.status === 'Uploading'
-              ? 'The upload did not finish. Start a new import to send the files again.'
-              : v.batch.status === 'Paused'
-                ? `Paused. ${v.waiting} ${v.waiting === 1 ? 'company' : 'companies'} waiting.`
-                : v.batch.status === 'Finished'
-                  ? 'Finished. Every company is applied or left out.'
-                  : v.reading || v.waiting
-                    ? `Reading ${v.reading} ${v.reading === 1 ? 'company' : 'companies'}, ${v.waiting} waiting.`
-                    : v.companies.some((c) => c.status === 'Could not finish')
-                      ? 'Reading stopped for some companies. Open one to see why and run it again.'
-                      : 'All companies have been read.'}
-          </p>
-          {v.gatewayProblem && v.batch.status !== 'Finished' ? (
-            <WarningLine blocking>{v.gatewayProblem}</WarningLine>
-          ) : null}
-          {stray.length ? (
-            <WarningLine
-              action={
-                <button type="button" className="section-link" onClick={() => setSorting(true)}>
-                  Review files
-                </button>
-              }
-            >
-              {stray.length} {stray.length === 1 ? 'file looks' : 'files look'} like{' '}
-              {stray.length === 1 ? 'it belongs' : 'they belong'} to another company.
-            </WarningLine>
-          ) : null}
-          <div className="import-tabs" role="tablist" aria-label="Import views">
-            {[
-              ['companies', 'Companies'],
-              ['files', 'Files'],
-            ].map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={tab === key}
-                onClick={() => setTab(key)}
+          <div className="import-lines">
+            {actionError ? <Message kind="failure">{actionError}</Message> : null}
+            {v.batch.status !== 'Finished' ? (
+              <SetupMessage problem={v.gatewayProblem} kind="blocker" />
+            ) : null}
+            {stray.length ? (
+              <Message
+                action={
+                  <button type="button" className="link" onClick={() => setSorting(true)}>
+                    Review files
+                  </button>
+                }
               >
-                {label}
-              </button>
-            ))}
+                {stray.length} {stray.length === 1 ? 'file looks' : 'files look'} like another
+                company
+              </Message>
+            ) : null}
+            <p className="import-progress">{progressText(v)}</p>
           </div>
-          {tab === 'companies' ? (
-            <table className="records-table import-table">
-              <caption className="sr-only">Companies in this import</caption>
-              <colgroup>
-                <col style={{ width: '28%' }} />
-                <col style={{ width: '14%' }} />
-                <col style={{ width: '14%' }} />
-                <col style={{ width: '8%' }} />
-                <col style={{ width: '11%' }} />
-                <col />
-              </colgroup>
-              <thead>
-                <tr>
-                  <th>Company</th>
-                  <th>Registration no.</th>
-                  <th>In the app</th>
-                  <th className="num">Files</th>
-                  <th className="num">Suggestions</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              {GROUPS.map((group) => {
-                const rows = v.companies.filter(group.match);
-                if (!rows.length) return null;
-                return (
-                  <tbody key={group.title}>
-                    <tr className="group-row">
-                      <th colSpan={6} scope="colgroup">
-                        {group.title}
-                      </th>
-                    </tr>
-                    {rows.map((r) => {
-                      const reviewable = !['Reading', 'Waiting', 'Uploading', 'Left out'].includes(
-                        r.status,
-                      );
-                      return (
-                        <tr key={r.id}>
-                          <td title={r.name}>
-                            {r.status === 'Applied' && r.applied ? (
-                              <Link href={`/companies/${r.applied.companyId}`}>{r.name}</Link>
-                            ) : reviewable ? (
-                              <Link href={`/companies/imports/${id}/${r.id}`}>{r.name}</Link>
-                            ) : (
-                              <strong>{r.name}</strong>
-                            )}
-                          </td>
-                          <td className="tabular">{r.registrationNumber}</td>
-                          <td>
-                            {r.target.mode === 'existing'
-                              ? 'Existing company'
-                              : r.target.mode === 'new'
-                                ? 'New company'
-                                : 'Left out'}
-                          </td>
-                          <td className="num">{r.files}</td>
-                          <td className="num">
-                            {r.status === 'Applied' || !r.suggestions ? '' : r.suggestions}
-                          </td>
-                          <td
-                            title={rowStatus(r)}
-                            className={r.status === 'Could not finish' ? 'blocked' : undefined}
-                          >
-                            {rowStatus(r)}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                );
-              })}
-            </table>
-          ) : (
-            <>
-              <div className="import-filters">
-                <label className="search">
-                  <span className="sr-only">Search files</span>
-                  <input
-                    type="search"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Search file or company"
-                  />
-                </label>
-                <label>
-                  <span className="sr-only">Result</span>
-                  <select value={result} onChange={(e) => setResult(e.target.value)}>
-                    {RESULT_FILTERS.map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              {(() => {
-                const term = query.trim().toLowerCase();
-                const files = v.files.filter(
-                  (f) =>
-                    (!result || f.result === result) &&
-                    `${f.path} ${f.companyName} ${f.readAs}`.toLowerCase().includes(term),
-                );
-                if (!files.length)
-                  return (
-                    <Empty>
-                      No matching files
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setQuery('');
-                          setResult('');
-                        }}
-                      >
-                        Clear filters
-                      </button>
-                    </Empty>
-                  );
-                return (
-                  <table className="records-table import-table">
-                    <caption className="sr-only">Files in this import</caption>
-                    <colgroup>
-                      <col style={{ width: '27%' }} />
-                      <col style={{ width: '23%' }} />
-                      <col style={{ width: '22%' }} />
-                      <col style={{ width: '7%' }} />
-                      <col />
-                    </colgroup>
-                    <thead>
-                      <tr>
-                        <th>File</th>
-                        <th>Read as</th>
-                        <th>Company folder</th>
-                        <th className="num">Pages</th>
-                        <th>Result</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {files.map((f) => (
-                        <tr key={f.id}>
-                          <td title={f.path}>{f.name}</td>
-                          <td title={f.readAs}>{f.readAs}</td>
-                          <td title={f.companyName}>{f.companyName}</td>
-                          <td className="num">{f.pages ?? ''}</td>
-                          <td
-                            title={fileResult(f)}
-                            className={f.result === 'Could not read' ? 'blocked' : undefined}
-                          >
-                            {fileResult(f)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                );
-              })()}
-            </>
-          )}
+          <Tabs
+            tabs={TABS}
+            selected={tab}
+            onChange={setTab}
+            ariaLabel="Import views"
+            idPrefix="import"
+          />
+          <TabPanel idPrefix="import" tabKey={tab} className="tabpanel">
+            {tab === 'companies' ? <CompanyGroups v={v} id={id} /> : <FileList v={v} />}
+          </TabPanel>
           {sorting ? (
             <StrayFiles
               view={v}
@@ -351,6 +185,168 @@ function ImportPage() {
           ) : null}
         </>
       ) : null}
+    </>
+  );
+}
+
+/** One plain line on where reading stands. */
+function progressText(v: ImportView) {
+  if (v.batch.status === 'Uploading')
+    return 'Upload not finished. Start a new import to send the files again.';
+  if (v.batch.status === 'Paused')
+    return `Paused, ${v.waiting} ${v.waiting === 1 ? 'company' : 'companies'} waiting`;
+  if (v.batch.status === 'Finished') return 'Finished. Every company is applied or left out.';
+  if (v.reading || v.waiting)
+    return `Reading ${v.reading} ${v.reading === 1 ? 'company' : 'companies'}, ${v.waiting} waiting`;
+  if (v.companies.some((c) => c.status === 'Could not finish'))
+    return 'Reading stopped for some companies. Open one to see why and run it again.';
+  return 'All companies have been read';
+}
+
+/** The companies, one table per group; the tables share one column grid. */
+function CompanyGroups({ v, id }: { v: ImportView; id: string }) {
+  return (
+    <div className="days">
+      {GROUPS.map((group) => {
+        const rows = v.companies.filter(group.match);
+        if (!rows.length) return null;
+        return (
+          <section className="day" key={group.title}>
+            <h3>{group.title}</h3>
+            <table className="t import-companies">
+              <caption className="sr-only">{group.title}</caption>
+              <thead>
+                <tr>
+                  <th>Company</th>
+                  <th>Registration no.</th>
+                  <th>In the app</th>
+                  <th className="num">Files</th>
+                  <th className="num">Suggestions</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => {
+                  const reviewable = !['Reading', 'Waiting', 'Uploading', 'Left out'].includes(
+                    r.status,
+                  );
+                  const href =
+                    r.status === 'Applied' && r.applied
+                      ? `/companies/${r.applied.companyId}`
+                      : reviewable
+                        ? `/companies/imports/${id}/${r.id}`
+                        : null;
+                  return (
+                    <tr key={r.id}>
+                      <td className="name">
+                        {href ? (
+                          <Link href={href}>
+                            <CutText text={r.name} />
+                          </Link>
+                        ) : (
+                          <CutText text={r.name} />
+                        )}
+                      </td>
+                      <td className="tabular">{r.registrationNumber}</td>
+                      <td>
+                        {r.target.mode === 'existing'
+                          ? 'Existing company'
+                          : r.target.mode === 'new'
+                            ? 'New company'
+                            : 'Left out'}
+                      </td>
+                      <td className="num">{r.files}</td>
+                      <td className="num">
+                        {r.status === 'Applied' || !r.suggestions ? '' : r.suggestions}
+                      </td>
+                      <td className={r.status === 'Could not finish' ? 'danger' : undefined}>
+                        <CutText text={rowStatus(r)} />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Every file in the import, with search and a result filter once the list is long. */
+function FileList({ v }: { v: ImportView }) {
+  const [query, setQuery] = useState('');
+  const [result, setResult] = useState('');
+  const long = v.files.length > FILTER_FROM;
+  const term = query.trim().toLowerCase();
+  const files = v.files.filter(
+    (f) =>
+      (!result || f.result === result) &&
+      `${f.path} ${f.companyName} ${f.readAs}`.toLowerCase().includes(term),
+  );
+  return (
+    <>
+      {long ? (
+        <ListFilter
+          search={query}
+          onSearch={setQuery}
+          placeholder="Search file or company"
+          filter={{ label: 'Result', value: result, onChange: setResult, options: RESULT_FILTERS }}
+        />
+      ) : null}
+      {!v.files.length ? (
+        <Empty>No files</Empty>
+      ) : !files.length ? (
+        <Empty
+          action={
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                setQuery('');
+                setResult('');
+              }}
+            >
+              Clear filters
+            </button>
+          }
+        >
+          No matching files
+        </Empty>
+      ) : (
+        <table className="t">
+          <caption className="sr-only">Files in this import</caption>
+          <thead>
+            <tr>
+              <th>File</th>
+              <th>Read as</th>
+              <th>Company folder</th>
+              <th className="num">Pages</th>
+              <th>Result</th>
+            </tr>
+          </thead>
+          <tbody>
+            {files.map((f) => (
+              <tr key={f.id}>
+                <td>
+                  <CutText text={f.name} />
+                </td>
+                <td>
+                  <CutText text={f.readAs} />
+                </td>
+                <td>
+                  <CutText text={f.companyName} />
+                </td>
+                <td className="num">{f.pages ?? ''}</td>
+                <td className={f.result === 'Could not read' ? 'danger' : undefined}>
+                  <CutText text={fileResult(f)} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </>
   );
 }

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { holderName, peopleByIdUrls, registerPartyIds } from '@/components/company/shares/names';
+import {
+  entryLabel,
+  holderName,
+  peopleByIdUrls,
+  registerPartyIds,
+  shortClassName,
+} from '@/components/company/shares/names';
 import { entryStatus, reviewItems } from '@/components/company/shares/review';
 import { optionText, pickFrom } from '@/components/company/shares/holder-picker';
 
@@ -43,7 +49,7 @@ describe('review controls', () => {
       reviewItems(draft, { canEdit: true, actorId, ...handlers }).map((i) => i.label);
     expect(labels('u2')).toEqual(['Review and post', 'Withdraw draft']);
     expect(labels('u1')).toEqual(['Withdraw draft']);
-    expect(entryStatus(draft, 'u1')).toBe('Waiting for review');
+    expect(entryStatus(draft, 'u1')).toBe('In review');
     expect(entryStatus(draft, 'u2')).toBe('To review');
   });
 
@@ -67,5 +73,45 @@ describe('holder search', () => {
     expect(pickFrom(people, 'aina binti ali')?.id).toBe('person-000001');
     expect(pickFrom(people, 'Tan Wei')).toBeUndefined();
     expect(pickFrom(people, 'Aina')).toBeUndefined();
+  });
+});
+
+describe('share register entry wording', () => {
+  const names = new Map([
+    ['a', 'Aster Holdings Sdn. Bhd.'],
+    ['b', 'Lim Wei Jie'],
+  ]);
+  const holder = (id: string) => ({ partyIds: [id], trustee: null });
+  const base = { voids: false, predecessorId: null };
+  it('names the kind and who it concerns', () => {
+    expect(entryLabel({ ...base, kind: 'opening', from: null, to: holder('a') }, names)).toBe(
+      'Opening balance for Aster Holdings Sdn. Bhd.',
+    );
+    expect(entryLabel({ ...base, kind: 'allotment', from: null, to: holder('b') }, names)).toBe(
+      'Allotment to Lim Wei Jie',
+    );
+    expect(
+      entryLabel({ ...base, kind: 'transfer', from: holder('a'), to: holder('b') }, names),
+    ).toBe('Transfer from Aster Holdings Sdn. Bhd. to Lim Wei Jie');
+    expect(entryLabel({ ...base, kind: 'buyback', from: holder('b'), to: null }, names)).toBe(
+      'Buy-back from Lim Wei Jie',
+    );
+  });
+  it('marks corrections and removals', () => {
+    const allot = { kind: 'allotment' as const, from: null, to: holder('b') };
+    expect(entryLabel({ ...allot, voids: false, predecessorId: 'x' }, names)).toBe(
+      'Correction: allotment to Lim Wei Jie',
+    );
+    expect(entryLabel({ ...allot, voids: true, predecessorId: 'x' }, names)).toBe(
+      'Removal of allotment to Lim Wei Jie',
+    );
+  });
+});
+
+describe('short class names', () => {
+  it('drops the word shares', () => {
+    expect(shortClassName('Ordinary shares')).toBe('Ordinary');
+    expect(shortClassName('Redeemable preference shares')).toBe('Redeemable preference');
+    expect(shortClassName('Class A')).toBe('Class A');
   });
 });

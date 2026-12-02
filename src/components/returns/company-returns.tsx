@@ -1,10 +1,12 @@
 'use client';
 import type { ReturnRow } from '@/server/ar1/returns';
 import { getJson } from '@/components/resolution/api';
-import { LoadState, useLoad } from '@/components/resolution/use-load';
+import { useLoad } from '@/components/resolution/use-load';
+import { Empty, SectionHead } from '@/components/ui';
 import { ReturnTable } from './return-list';
+import { LoadLine } from './step-parts';
 
-/** A company's annual returns: the next one due, then started and downloaded ones. */
+/** A company's annual returns: the next one due and started ones, then downloaded ones. */
 export function CompanyReturns({ companyId }: { companyId: string }) {
   const load = useLoad(
     () => getJson<{ returns: ReturnRow[] }>(`/api/annual-returns?companyId=${companyId}`),
@@ -15,29 +17,28 @@ export function CompanyReturns({ companyId }: { companyId: string }) {
   const done = rows.filter((r) => r.status === 'Downloaded');
   return (
     <>
-      <LoadState
+      <LoadLine
         loading={load.loading && !load.data}
         error={load.error}
         reload={() => void load.reload()}
         label="annual returns"
       />
       {load.data ? (
-        <>
-          <section className="section">
-            <h3>Open</h3>
+        open.length || done.length ? (
+          <div className="ar-groups">
             {open.length ? (
               <ReturnTable rows={open} tab="Open" showCompany={false} from="company" />
-            ) : (
-              <p className="muted">No open annual returns</p>
-            )}
-          </section>
-          {done.length ? (
-            <section className="section">
-              <h3>Downloaded</h3>
-              <ReturnTable rows={done} tab="Downloaded" showCompany={false} from="company" />
-            </section>
-          ) : null}
-        </>
+            ) : null}
+            {done.length ? (
+              <section className="sec">
+                <SectionHead title="Downloaded" />
+                <ReturnTable rows={done} tab="Downloaded" showCompany={false} from="company" />
+              </section>
+            ) : null}
+          </div>
+        ) : (
+          <Empty>No annual returns</Empty>
+        )
       ) : null}
     </>
   );
