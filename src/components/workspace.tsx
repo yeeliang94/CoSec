@@ -52,7 +52,16 @@ const navigation = [
   ['/people', 'People', 'people'],
   ['/documents', 'Documents', 'document'],
 ] as const;
-export function Icon({ kind }: { kind: string }) {
+/** Outlined 16px line icons (DESIGN.md): stroke 1.6, round caps and joins, currentColor. */
+export function Icon({
+  kind,
+  size = 16,
+  className,
+}: {
+  kind: string;
+  size?: number;
+  className?: string;
+}) {
   const paths: Record<string, React.ReactNode> = {
     company: (
       <>
@@ -99,11 +108,29 @@ export function Icon({ kind }: { kind: string }) {
         <path d="m15 15 6 6" />
       </>
     ),
+    chevron: <path d="M6 9l6 6 6-6" />,
+    tick: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+    close: <path d="M6 6l12 12M18 6L6 18" />,
+    info: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 11v5M12 7.5v.5" />
+      </>
+    ),
+    lock: (
+      <>
+        <rect x="5" y="10.5" width="14" height="10" rx="1.5" />
+        <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
+      </>
+    ),
+    'arrow-up': <path d="M12 19V5M6 11l6-6 6 6" />,
+    'arrow-down': <path d="M12 5v14M6 13l6 6 6-6" />,
   };
   return (
     <svg
-      width="17"
-      height="17"
+      className={className}
+      width={size}
+      height={size}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

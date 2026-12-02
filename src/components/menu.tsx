@@ -1,19 +1,27 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Icon } from '@/components/workspace';
+import { anchorName, anchorStyle, anchoredStyle, hidePopover, showPopover } from './ui/anchor';
+import { chooseSide } from './ui/listbox';
 
 export type RowMenuItem = {
   label: string;
   onSelect: () => void;
   /** Ask once more inside the menu before acting. */
   confirm?: { label: string; cancelLabel: string };
+  /** Shown in red (Archive, Delete). */
+  danger?: boolean;
 };
 
-const MENU_HEIGHT = 180;
+const ITEM = 36;
+const MENU_PADDING = 18;
 
 /**
- * One "More actions" button per table row. The menu is fixed to the window so a table's own
- * scrolling cannot clip it, and it closes on any scroll rather than drifting from its row.
+ * A row's other actions (DESIGN.md "RowMenu"): one compact "More actions" button per row that
+ * opens a menu. The menu is a `popover` placed by the browser against its button (CSS anchor
+ * positioning), so a table's own scrolling cannot clip it and it follows the row as the page
+ * scrolls. It opens upwards when there is no room below. Arrow keys, Home and End move; Escape
+ * closes and returns focus to the button; a click outside closes it.
  */
 export function RowMenu({
   name,
@@ -24,19 +32,37 @@ export function RowMenu({
   items: RowMenuItem[];
   disabled?: boolean;
 }) {
-  const [place, setPlace] = useState<React.CSSProperties | null>(null);
+  const reactId = useId();
+  const menuId = `row-menu-${reactId}`;
+  const anchor = anchorName('row-menu', reactId);
+  const [open, setOpen] = useState(false);
+  const [side, setSide] = useState<'bottom' | 'top'>('bottom');
   const [confirming, setConfirming] = useState<RowMenuItem | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const open = Boolean(place);
-  const close = useCallback((restoreFocus = true) => {
-    setPlace(null);
-    setConfirming(null);
-    if (restoreFocus) button.current?.focus();
-  }, []);
+  const dismissedByPointer = useRef(false);
   const entries = () => [
     ...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []),
   ];
+  const close = (restoreFocus = true) => {
+    hidePopover(menu.current);
+    if (restoreFocus) button.current?.focus();
+  };
+
+  useEffect(() => {
+    const element = menu.current;
+    if (!element) return;
+    const onToggle = (event: Event) => {
+      const next = (event as ToggleEvent).newState === 'open';
+      setOpen(next);
+      if (next) return;
+      setConfirming(null);
+      // Closed by Escape or a click outside while focus was inside: bring focus home.
+      if (element.contains(document.activeElement)) button.current?.focus();
+    };
+    element.addEventListener('toggle', onToggle);
+    return () => element.removeEventListener('toggle', onToggle);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -45,115 +71,111 @@ export function RowMenu({
     (confirming ? list.at(-1) : list[0])?.focus();
   }, [open, confirming]);
 
-  useEffect(() => {
-    if (!open) return;
-    const outside = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (menu.current?.contains(target) || button.current?.contains(target)) return;
-      close();
-    };
-    const moved = () => close(false);
-    document.addEventListener('pointerdown', outside);
-    window.addEventListener('scroll', moved, true);
-    window.addEventListener('resize', moved);
-    return () => {
-      document.removeEventListener('pointerdown', outside);
-      window.removeEventListener('scroll', moved, true);
-      window.removeEventListener('resize', moved);
-    };
-  }, [open, close]);
-
+  const shown = confirming ? 2 : items.length;
   return (
     <>
       <button
         ref={button}
         type="button"
-        className="tl-more"
+        className="quiet icon compact tl-more"
         aria-label={`More actions for ${name}`}
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-controls={menuId}
         disabled={disabled}
+        style={anchorStyle(anchor)}
+        onPointerDown={() => {
+          dismissedByPointer.current = open;
+        }}
         onClick={() => {
+          if (dismissedByPointer.current) {
+            dismissedByPointer.current = false;
+            return;
+          }
           if (open) return close();
           const rect = button.current!.getBoundingClientRect();
-          const right = window.innerWidth - rect.right;
-          setPlace(
-            rect.bottom + MENU_HEIGHT > window.innerHeight
-              ? { bottom: window.innerHeight - rect.top + 4, right }
-              : { top: rect.bottom + 4, right },
-          );
+          setSide(chooseSide(rect, shown * ITEM + MENU_PADDING, window.innerHeight));
+          showPopover(menu.current);
         }}
       >
         <Icon kind="more" />
       </button>
-      {place ? (
-        <div
-          ref={menu}
-          className="tl-menu"
-          role="menu"
-          aria-label={`Actions for ${name}`}
-          style={place}
-          onKeyDown={(event) => {
-            const list = entries();
-            const index = list.indexOf(document.activeElement as HTMLElement);
-            const next =
-              event.key === 'ArrowDown'
-                ? (index + 1) % list.length
-                : event.key === 'ArrowUp'
-                  ? (index - 1 + list.length) % list.length
-                  : event.key === 'Home'
-                    ? 0
-                    : event.key === 'End'
-                      ? list.length - 1
-                      : null;
-            if (next !== null) {
-              event.preventDefault();
-              list[next]?.focus();
-            } else if (event.key === 'Escape') {
-              event.preventDefault();
-              event.stopPropagation();
-              close();
-            } else if (event.key === 'Tab') close(false);
-          }}
-        >
-          {confirming ? (
-            <>
-              <button
-                type="button"
-                role="menuitem"
-                tabIndex={-1}
-                className="danger-item"
-                onClick={() => {
-                  const chosen = confirming;
-                  close();
-                  chosen.onSelect();
-                }}
-              >
-                {confirming.confirm!.label}
-              </button>
-              <button type="button" role="menuitem" tabIndex={-1} onClick={() => close()}>
-                {confirming.confirm!.cancelLabel}
-              </button>
-            </>
-          ) : (
-            items.map((item) => (
-              <button
-                type="button"
-                role="menuitem"
-                tabIndex={-1}
-                key={item.label}
-                onClick={() => {
-                  if (item.confirm) return setConfirming(item);
-                  close();
-                  item.onSelect();
-                }}
-              >
-                {item.label}
-              </button>
-            ))
-          )}
-        </div>
-      ) : null}
+      <div
+        ref={menu}
+        id={menuId}
+        popover="auto"
+        className="menu"
+        data-side={side}
+        role="menu"
+        aria-label={`Actions for ${name}`}
+        style={anchoredStyle(anchor)}
+        onKeyDown={(event) => {
+          const list = entries();
+          const index = list.indexOf(document.activeElement as HTMLElement);
+          const next =
+            event.key === 'ArrowDown'
+              ? (index + 1) % list.length
+              : event.key === 'ArrowUp'
+                ? (index - 1 + list.length) % list.length
+                : event.key === 'Home'
+                  ? 0
+                  : event.key === 'End'
+                    ? list.length - 1
+                    : null;
+          if (next !== null) {
+            event.preventDefault();
+            list[next]?.focus();
+          } else if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            close();
+          } else if (event.key === 'Tab') close(false);
+        }}
+      >
+        {confirming ? (
+          <>
+            <button
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              className="menu-item danger"
+              onClick={() => {
+                const chosen = confirming;
+                close();
+                chosen.onSelect();
+              }}
+            >
+              {confirming.confirm!.label}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              className="menu-item"
+              onClick={() => close()}
+            >
+              {confirming.confirm!.cancelLabel}
+            </button>
+          </>
+        ) : (
+          items.map((item) => (
+            <button
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              key={item.label}
+              className={item.danger ? 'menu-item danger' : 'menu-item'}
+              onClick={() => {
+                if (item.confirm) return setConfirming(item);
+                close();
+                item.onSelect();
+              }}
+            >
+              {item.label}
+            </button>
+          ))
+        )}
+      </div>
     </>
   );
 }

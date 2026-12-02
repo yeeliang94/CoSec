@@ -28,13 +28,14 @@ export const tabPanelId = (idPrefix: string, id: string) => `${idPrefix}-panel-$
 export type TabItem<T extends string> = { id: T; label: string };
 
 /**
- * A row of tabs (role=tablist) with roving keyboard focus: only the selected
- * tab is in the tab order, and Arrow, Home and End move between tabs.
+ * Views of one record (DESIGN.md "Tabs"): a row of tabs (role=tablist) with roving keyboard
+ * focus: only the selected tab is in the tab order, and Arrow, Home and End move between tabs.
  *
- * Screens style it through `className` (the strip), `tabClassName` (every tab)
- * and `activeClassName` (the selected tab); nothing is added by default, so
- * the markup stays what each screen's stylesheet expects. With `controls`, every
- * tab points at that one panel; otherwise each tab controls `tabPanelId(idPrefix, id)`.
+ * With no `className` the strip is the design system's `.tabs` (words on one line over a
+ * hairline, the chosen tab ink, 600, with a slate underline). Older screens pass their own
+ * `className`, `tabClassName` and `activeClassName`; those keep working until the screen moves.
+ * With `controls`, every tab points at that one panel; otherwise each tab controls
+ * `tabPanelId(idPrefix, id)`.
  */
 export function Tabs<T extends string>({
   tabs,
@@ -42,7 +43,7 @@ export function Tabs<T extends string>({
   onChange,
   ariaLabel,
   idPrefix,
-  className,
+  className = 'tabs',
   tabClassName,
   activeClassName,
   controls,
@@ -92,7 +93,7 @@ export function Tabs<T extends string>({
 /**
  * The panel a tab opens. Pass `hidden` to keep an inactive panel mounted but
  * out of view; pass `id` when one panel serves every tab and `tabKey` names
- * the tab currently shown in it.
+ * the tab currently shown in it. New screens pass `className="tabpanel"` (16px under the tabs).
  */
 export function TabPanel({
   idPrefix,

@@ -155,7 +155,7 @@ function Users() {
           .map((company) => company.name)
           .join(', ');
   return (
-    <section>
+    <section id="users">
       <div className="page-header">
         <h2>Users and company access</h2>
         <button

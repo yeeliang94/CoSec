@@ -345,11 +345,11 @@ dialog.import-apply {
   padding: 0;
   border: 0;
   border-radius: 6px;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--shadow);
   color: var(--ink);
 }
 dialog.import-apply::backdrop {
-  background: rgba(28, 45, 57, 0.32);
+  background: var(--overlay-backdrop);
 }
 .import-apply-body {
   padding: var(--space-section) 28px 0;

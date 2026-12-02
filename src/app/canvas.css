@@ -164,9 +164,6 @@ td:first-child > a {
 }
 
 /* Side panels: compact step list and a fixed action bar */
-.drawer-header {
-  padding: 20px 24px 16px;
-}
 .drawer-body .guided-form {
   grid-template-columns: 140px minmax(0, 1fr);
   gap: 32px;
@@ -254,23 +251,6 @@ td:first-child > a {
   min-height: 35px;
 }
 
-/* Side panel close button is an icon */
-.drawer-close {
-  display: inline-flex;
-  padding: 6px;
-  color: var(--action-text);
-}
-
-/* Empty states: centred muted text with the action underneath */
-.empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 64px 16px;
-  text-align: center;
-  color: var(--muted);
-}
 .empty h1 {
   margin: 0;
   color: var(--ink);
@@ -280,7 +260,7 @@ td:first-child > a {
 .login-brand {
   margin-bottom: 20px;
   color: var(--ink);
-  font-size: 19px;
+  font-size: var(--text-section);
   letter-spacing: 0.4px;
 }
 .login-box h1 {

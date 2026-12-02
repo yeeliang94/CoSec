@@ -1,77 +1,107 @@
 @import 'tailwindcss';
 @theme inline {
-  --color-primary: #284b5c;
-  --color-ink: #252b32;
-  --color-muted: #606972;
-  --color-border: #e0e3e6;
-  --color-navigation: #1c2d39;
-  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --color-primary: var(--primary);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-border: var(--line);
+  --color-navigation: var(--rail);
 }
+/* The design system (DESIGN.md). Colours, type, motion and the form measure live here and nowhere
+   else. The block after it re-points the old names onto the new ones; area work deletes an old
+   name once nothing uses it. */
 :root {
-  --primary: #284b5c;
-  --primary-hover: #1e3b4b;
-  --action-text: #4f5c65;
+  /* Fifteen colours */
+  --surface: #ffffff;
+  --fill: #f5f7f8;
+  --fill-strong: #e9eef1;
   --ink: #252b32;
   --muted: #606972;
-  --surface: #fff;
-  --border: #e0e3e6;
-  --control-border: #cbd1d6;
-  --input-border: #b9c2c9;
-  --selection: #f0f4f6;
-  --navigation: #1c2d39;
-  --navigation-text: #c3ced7;
-  --navigation-selected: #314656;
-  --focus: #346f99;
+  --line: #e0e3e6;
+  --control-line: #8a949c;
+  --primary: #284b5c;
+  --primary-hover: #1e3b4b;
   --danger: #a83230;
-  --success: #356047;
-  --warning-surface: #f8f5ed;
-  --warning-text: #5f4c24;
-  --warning-border: #e3d9c2;
-  --row-border: #e7eaed;
-  --row-hover: #f8fafb;
-  --table-header: #f5f7f8;
-  --table-header-text: #65707a;
-  --control-hover-border: #98a7b1;
-  --control-pressed: #e1e9ee;
-  --placeholder: #666f77;
-  --tenant-text: #59646d;
-  --on-dark: #fff;
-  --navigation-muted: #b7c4ce;
-  --navigation-hover: #283c4b;
-  --danger-surface: #fdf8f8;
-  --danger-border: #dcb8b7;
-  --success-border: #c5d6ca;
-  --text-selection: #d4e4eb;
-  --text-selection-ink: #172d38;
-  --scrollbar-thumb: #b9c2c9;
-  --scrollbar-track: #f3f5f6;
-  --navigation-heading: #e2e9ee;
-  --navigation-divider: #40515e;
-  --navigation-focus: #9cc3dd;
+  --danger-fill: #fdf8f8;
+  --rail: #1c2d39;
+  --rail-text: #c3ced7;
+  --rail-selected: #314656;
+  --scrollbar: #b9c2c9;
+  /* Depth */
   --overlay-backdrop: rgba(28, 45, 57, 0.32);
-  --shadow-menu: 0 16px 60px rgba(0, 0, 0, 0.15);
+  --shadow: 0 4px 16px rgba(28, 45, 57, 0.08);
+  /* Type */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --scale: 1;
+  /* Layout */
+  --form-measure: 640px;
+  /* Motion */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --t-fast: 120ms;
+  --t-move: 160ms;
+  --t-panel: 240ms;
+  --t-exit: 100ms;
+
+  /* Deprecated: old names re-pointed onto the system (DESIGN.md "Replaces"). */
+  --row-hover: var(--fill);
+  --table-header: var(--fill);
+  --selection: var(--fill-strong);
+  --control-pressed: var(--fill-strong);
+  --table-header-text: var(--muted);
+  --placeholder: var(--muted);
+  --tenant-text: var(--muted);
+  --action-text: var(--muted);
+  --warning-text: var(--muted);
+  --border: var(--line);
+  --row-border: var(--line);
+  --control-border: var(--control-line);
+  --input-border: var(--control-line);
+  --control-hover-border: var(--control-line);
+  --focus: var(--primary);
+  --danger-surface: var(--danger-fill);
+  --navigation: var(--rail);
+  --navigation-text: var(--rail-text);
+  --navigation-muted: var(--rail-text);
+  --navigation-heading: var(--rail-text);
+  --navigation-selected: var(--rail-selected);
+  --navigation-hover: var(--rail-selected);
+  --scrollbar-thumb: var(--scrollbar);
+  /* Deprecated: old names with no system equivalent, pointed at the nearest system value. */
+  --success: var(--ink);
+  --success-border: var(--line);
+  --warning-surface: var(--surface);
+  --warning-border: var(--line);
+  --danger-border: var(--danger-fill);
+  --on-dark: var(--surface);
+  --text-selection: var(--fill-strong);
+  --text-selection-ink: var(--ink);
+  --scrollbar-track: transparent;
+  --navigation-divider: var(--rail-selected);
+  --navigation-focus: var(--rail-text);
+  --shadow-menu: var(--shadow);
+  /* Deprecated spacing names: use the five steps (4, 8, 16, 24, 32) directly. */
   --space-xs: 4px;
   --space-sm: 8px;
-  --space-md: 12px;
+  --space-md: 16px;
   --space-lg: 16px;
-  --space-xl: 20px;
+  --space-xl: 24px;
   --space-section: 24px;
   --space-page: 32px;
-  --scale: 1;
-  --form-measure: 640px;
   color-scheme: light;
 }
-/* Resolve these roles again on the element that owns the user's text-size preference. */
+/* Resolve the type roles again on the element that owns the reader's text-size preference. */
 :root,
 .application {
-  --text-title: calc(24px * var(--scale));
-  --text-record-title: calc(21px * var(--scale));
-  --text-section: calc(17px * var(--scale));
-  --text-group-heading: calc(15px * var(--scale));
+  --text-title: calc(20px * var(--scale));
+  --text-section: calc(16px * var(--scale));
   --text-body: calc(14px * var(--scale));
-  --text-small: calc(13px * var(--scale));
   --text-meta: calc(12px * var(--scale));
+  /* Deprecated type roles, re-pointed onto the four above. */
+  --text-record-title: var(--text-title);
+  --text-group-heading: var(--text-section);
+  --text-small: var(--text-body);
 }
+
+/* ---------- Base ---------- */
 * {
   box-sizing: border-box;
 }
@@ -81,15 +111,18 @@ html {
 body {
   margin: 0;
   color: var(--ink);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: var(--surface);
+  font-family: var(--font-sans);
   font-size: var(--text-body);
   line-height: 1.45;
+  font-variant-numeric: tabular-nums;
 }
 button,
 input,
 textarea,
 select {
   font: inherit;
+  color: inherit;
 }
 button,
 a,
@@ -97,40 +130,6 @@ input,
 select,
 textarea {
   touch-action: manipulation;
-}
-button,
-a {
-  transition:
-    background-color 120ms,
-    border-color 120ms,
-    color 120ms;
-}
-button {
-  cursor: pointer;
-}
-button:disabled,
-button:disabled:hover,
-.primary:disabled {
-  cursor: not-allowed;
-  background: var(--table-header);
-  border-color: var(--border);
-  color: var(--muted);
-}
-.quiet:disabled,
-.text-button:disabled {
-  background: transparent;
-  border-color: transparent;
-}
-[aria-busy='true'] button:disabled {
-  cursor: wait;
-}
-a {
-  color: var(--primary);
-  text-decoration: none;
-  text-underline-offset: 3px;
-}
-a:hover {
-  text-decoration: underline;
 }
 h1,
 h2,
@@ -142,60 +141,26 @@ h1 {
   font-size: var(--text-title);
   font-weight: 600;
   line-height: 1.3;
-  letter-spacing: -0.45px;
+  text-wrap: balance;
 }
 h2 {
   font-size: var(--text-section);
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.3;
+  text-wrap: balance;
   margin: 0 0 16px;
 }
 h3 {
-  font-size: var(--text-body);
+  font-size: var(--text-section);
   font-weight: 600;
-  margin: 0 0 12px;
+  line-height: 1.3;
+  margin: 0 0 8px;
+}
+p {
+  text-wrap: pretty;
 }
 p + p {
   margin-top: 8px;
-}
-button,
-.button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-sm);
-  border: 1px solid var(--control-border);
-  border-radius: 4px;
-  background: var(--surface);
-  color: var(--ink);
-  padding: 8px 12px;
-  min-height: 36px;
-  text-decoration: none;
-  line-height: 1.3;
-}
-button:hover,
-.button:hover {
-  border-color: var(--control-hover-border);
-  background: var(--row-hover);
-  text-decoration: none;
-}
-button:active,
-.button:active {
-  background: var(--control-pressed);
-}
-.primary {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: var(--on-dark);
-}
-.primary:hover {
-  background: var(--primary-hover);
-  border-color: var(--primary-hover);
-}
-.quiet {
-  border-color: transparent;
-  background: transparent;
-  padding: 6px 8px;
 }
 .danger {
   color: var(--danger);
@@ -221,10 +186,6 @@ button:active,
   white-space: nowrap;
   border: 0;
 }
-:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 3px;
-}
 ::selection {
   background: var(--text-selection);
   color: var(--text-selection-ink);
@@ -234,63 +195,235 @@ textarea,
 [contenteditable] {
   caret-color: var(--primary);
 }
-* {
-  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
-  scrollbar-width: thin;
+
+/* Focus: a 2px slate outline with a 2px gap, for keyboard movement only. */
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Scrollbars: thin and quiet, but always there. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
+}
+*:hover {
+  scrollbar-color: var(--control-line) transparent;
+}
+
+/* Links: slate with a thin underline that turns slate under the pointer. */
+a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-decoration-color: var(--control-line);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  transition:
+    color var(--t-fast) var(--ease-out),
+    text-decoration-color var(--t-fast) var(--ease-out);
+}
+a:hover {
+  color: var(--primary-hover);
+  text-decoration-color: var(--primary-hover);
+}
+/* Places that are links but read as navigation or record names carry no underline. */
+:is(.sidebar, .rail, .section-nav, .tabs, .steplist) a,
+a.back,
+a.back-link,
+a.button,
+a[role='tab'] {
+  text-decoration: none;
+}
+/* A record name in a table's first column is bold instead of underlined. */
+td:first-child > a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+td:first-child > a:hover {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--control-line);
+}
+/* A link-looking button ("Show 50 more", "Remove", a section link that opens a drawer). */
+button.link {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--primary);
+  font-weight: 400;
+  text-decoration: underline;
+  text-decoration-color: var(--control-line);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+  transition:
+    color var(--t-fast) var(--ease-out),
+    text-decoration-color var(--t-fast) var(--ease-out);
+}
+button.link:hover,
+button.link:active {
+  background: none;
+  color: var(--primary-hover);
+  text-decoration-color: var(--primary-hover);
+  transform: none;
+}
+
+/* ---------- Buttons: primary, secondary (the default), quiet; 36px, compact 28px ---------- */
+button,
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 16px;
+  border: 1px solid var(--control-line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 400;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease-out),
+    border-color var(--t-fast) var(--ease-out),
+    color var(--t-fast) var(--ease-out),
+    transform var(--t-exit) var(--ease-out);
+}
+button:hover,
+.button:hover {
+  background: var(--fill);
+  color: var(--ink);
+  text-decoration: none;
+}
+button:active,
+.button:active {
+  background: var(--fill-strong);
+  transform: scale(0.98);
+}
+.primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--surface);
+  font-weight: 600;
+}
+.primary:hover,
+.primary:active {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+  color: var(--surface);
+}
+.quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.quiet:hover {
+  background: var(--fill);
+}
+/* An icon-only quiet button is a 36px square (28px compact). */
+.quiet.icon {
+  width: 36px;
+  padding: 0;
+}
+button.compact,
+.button.compact {
+  min-height: 28px;
+}
+.quiet.icon.compact {
+  width: 28px;
+}
+button:disabled,
+button:disabled:hover,
+button[aria-disabled='true'],
+.primary:disabled {
+  cursor: not-allowed;
+  background: var(--fill);
+  border-color: var(--line);
+  color: var(--muted);
+  transform: none;
+}
+.quiet:disabled,
+.text-button:disabled {
+  background: transparent;
+  border-color: transparent;
+}
+[aria-busy='true'] button:disabled {
+  cursor: wait;
+}
+.btnrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------- Fields: 36px, slate-grey edge, red edge only after leaving an empty required one ---------- */
 input,
 select,
 textarea {
+  width: 100%;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 0 16px;
+  border: 1px solid var(--control-line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
   font-size: var(--text-body);
   font-weight: 400;
   line-height: 1.45;
-  border: 1px solid var(--input-border);
-  background: var(--surface);
-  border-radius: 4px;
-  padding: 8px 10px;
-  color: var(--ink);
-  min-height: calc(40px * var(--scale));
-  width: 100%;
-  max-width: 100%;
+  transition: border-color var(--t-fast) var(--ease-out);
 }
 input::placeholder,
 textarea::placeholder {
-  color: var(--placeholder);
+  color: var(--muted);
+}
+input:user-invalid,
+select:user-invalid,
+textarea:user-invalid {
+  border-color: var(--danger);
+}
+input:disabled,
+select:disabled,
+textarea:disabled {
+  background: var(--fill);
+  border-color: var(--line);
+  color: var(--muted);
+  cursor: not-allowed;
 }
 select {
   appearance: none;
-  padding-right: 34px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23606972' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  padding-right: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23606972' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
-  background-position: right 12px center;
-  background-size: 12px;
+  background-position: right 16px center;
+  background-size: 16px;
 }
 select[multiple] {
-  padding-right: 10px;
+  padding-right: 16px;
   background-image: none;
 }
-input:hover,
-select:hover,
-textarea:hover {
-  border-color: var(--control-hover-border);
-}
-/* Typing into a field shows a darker border rather than a ring around it. */
-input:not([type='checkbox']):not([type='radio']):focus,
-select:focus,
-textarea:focus {
-  outline: none;
-  border-color: var(--focus);
-}
 textarea {
-  min-height: 94px;
+  min-height: 80px;
+  padding: 8px 16px;
+  field-sizing: content;
   resize: vertical;
 }
 label {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  font-size: var(--text-small);
-  font-weight: 500;
+  gap: 4px;
+  font-size: var(--text-body);
+  font-weight: 400;
   min-width: 0;
 }
 label.inline {
@@ -306,27 +439,86 @@ input[type='file'] {
 }
 input[type='file']::file-selector-button {
   font: inherit;
-  margin-right: var(--space-md);
-  border: 1px solid var(--control-border);
+  margin-right: 16px;
+  min-height: 36px;
+  border: 1px solid var(--control-line);
   border-radius: 4px;
   background: var(--surface);
   color: var(--ink);
-  padding: 8px 12px;
+  padding: 0 16px;
   cursor: pointer;
 }
 input[type='file']::file-selector-button:hover {
-  border-color: var(--control-hover-border);
-  background: var(--row-hover);
+  background: var(--fill);
 }
 input[type='checkbox'],
 input[type='radio'] {
-  width: 17px;
-  height: 17px;
-  min-height: 17px;
+  width: 16px;
+  height: 16px;
+  min-height: 16px;
+  margin: 0;
   padding: 0;
-  flex: 0 0 17px;
+  flex: 0 0 16px;
   accent-color: var(--primary);
 }
+
+/* ---------- Tables: no header fill, hairlines, 36px header, 44px rows ---------- */
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: var(--text-body);
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+th {
+  height: 36px;
+  padding: 8px 16px;
+  vertical-align: bottom;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  font-weight: 400;
+  background: none;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+td {
+  height: 44px;
+  padding: 8px 16px;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: break-word;
+}
+tbody tr:hover {
+  background: var(--fill);
+}
+
+/* ---------- Motion: one curve; transitions, never keyframes ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::backdrop {
+    scroll-behavior: auto !important;
+    animation: none !important;
+    transition-property:
+      opacity, color, background-color, border-color, text-decoration-color, outline-color, display,
+      overlay !important;
+    transition-duration: var(--t-fast) !important;
+  }
+}
+/* The Settings page's Reduce motion tick box: nothing moves or grows; fades stay at 120ms. */
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after,
+.reduce-motion ::backdrop {
+  scroll-behavior: auto !important;
+  animation: none !important;
+  transition-property:
+    opacity, color, background-color, border-color, text-decoration-color, outline-color, display,
+    overlay !important;
+  transition-duration: var(--t-fast) !important;
+}
+
 .application {
   font-size: var(--text-body);
   min-height: 100vh;
@@ -350,7 +542,7 @@ input[type='radio'] {
 }
 .brand {
   color: var(--on-dark);
-  font-size: 19px;
+  font-size: var(--text-section);
   font-weight: 600;
   letter-spacing: 0.4px;
   padding: 0 13px;
@@ -539,34 +731,6 @@ main#main {
   max-width: 100%;
   overflow: auto;
 }
-table {
-  border-collapse: collapse;
-  width: 100%;
-  font-size: var(--text-small);
-  text-align: left;
-  font-variant-numeric: tabular-nums;
-}
-th {
-  color: var(--table-header-text);
-  font-size: var(--text-meta);
-  font-weight: 500;
-  background: var(--table-header);
-  padding: 11px 15px;
-  border-bottom: 1px solid var(--border);
-  white-space: nowrap;
-}
-td {
-  vertical-align: top;
-  padding: 16px 15px;
-  border-bottom: 1px solid var(--row-border);
-  overflow-wrap: break-word;
-}
-tbody tr:hover {
-  background: var(--row-hover);
-}
-td a {
-  font-weight: 500;
-}
 /* Row actions read at the same baseline as the cell text. */
 td > button.quiet,
 td > .text-button,
@@ -591,19 +755,6 @@ td .state {
 }
 .nowrap {
   white-space: nowrap;
-}
-.empty {
-  text-align: center;
-  padding: 48px 20px;
-  color: var(--muted);
-}
-.empty h1 {
-  margin-bottom: 20px;
-  color: var(--ink);
-}
-.empty .button,
-.empty button {
-  margin-top: 14px;
 }
 /* Notices: one shape, three tones (info, warning, error). */
 .feedback,
@@ -1112,7 +1263,7 @@ input[name='registrationNumber'] {
     overflow: auto;
   }
   .brand {
-    font-size: 16px;
+    font-size: var(--text-section);
     padding: 0;
     white-space: nowrap;
   }
@@ -1267,20 +1418,6 @@ input[name='registrationNumber'] {
   .account > span {
     overflow-wrap: anywhere;
   }
-}
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *:before,
-  *:after {
-    scroll-behavior: auto !important;
-    transition: none !important;
-    animation: none !important;
-  }
-}
-.reduce-motion * {
-  transition: none !important;
-  animation: none !important;
-  scroll-behavior: auto !important;
 }
 .advanced-filters {
   margin: -4px 0 18px;
@@ -1975,59 +2112,9 @@ code {
   gap: 4px 10px;
 }
 
-/* Drawer: native modal dialog at the side */
-dialog.drawer {
-  position: fixed;
-  inset: 0 0 0 auto;
-  margin: 0;
-  width: 650px;
-  max-width: 100%;
-  height: 100%;
-  max-height: 100%;
-  border: 0;
-  padding: 0;
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: -12px 0 38px rgba(0, 0, 0, 0.12);
-  display: flex;
-  flex-direction: column;
-  animation: drawer-in 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-dialog.drawer:not([open]) {
-  display: none;
-}
-dialog.drawer::backdrop {
-  background: var(--overlay-backdrop);
-}
-@keyframes drawer-in {
-  from {
-    transform: translateX(32px);
-    opacity: 0;
-  }
-}
-.drawer-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-lg);
-  padding: 20px 24px;
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
-}
-.drawer-header h2 {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.drawer-body {
-  overflow-y: auto;
-  padding: 0 24px 32px;
-  flex: 1;
-}
+/* The drawer and confirm dialog are styled in parts.css. */
 .drawer-body .facts {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.drawer-body > :first-child {
-  margin-top: var(--space-section);
 }
 .drawer-body .form-grid,
 .drawer-body .form-stack,
@@ -2627,32 +2714,6 @@ dialog.drawer::backdrop {
 }
 /* ---- end resolution builder ---- */
 
-/* Confirmation: a small focused dialog for discard and replace decisions */
-dialog.confirm-dialog {
-  /* The reset zeroes margins; auto restores the browser's centring of a modal dialog. */
-  margin: auto;
-  width: min(420px, calc(100% - 32px));
-  height: fit-content;
-  border: 0;
-  border-radius: 6px;
-  padding: var(--space-section);
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: 0 16px 60px rgba(0, 0, 0, 0.15);
-}
-dialog.confirm-dialog::backdrop {
-  background: var(--overlay-backdrop);
-}
-dialog.confirm-dialog p {
-  margin: 0 0 var(--space-xl);
-}
-dialog.confirm-dialog .actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-sm);
-}
-
 /* New company: day-and-month year end and the people entered with it */
 .person-field {
   display: grid;
@@ -2863,7 +2924,7 @@ tbody tr:hover {
 }
 .facts.stacked {
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
+  gap: 16px;
   margin: 0;
 }
 .split-main > .section:first-child,
@@ -2963,7 +3024,7 @@ legend {
 }
 
 /* Disclosures: a section-link style label with a chevron that turns when open */
-details:not(.overflow-menu) > summary {
+details:not(.overflow-menu, .disc) > summary {
   list-style: none;
   display: inline-flex;
   align-items: center;
@@ -2975,10 +3036,10 @@ details:not(.overflow-menu) > summary {
   font-weight: 500;
   cursor: pointer;
 }
-details:not(.overflow-menu) > summary::-webkit-details-marker {
+details:not(.overflow-menu, .disc) > summary::-webkit-details-marker {
   display: none;
 }
-details:not(.overflow-menu) > summary::after {
+details:not(.overflow-menu, .disc) > summary::after {
   content: '';
   flex: none;
   width: 14px;
@@ -2990,10 +3051,10 @@ details:not(.overflow-menu) > summary::after {
     center / contain no-repeat;
   transition: transform 150ms ease-out;
 }
-details[open]:not(.overflow-menu) > summary::after {
+details[open]:not(.overflow-menu, .disc) > summary::after {
   transform: rotate(180deg);
 }
-details:not(.overflow-menu) > summary:hover {
+details:not(.overflow-menu, .disc) > summary:hover {
   color: var(--primary-hover);
   text-decoration: underline;
   text-underline-offset: 3px;

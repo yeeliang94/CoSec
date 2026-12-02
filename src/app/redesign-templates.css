@@ -53,44 +53,7 @@
 .tl-more[aria-expanded='true'] {
   background: var(--selection);
 }
-.tl-menu {
-  position: fixed;
-  z-index: 40;
-  display: flex;
-  flex-direction: column;
-  width: 216px;
-  padding: 6px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  box-shadow: var(--shadow-menu);
-  font-weight: 400;
-  text-align: left;
-  white-space: normal;
-}
-.tl-menu button {
-  display: block;
-  width: 100%;
-  min-height: 0;
-  padding: var(--space-sm) 10px;
-  border: 0;
-  border-radius: 3px;
-  background: none;
-  color: var(--ink);
-  font-size: var(--text-small);
-  font-weight: 400;
-  text-align: left;
-}
-.tl-menu button:hover,
-.tl-menu button:focus-visible {
-  background: var(--row-hover);
-}
-.tl-menu button:focus-visible {
-  outline-offset: -2px;
-}
-.tl-menu .danger-item {
-  color: var(--danger);
-}
+/* The row menu itself (.menu, .menu-item) is a shared part in parts.css. */
 .empty p {
   margin: 0;
 }

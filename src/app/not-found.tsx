@@ -1,9 +1,6 @@
-import Link from 'next/link';
+import { RecordUnavailable } from '@/components/ui/access';
+
+// A missing record and one outside the reader's access read the same (prototype section 9).
 export default function NotFound() {
-  return (
-    <div className="empty">
-      <h1>Record unavailable</h1>
-      <Link href="/resolutions">Return to Resolutions</Link>
-    </div>
-  );
+  return <RecordUnavailable listHref="/resolutions" listLabel="Resolutions" />;
 }
