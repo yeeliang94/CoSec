@@ -4,7 +4,7 @@ How every screen in this app looks and reads. Read this before you build, change
 
 This file is the whole design system. Where it is silent, the owner's general UI taste notes fill the gap (AGENTS.local.md says where they are); where the two disagree, this file wins.
 
-The visual reference is the "CoSec Workspace design system" board in Claude Design (its link is in AGENTS.local.md). It has seven boards: Foundations, Shared parts, Rules, Alignment, Motion and the dropdown, an Example screen, and Proposed additions (not yet approved). Every screen of the app as built is drawn on the separate screens canvas (`design/canvas/`, see AGENTS.md).
+The visual reference is the "CoSec Workspace design system" board in Claude Design (its link is in AGENTS.local.md). It has six boards: Foundations, Shared parts, Rules, Alignment, Motion and the dropdown, and an Example screen. Every screen of the app as built is drawn on the separate screens canvas (`design/canvas/`, see AGENTS.md).
 
 The app is desktop only. Design and check at 1280px and 1440px wide, in current Chrome and Edge. Never design or check phone or tablet widths, and add no fallbacks for other browsers.
 
@@ -122,7 +122,7 @@ One part per job. Reuse it before making a new one. If you add a part or change 
 |---|---|---|
 | The one main action | `button.primary` | Slate fill, white text, weight 600, 36px. At most one per page or drawer. |
 | Another action that changes something | `button` (secondary) | White, `--control-line` edge, 36px. In-section saves use this. |
-| Icon-only or low-key action | `button.quiet` | No edge or fill until hovered. Needs an `aria-label` and a `Hint` with the same words. |
+| Icon-only or low-key action | `button.quiet` | A bare grey 16px icon in a 36px square, no edge; `--fill` under the pointer. Needs an `aria-label` and a `Hint` with the same words. |
 | Going somewhere or opening detail | `Link` | Body size, slate, thin underline. No chevron, unless it opens another page. Links in a page header and beside a section heading are links, never outlined buttons, even when they add something: "Add branch" opens a drawer, and the drawer's button does the saving. |
 | Back to the list | `BackLink` | 12px, muted, arrow first, no underline. One per page, above the title. |
 | Page title and actions | `PageHeader` | Title left, actions right. |
@@ -142,7 +142,9 @@ One part per job. Reuse it before making a new one. If you add a part or change 
 | Secondary detail | `Disclosure` (`details`) | Label as a link with a small chevron that turns up when open. Never the browser's triangle. |
 | Key facts | `.facts` | Label (12px muted) over value, 16px between rows, in a grid on the page's table column lines: the first column half the width, the others a quarter each. Long values (an address) go in the first column. |
 | Nothing to show | `Empty` | "No [things]": a few muted words, no full stop, with the action under it. The only empty-state look. |
-| A brief result | Status line | For an action's result only. Missing evidence stays on the page, not in a toast. |
+| A brief result | Status line | For an action's result only. Sits where warnings sit, at the top of the content it concerns: a muted tick and the result in a few words, with Undo at the right end when it can be undone. Fades after 6 seconds or on the next action. A failure stays, as red text on `--danger-fill`, until it is fixed. Nothing floats in a corner, and missing evidence stays on the page, not in a toast. |
+| Attach a file | `FileField` | One part for signed copies, workbooks and imports. Looks and lines up like a field: label above, 36px high, `--control-line` edge. The file's name (and size, muted) on the left, its one action ("Choose file" or "Remove") as a link at the right end. A file can be dropped on it; it turns `--fill` while one is held over. No dashed drop box. A wrong file type is one sentence under it. |
+| A setting that is on or off | Checkbox | The same tick box as everywhere else, saving when changed. No switch: it would be a second control for the same job and the only pill in the app. |
 
 Icons are outlined line icons, 16px, stroke 1.6, round caps and joins, `currentColor`, drawn by the `Icon` part. Never as CSS masks or pasted drawings.
 
@@ -178,12 +180,17 @@ Motion is fluid and quiet. It shows where something came from and where it went,
 - Use CSS transitions, not keyframes, so an animation can reverse half-way. Entrances use `@starting-style`; things that appear and disappear also transition `display` and `overlay` with `allow-discrete`.
 - No page entrances, no animated table rows, no loading shimmer longer than the wait, no parallax, no scroll effects.
 - Never more than one thing moving at once in the same spot.
-- **Reduced motion.** When the system setting or the Settings page's reduced-motion switch is on, nothing moves or grows. Fades stay, at 120ms, so things still do not snap in. Focus and result feedback stay.
+- **Reduced motion.** When the system setting or the Settings page's Reduce motion tick box is on, nothing moves or grows. Fades stay, at 120ms, so things still do not snap in. Focus and result feedback stay.
 
 ## Behaviour
 
 - **Autosave.** Details, answers and wording save shortly after typing stops. The header says "Saving…", "Saved 5 Nov 2026, 14:30" or "Not saved". A failed save keeps what was typed and says why. Decisions (a signed copy, an outcome) keep their own save button.
 - **No double submits.** A button that changes records is disabled while it works, then the page reports the real result.
+- **Disabled means "back soon".** A button or field is disabled only when it will come back on this screen, and a disabled button carries a hint saying why ("Fix the 1 item above first"). Anything else is removed, not disabled.
+- **Waiting for a page.** The heading and column names show at once; one muted line ("Loading companies…") stands where the rows will be, only after 300ms, so a quick load shows nothing. No spinner, no grey bars.
+- **A long job** says what is running and how far, in words and numbers ("Importing companies, 12 of 40"), with Stop at the right end when it can stop. A 2px slate line shows progress when the count is known. The button that started it names the work ("Importing…") and stays off until it ends.
+- **A locked record** reads as facts, not greyed-out fields: one line at the top with a lock icon and since when ("Completed 5 Nov 2026"), and the way out ("Reopen") at the right end. Save buttons are removed, not disabled.
+- **Text too long for its space.** Only words in a table cell or a key fact may be cut short with an ellipsis, with the full text in a hint on hover and keyboard focus. Titles wrap. Numbers, dates, amounts and registration numbers are never cut: the column is made wide enough.
 - **Errors** sit next to their field and keep what was typed. A long form also lists them at the top.
 - **The address names what is on screen,** so Back, Forward and reload return to it. Every browser tab title names the page first: "Companies – CoSec Workspace" (en dash).
 
@@ -212,7 +219,7 @@ Never centre a heading, a paragraph, a form or a table cell.
 
 **Padding.**
 
-- **Symmetric.** Left and right padding inside a part are equal, and so are top and bottom. Buttons, fields, cells, rail items, step list items, hints, drawers and dialogs: no exceptions.
+- **Symmetric.** Left and right padding inside a part are equal, and so are top and bottom. Buttons, fields, cells, rail items, step list items, hints, drawers and dialogs. The one exception: a table's first and last cells sit flush with the section edge.
 - **Set once, in the part.** Padding comes from the shared part, never from the screen around it.
 - **Text, not boxes, lines up.** When a padded part (a step list item, a rail item, a chosen row) sits under unpadded text, it is the text inside that lines up with the edge above, not the box.
 
