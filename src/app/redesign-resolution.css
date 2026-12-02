@@ -189,14 +189,10 @@
   display: block;
   width: 100%;
 }
-/* Move up, Move down and Remove: 28px icon buttons, 4px apart, on the Wording and Signers steps */
+/* Move up, Move down and Remove: the shared 28px icon buttons, 4px apart, on the Wording and
+   Signers steps */
 .case-pane .reorder-controls {
   gap: 4px;
-}
-.case-pane .reorder-controls .quiet {
-  min-width: 28px;
-  min-height: 28px;
-  padding: 0;
 }
 .ordered-list .reorder-controls {
   display: flex;

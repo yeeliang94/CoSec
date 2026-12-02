@@ -350,7 +350,7 @@ export function formatDate(value: string | null | undefined, options?: { seconds
 export function formatDay(value: string | null | undefined) {
   return formatDate(value).split(',')[0];
 }
-export { auditActionLabel, sentenceCase } from '@/domain/audit-labels';
+export { auditActionLabel, auditEntryLabel, sentenceCase } from '@/domain/audit-labels';
 
 export function currentDate() {
   return new Intl.DateTimeFormat('en-CA', {

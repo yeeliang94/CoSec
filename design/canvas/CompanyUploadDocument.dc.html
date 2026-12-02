@@ -10,8 +10,8 @@
 <helmet>
 <style>
 body{margin:0}
-label{display:block;font-size:13px;font-weight:500;margin-bottom:6px}
-input[type=text],select{width:100%;height:40px;box-sizing:border-box;padding:0 10px;border:1px solid #b9c2c9;border-radius:4px;font:inherit;color:#252b32;background:#ffffff}
+label{display:block;font-size:14px;font-weight:400;margin-bottom:4px}
+input[type=text],select{width:100%;height:36px;box-sizing:border-box;padding:0 16px;border:1px solid #8a949c;border-radius:4px;font:inherit;color:#252b32;background:#ffffff}
 </style>
 </helmet>
 <div style="position: relative; width: 1440px; height: 900px; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.45; color: #252b32">
@@ -22,12 +22,13 @@ input[type=text],select{width:100%;height:40px;box-sizing:border-box;padding:0 1
 <h2 id="ud-t" style="margin: 0; font-size: 17px; font-weight: 600">Upload document</h2>
 <a href="CompanyDocuments.dc.html" aria-label="Close" style="width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; color: #606972"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></a>
 </div>
-<div style="flex: 1 1 auto; overflow: auto; padding: 28px 32px; display: flex; flex-direction: column; gap: 24px; max-width: 640px">
-<div><label for="ud-t">Evidence title</label><input type="text" id="ud-t"></div>
-<div><label for="ud-f">File</label><input type="file" id="ud-f" accept=".pdf,.png,.jpg,.jpeg,.txt" style="font: inherit"></div>
+<div style="flex: 1 1 auto; overflow: auto; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<div><label for="ud-ti">Title</label><input type="text" id="ud-ti" maxlength="200"></div>
+<div><span style="display: block; margin-bottom: 4px">File</span><div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; padding: 0 16px; border: 1px solid #8a949c; border-radius: 4px"><span style="color: #606972">No file chosen</span><a href="#" style="color: #284b5c; text-decoration: underline; text-decoration-color: #8a949c; text-underline-offset: 3px">Choose file</a></div></div>
 </div>
-<div style="display: flex; justify-content: flex-end; gap: 8px; padding: 16px 32px; border-top: 1px solid #e0e3e6">
-<button type="button" style="height: 36px; padding: 0 14px; border: 1px solid #cbd1d6; border-radius: 4px; background: #ffffff; color: #252b32; font: inherit">Upload evidence</button>
+<div style="display: flex; justify-content: flex-end; gap: 8px; padding: 24px; border-top: 1px solid #e0e3e6">
+<a href="CompanyDocuments.dc.html" style="display: inline-flex; align-items: center; height: 36px; padding: 0 16px; box-sizing: border-box; border: 1px solid #8a949c; border-radius: 4px; color: #252b32; text-decoration: none">Cancel</a>
+<button type="button" style="height: 36px; padding: 0 16px; border: 1px solid #284b5c; border-radius: 4px; background: #284b5c; color: #ffffff; font: inherit; font-weight: 600">Upload document</button>
 </div>
 </div>
 </div>

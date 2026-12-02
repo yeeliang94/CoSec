@@ -32,3 +32,11 @@ export {
   fieldMessage,
   type FormProblem,
 } from '@/components/form-validation';
+export { Combobox, type ComboboxOption, type ComboboxProps } from './combobox';
+export {
+  filterOptions,
+  exactUnique,
+  settleQuery,
+  pickOnLeave,
+  type ComboboxResults,
+} from './combobox-logic';

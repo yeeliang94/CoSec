@@ -102,6 +102,23 @@ export function sentenceCase(text: string) {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+/**
+ * Whether a stored audit row records a file the app made rather than one a person uploaded: both
+ * are stored as `document.stored`; generated ones carry `generated` (or, written before that
+ * marker, a `generationId`) in their detail.
+ */
+export function isGeneratedDocument(action: string, detail: unknown) {
+  if (action !== 'document.stored' || !detail || typeof detail !== 'object') return false;
+  const d = detail as Record<string, unknown>;
+  return d.generated === true || typeof d.generationId === 'string';
+}
+export const GENERATED_DOCUMENT_LABEL = 'Document generated';
+
+/** The label for an Audit log row: its action, or "Document generated" for a file the app made. */
+export function auditEntryLabel(entry: { action: string; generated?: boolean }) {
+  return entry.generated ? GENERATED_DOCUMENT_LABEL : auditActionLabel(entry.action);
+}
+
 /** A readable, sentence-case label for a stored audit action such as "assembly_version.draft_saved". */
 export function auditActionLabel(action: string) {
   if (AUDIT_ACTION_LABELS[action]) return AUDIT_ACTION_LABELS[action];

@@ -7,7 +7,7 @@ import {
   shortClassName,
 } from '@/components/company/shares/names';
 import { entryStatus, reviewItems } from '@/components/company/shares/review';
-import { optionText, pickFrom } from '@/components/company/shares/holder-picker';
+import { holderOptions } from '@/components/company/shares/holder-picker';
 
 describe('register names', () => {
   it('lists each party the register names once', () => {
@@ -68,11 +68,10 @@ describe('holder search', () => {
     { id: 'person-000002', fullName: 'Tan Wei' },
     { id: 'person-000003', fullName: 'Tan Wei' },
   ];
-  it('picks an exact option, or the only person with the typed name', () => {
-    expect(pickFrom(people, optionText(people[2]))?.id).toBe('person-000003');
-    expect(pickFrom(people, 'aina binti ali')?.id).toBe('person-000001');
-    expect(pickFrom(people, 'Tan Wei')).toBeUndefined();
-    expect(pickFrom(people, 'Aina')).toBeUndefined();
+  it('names namesakes by reference and leaves unique names plain', () => {
+    const options = holderOptions(people);
+    expect(options.map((o) => o.note)).toEqual([undefined, 'ref 000002', 'ref 000003']);
+    expect(options.every((o) => o.match === o.label)).toBe(true);
   });
 });
 

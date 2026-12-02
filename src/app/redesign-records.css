@@ -94,29 +94,47 @@
   border-color: var(--danger);
 }
 
-/* Company People tab: the record date on the left, Add person at the right end of its line */
+/* Company People tab: the record date and Add person drawn as the table's top edge, in lines */
 .relationships {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+}
+.relationships > * + * {
+  margin-top: 16px;
+}
+.relationships > .rel-head + .t {
+  margin-top: 0;
 }
 .rel-head {
-  display: flex;
-  align-items: flex-end;
   justify-content: space-between;
-  gap: 16px;
 }
 .rel-head > .rel-date {
-  width: 200px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+}
+.rel-head > .rel-date > input {
+  width: auto;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+}
+.rel-head > .rel-date > input:focus-visible {
+  outline: none;
+}
+.rel-head:has(.rel-date > input:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 .relationship-table th.rel-ctl {
   width: 52px;
-}
-/* Centred on the date field's 36px line, not on the label above it. */
-.rel-head > button.link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 36px;
 }
 
 /* New company: the steps on the left of the drawer body, the buttons in the drawer's action bar */

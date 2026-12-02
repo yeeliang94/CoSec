@@ -10,8 +10,9 @@
 <helmet>
 <style>
 body{margin:0}
-label{display:block;font-size:13px;font-weight:500;margin-bottom:6px}
-input[type=text],select{width:100%;height:40px;box-sizing:border-box;padding:0 10px;border:1px solid #b9c2c9;border-radius:4px;font:inherit;color:#252b32;background:#ffffff}
+label{display:block;font-size:14px;font-weight:400;margin-bottom:4px}
+.dd{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:36px;box-sizing:border-box;padding:0 16px;border:1px solid #8a949c;border-radius:4px;background:#ffffff;font:inherit;color:#252b32;text-align:left}
+input[type=text],select{width:100%;height:36px;box-sizing:border-box;padding:0 16px;border:1px solid #8a949c;border-radius:4px;font:inherit;color:#252b32;background:#ffffff}
 .ck{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #e7eaed;font-weight:400;margin:0}
 select{-webkit-appearance:none;appearance:none;padding-right:34px !important;background-image:url(/_blob/6de67599c7c5d719bba71e3ae53a6245) !important;background-repeat:no-repeat !important;background-position:right 12px center !important;background-size:12px 12px !important}
 </style>
@@ -24,15 +25,22 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px !important;bac
 <h2 id="ap-t" style="margin: 0; font-size: 17px; font-weight: 600">Add a person</h2>
 <a href="CompanyPeople.dc.html" aria-label="Close" style="width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; color: #606972"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></a>
 </div>
-<div style="flex: 1 1 auto; overflow: auto; padding: 28px 32px; display: flex; flex-direction: column; gap: 24px; max-width: 640px">
-<div><label for="p">Person</label><div style="display: flex; gap: 8px"><input type="text" id="p" placeholder="Type a name"><button type="button" style="height: 40px; padding: 0 14px; border: 1px solid #cbd1d6; border-radius: 4px; background: #ffffff; font: inherit; white-space: nowrap">Use person</button></div></div>
+<div style="flex: 1 1 auto; overflow: auto; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<div style="position: relative"><label for="p">Name</label><button type="button" id="p" class="dd" aria-expanded="true"><span style="color: #606972">Choose or add a person</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#606972" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+<div role="listbox" aria-label="People" style="position: absolute; z-index: 2; top: 100%; left: 0; right: 0; margin-top: 4px; padding: 8px; background: #ffffff; border-radius: 8px; box-shadow: 0 4px 16px rgba(28, 45, 57, 0.08); box-sizing: border-box">
+<div style="display: flex; align-items: center; gap: 8px; min-height: 36px; margin-bottom: 8px; padding: 0 8px; border-bottom: 1px solid #e0e3e6; color: #606972"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><span style="color: #252b32">Lee Mei</span></div>
+<div style="padding: 8px; border-radius: 4px; background: #f5f7f8">Lee Mei Hua</div>
+<div style="padding: 8px; border-radius: 4px">Lee Mei Ling<span style="display: block; color: #606972; font-size: 12px">Director, Meranti Trading Sdn. Bhd.; ref 4f21c9</span></div>
+<div style="padding: 8px; border-radius: 4px">Lee Mei Ling<span style="display: block; color: #606972; font-size: 12px">No current company; ref 9a03be</span></div>
+<div style="padding: 8px; border-radius: 4px">Someone new: Lee Mei</div>
+</div></div>
+<div><label for="r">Role</label><button type="button" id="r" class="dd"><span>Director</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#606972" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button></div>
 <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
-<div><label for="r">Role</label><select id="r"><option>Director</option><option>Member (shareholder)</option><option>Secretary</option><option>Auditor</option><option>Other</option></select></div>
+<div><label for="cap">Capacity</label><input type="text" id="cap"></div>
 <div><label for="sd">Start date</label><input type="text" id="sd" placeholder="dd/mm/yyyy"></div>
 </div>
-<div><label for="cap">Capacity</label><select id="cap"><option>Director</option><option>Alternate director</option></select></div>
 <fieldset style="border: 0; margin: 0; padding: 0">
-<legend style="font-size: 13px; font-weight: 500; padding: 0; margin-bottom: 4px">Evidence</legend>
+<legend style="font-size: 14px; font-weight: 400; padding: 0; margin-bottom: 4px">Evidence</legend>
 <label class="ck"><input type="checkbox">Form 49, consent to act (signed-copy.pdf)</label>
 <label class="ck"><input type="checkbox">Fictional opening source (opening-2.txt)</label>
 </fieldset>

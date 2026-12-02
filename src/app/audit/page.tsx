@@ -3,7 +3,7 @@ import { Fragment, Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import type { AuditEntryView } from '@/domain/resolution/records';
 import {
-  auditActionLabel,
+  auditEntryLabel,
   formatDate,
   PageLoading,
   sentenceCase,
@@ -293,7 +293,7 @@ function AuditLog() {
                 <tbody>
                   {items.map((entry) => {
                     const expanded = open.includes(entry.id);
-                    const label = auditActionLabel(entry.action);
+                    const label = auditEntryLabel(entry);
                     return (
                       <Fragment key={entry.id}>
                         <tr

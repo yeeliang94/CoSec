@@ -958,6 +958,13 @@
       "w": 1440,
       "h": 900,
       "title": "Annual return: record designation drawer"
+    },
+    "PageNotFound.dc.html": {
+      "x": 10128,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Page not found"
     }
   },
   "order": [
@@ -969,6 +976,7 @@
     "SignIn.dc.html",
     "PageError.dc.html",
     "RecordUnavailable.dc.html",
+    "PageNotFound.dc.html",
     "ConfirmDiscard.dc.html",
     "ResolutionsEmpty.dc.html",
     "NewResolution.dc.html",

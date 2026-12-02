@@ -1,20 +1,22 @@
 'use client';
-import { useEffect, useId, useRef, useState } from 'react';
 import type { Person } from '@/domain/resolution/model';
 import { getJson } from '@/components/resolution/api';
-import { Field } from '@/components/ui';
+import { Combobox, Field, settleQuery, type ComboboxOption } from '@/components/ui';
 
-/** What a search result reads as in the list: enough to tell namesakes apart. */
-export const optionText = (p: Pick<Person, 'id' | 'fullName'>) =>
-  `${p.fullName} (ref ${p.id.slice(-6)})`;
-
-/** The result a typed text picks: an exact option, or the only person with exactly that name. */
-export function pickFrom<P extends Pick<Person, 'id' | 'fullName'>>(results: P[], text: string) {
-  const typed = text.trim();
-  const exact = results.find((p) => optionText(p) === typed);
-  if (exact) return exact;
-  const named = results.filter((p) => p.fullName.toLowerCase() === typed.toLowerCase());
-  return named.length === 1 ? named[0] : undefined;
+/** Search results as rows: the name, and for namesakes a short reference to tell them apart. */
+export function holderOptions(people: Pick<Person, 'id' | 'fullName'>[]): ComboboxOption[] {
+  const counts = new Map<string, number>();
+  for (const p of people) {
+    const key = p.fullName.trim().toLowerCase();
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return people.map((p) => ({
+    value: p.id,
+    label: p.fullName,
+    match: p.fullName,
+    note:
+      (counts.get(p.fullName.trim().toLowerCase()) ?? 0) > 1 ? `ref ${p.id.slice(-6)}` : undefined,
+  }));
 }
 
 /** One search's answer, kept with the text it was made for. */
@@ -27,13 +29,18 @@ export type HolderSearch<P extends Pick<Person, 'id' | 'fullName'>> = {
 /**
  * The person a typed name settles on once the search for exactly that text has answered.
  * A partial list (older text, or cut short) cannot prove a name is unique, so it settles nothing.
+ * The searchable dropdown applies this rule (`settleQuery`) when the person leaves the search.
  */
 export function settleTyped<P extends Pick<Person, 'id' | 'fullName'>>(
   search: HolderSearch<P> | null,
   text: string,
 ): P | undefined {
-  if (!search || search.truncated || search.q !== text.trim()) return undefined;
-  return pickFrom(search.people, text);
+  if (!search) return undefined;
+  const settled = settleQuery(
+    { query: search.q, options: holderOptions(search.people), complete: !search.truncated },
+    text,
+  );
+  return settled ? search.people.find((p) => p.id === settled.value) : undefined;
 }
 
 /**
@@ -53,69 +60,23 @@ export function HolderPicker({
   required?: boolean;
   onChange: (id: string, name: string) => void;
 }) {
-  const [text, setText] = useState(name);
-  const [search, setSearch] = useState<HolderSearch<Person> | null>(null);
-  const results = search?.people ?? [];
-  const input = useRef<HTMLInputElement>(null);
-  const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
-  const listId = useId();
-  // A name that loads after the panel opened fills the empty field.
-  useEffect(() => {
-    if (value && name) setText((t) => t || name);
-  }, [value, name]);
-  useEffect(() => {
-    const q = text.trim();
-    if (q.length < 2 || (value && q === name)) return;
-    let live = true;
-    const timer = window.setTimeout(() => {
-      getJson<{ people: Person[]; truncated?: boolean }>('/api/people?q=' + encodeURIComponent(q))
-        .then((r) => live && setSearch({ q, people: r.people, truncated: r.truncated }))
-        .catch(() => live && setSearch(null));
-    }, 250);
-    return () => {
-      live = false;
-      window.clearTimeout(timer);
-    };
-  }, [text, value, name]);
-  // A name typed or pasted before its search answered is settled when the answer arrives,
-  // if exactly one person has that name.
-  useEffect(() => {
-    if (value) return;
-    const picked = settleTyped(search, text);
-    if (!picked) return;
-    setText(picked.fullName);
-    onChangeRef.current(picked.id, picked.fullName);
-  }, [search, text, value]);
-  // A typed name that matches no one is not a holder; the browser says so on submit.
-  useEffect(() => {
-    input.current?.setCustomValidity(
-      text.trim() && !value ? 'Choose a person from the list, or add them under People first.' : '',
-    );
-  }, [text, value]);
   return (
-    <>
-      <Field label={label}>
-        <input
-          ref={input}
-          list={listId}
-          autoComplete="off"
-          required={required}
-          placeholder="Type a name"
-          value={text}
-          onChange={(event) => {
-            const next = event.target.value;
-            const picked = pickFrom(results, next);
-            setText(picked ? picked.fullName : next);
-            onChange(picked?.id ?? '', picked?.fullName ?? '');
-          }}
-        />
-      </Field>
-      <datalist id={listId}>
-        {results.map((p) => (
-          <option key={p.id} value={optionText(p)} />
-        ))}
-      </datalist>
-    </>
+    <Field label={label}>
+      <Combobox
+        required={required}
+        value={value}
+        valueLabel={name}
+        placeholder="Choose a person"
+        searchPlaceholder="Search people"
+        emptyText="No people with this name"
+        search={async (q) => {
+          const r = await getJson<{ people: Person[]; truncated?: boolean }>(
+            '/api/people?q=' + encodeURIComponent(q),
+          );
+          return { options: holderOptions(r.people), complete: !r.truncated };
+        }}
+        onChange={(next, option) => onChange(next, option?.match ?? option?.label ?? '')}
+      />
+    </Field>
   );
 }

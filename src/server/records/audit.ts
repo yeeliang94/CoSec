@@ -4,7 +4,11 @@ import { auditChange } from '../resolution/shared';
 import { assertCapability, assertCompany, DomainError } from '../../domain/access';
 import type { Actor } from '../../domain/model';
 import { csvCell, isCalendarDate, type AuditEntryView } from '../../domain/resolution/records';
-import { AUDIT_LABEL_TABLES } from '../../domain/audit-labels';
+import {
+  AUDIT_LABEL_TABLES,
+  GENERATED_DOCUMENT_LABEL,
+  isGeneratedDocument,
+} from '../../domain/audit-labels';
 
 export type AuditFilters = {
   companyId?: string;
@@ -130,7 +134,11 @@ const ACTION_LABEL: SQL = (() => {
   // An unknown entity gives NULL here, so the whole action is read as words instead.
   const known = sql`CASE WHEN ${dot} > 0 THEN ${caseOf(entity, entities)} || ' ' ||
     coalesce(${caseOf(rest, verbs)}, ${spaced(rest)}) END`;
-  return sql`coalesce(${caseOf(sql`a.action`, actions)}, ${known}, ${spaced(sql`a.action`)})`;
+  // A generated file is stored as `document.stored` too; its detail says it was generated.
+  const generated = sql`a.action = 'document.stored' AND (json_extract(a.detail, '$.generated') = 1
+    OR json_type(a.detail, '$.generationId') = 'text')`;
+  return sql`(CASE WHEN ${generated} THEN ${GENERATED_DOCUMENT_LABEL.toLowerCase()} ELSE
+    coalesce(${caseOf(sql`a.action`, actions)}, ${known}, ${spaced(sql`a.action`)}) END)`;
 })();
 
 /**
@@ -233,6 +241,7 @@ function toView(actor: Actor, r: Row): AuditEntryView {
     requestId: r.requestId,
     changes: redact ? shown.map(redactPerson) : shown,
     summary: Object.keys(rest).length ? JSON.stringify(rest).slice(0, 500) : null,
+    ...(isGeneratedDocument(r.action, detail) ? { generated: true } : {}),
   };
 }
 

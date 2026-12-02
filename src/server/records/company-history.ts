@@ -116,7 +116,7 @@ export function particularFields(changes: AuditEntryView['changes']): string[] {
  * download, an export). Pure, so every wording is tested without a database.
  */
 export function describeChange(
-  entry: Pick<AuditEntryView, 'action' | 'changes'>,
+  entry: Pick<AuditEntryView, 'action' | 'changes' | 'generated'>,
   subject: HistorySubject = {},
 ): { change: string; area: HistoryArea } | null {
   const { action } = entry;
@@ -209,8 +209,10 @@ export function describeChange(
       };
     }
     case 'document':
-      if (verb === 'stored')
-        return { change: name ? `${name} uploaded` : 'Document uploaded', area: 'Documents' };
+      if (verb === 'stored') {
+        const done = entry.generated ? 'generated' : 'uploaded';
+        return { change: name ? `${name} ${done}` : `Document ${done}`, area: 'Documents' };
+      }
       break;
     case 'document_generation': {
       const what = name ? `Document "${name}"` : 'Document';

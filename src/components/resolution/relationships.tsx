@@ -39,7 +39,14 @@ const CESSATIONS: [Cessation, string][] = [
 
 const END_FORM = 'end-relationship';
 const ADD_FORM = 'add-relationship';
-const ADD_ROLES: RelationshipRole[] = ['director', 'member', 'secretary', 'auditor', 'other'];
+const ADD_ROLES: RelationshipRole[] = [
+  'director',
+  'member',
+  'secretary',
+  'manager',
+  'auditor',
+  'other',
+];
 
 export const ROLE_ORDER: RelationshipRole[] = [
   'director',
@@ -88,14 +95,16 @@ export function CompanyRelationships({
   const canAdd = canManage && isToday;
   return (
     <section className="relationships" aria-label="People">
-      <div className="rel-head">
-        <Field label="Record as at" className="rel-date">
+      {/* The table's top edge, drawn in lines like a list filter: the date, then Add person. */}
+      <div className="lf rel-head">
+        <label className="rel-date">
+          Record as at
           <input
             type="date"
             value={asAt}
             onChange={(event) => event.target.value && onAsAtChange(event.target.value)}
           />
-        </Field>
+        </label>
         {canAdd ? (
           <button type="button" className="link" onClick={() => setAdding(true)}>
             Add person
@@ -205,7 +214,9 @@ function RelationshipTable({
                   <CutText text={row.personName} />
                 </Link>
               </td>
-              <td>{roleName(row.role)}</td>
+              <td>
+                <CutText text={roleName(row.role)} />
+              </td>
               {showCapacity ? (
                 <td>
                   <CutText text={row.capacity} />
@@ -427,7 +438,6 @@ function AddRelationship({
           people={people.data?.people ?? []}
           pick={form.person}
           onChange={(person) => setForm({ ...form, person })}
-          listId={`people-${companyId}`}
         />
         <Field label="Role">
           <Dropdown

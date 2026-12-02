@@ -24,6 +24,7 @@ p,ol,dl{margin:0}
 .sechead{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:24px}
 .sechead+*{margin-top:16px}
 .sechead+p,.sechead+ol{margin-top:8px}
+.sechead h2,.sechead h3{margin:0;font-size:16px;font-weight:600}
 .t{width:100%;border-collapse:collapse;table-layout:fixed}
 .t th{height:36px;padding:0 16px;font-size:12px;font-weight:400;color:#606972;text-align:left;border-bottom:1px solid #e0e3e6;white-space:nowrap}
 .t th:first-child{width:50%}
@@ -79,9 +80,13 @@ textarea.input{min-height:72px;padding:8px 16px}
 <dc-import name="Sidebar" current="companies" hint-size="208px,900px"></dc-import>
 <main style="flex: 1 1 0; min-width: 0; padding: 24px 32px">
 <dc-import name="CompanyHeader" tab="annual" hint-size="100%,150px"></dc-import>
-<div style="padding-top: 16px; display: flex; flex-direction: column; gap: 32px">
-<section><div class="sechead"><h2>Overdue</h2></div><div style="margin-top: 16px"><table class="t"><thead><tr><th>Return</th><th>Status</th><th>Due</th><th>Overdue</th></tr></thead><tbody><tr><td class="name"><a href="AnnualReturnOfficers.dc.html">Annual return 2026</a></td><td>Preparing</td><td class="danger">14 Nov 2026</td><td class="danger">19 days</td></tr></tbody></table></div></section>
-<section><div class="sechead"><h2>Downloaded</h2></div><div style="margin-top: 16px"><table class="t"><thead><tr><th>Return</th><th>Status</th><th>Downloaded</th><th>Prepared by</th></tr></thead><tbody><tr><td class="name"><a href="AnnualReturnCheck.dc.html">Annual return 2025</a></td><td>Downloaded</td><td>10 Nov 2025</td><td>Mei Lim</td></tr></tbody></table></div></section>
+<div style="padding-top: 24px">
+<section><div class="sechead"><h2>Annual returns</h2><a href="StartAnnualReturn.dc.html" style="color: #284b5c; text-decoration: underline; text-decoration-color: #8a949c; text-underline-offset: 3px">Start annual return</a></div>
+<div style="margin-top: 16px; display: flex; flex-direction: column; gap: 32px">
+<section><div class="sechead"><h3>Later</h3></div><div style="margin-top: 16px"><table class="t"><thead><tr><th>Return</th><th>Status</th><th>Due</th><th>Overdue</th></tr></thead><tbody><tr><td class="name"><a href="StartAnnualReturn.dc.html">Annual return 2026</a></td><td>Not started</td><td>14 Dec 2026</td><td></td></tr></tbody></table></div></section>
+<section><div class="sechead"><h3>Downloaded</h3></div><div style="margin-top: 16px"><table class="t"><thead><tr><th>Return</th><th>Status</th><th>Downloaded</th><th>Prepared by</th></tr></thead><tbody><tr><td class="name"><a href="AnnualReturnCheck.dc.html">Annual return 2025</a></td><td>Downloaded</td><td>10 Nov 2025</td><td>Mei Lim</td></tr></tbody></table></div></section>
+</div>
+</section>
 </div>
 </main>
 </div>

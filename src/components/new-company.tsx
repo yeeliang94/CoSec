@@ -186,7 +186,6 @@ export function NewCompany({
                       people={existing.data?.people ?? []}
                       pick={row.pick}
                       onChange={(pick) => update(row.key, { pick })}
-                      listId={`existing-people-${row.key}`}
                     />
                     <Pair>
                       <Field label="Role">

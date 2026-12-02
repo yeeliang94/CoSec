@@ -19,7 +19,7 @@ import { particularsAt, personEmail } from '@/domain/resolution/particulars';
 import { ROLE_NAMES } from '@/domain/audit-labels';
 import type { AuditEntryView } from '@/domain/resolution/records';
 import { roleOf } from '@/domain/model';
-import { currentDate, auditActionLabel, formatDate, useWorkspace } from '@/components/workspace';
+import { currentDate, auditEntryLabel, formatDate, useWorkspace } from '@/components/workspace';
 import {
   CutText,
   Disclosure,
@@ -522,7 +522,7 @@ function PersonDetail({
                     {load.data!.audit.map((entry) => (
                       <tr key={entry.id}>
                         <td>
-                          <CutText text={auditActionLabel(entry.action)} />
+                          <CutText text={auditEntryLabel(entry)} />
                         </td>
                         <td>
                           <CutText text={entry.actorName} />

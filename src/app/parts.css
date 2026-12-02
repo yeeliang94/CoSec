@@ -782,6 +782,48 @@ form[data-checked] .filefield:has(.filefield-input:invalid),
   padding: 0 8px;
 }
 
+/* Searchable dropdown (Combobox): a search row drawn in lines at the top of the open list. */
+.dd-search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  margin-bottom: 8px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+/* The search holds focus whenever the list is open, so its caret, not an outline, shows it. */
+.dd-search > .dd-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+}
+.dd-search > .dd-search-input:focus-visible {
+  outline: none;
+}
+.dd-opt-note {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  font-weight: 400;
+}
+.dd-status {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  margin: 0;
+  padding: 0 8px;
+  color: var(--muted);
+}
+
 /* ---------- RowMenu ---------- */
 .menu {
   position-area: bottom span-left;

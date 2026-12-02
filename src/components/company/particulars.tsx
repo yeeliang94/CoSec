@@ -23,6 +23,7 @@ import { getJson, newRequestId, postJson } from '@/components/resolution/api';
 import { useAction } from '@/components/resolution/use-action';
 import { AddressFields } from '@/components/address-fields';
 import {
+  Combobox,
   Drawer,
   Dropdown,
   ErrorList,
@@ -63,55 +64,41 @@ function MsicInput({
   onChange,
   label,
   problem,
+  optional,
 }: {
   value: string;
   onChange: (code: string) => void;
   label: string;
   problem?: string;
+  optional?: boolean;
 }) {
-  const [query, setQuery] = useState('');
-  const [results, setResults] = useState<{ code: string; description: string }[]>([]);
   const description = useMsicDescription(value);
-  const listId = useId();
-  useEffect(() => {
-    const q = query.trim();
-    if (q.length < 2) return;
-    let live = true;
-    const timer = window.setTimeout(() => {
-      getJson<{ codes: { code: string; description: string }[] }>(
-        '/api/msic?q=' + encodeURIComponent(q),
-      )
-        .then((r) => live && setResults(r.codes))
-        .catch(() => live && setResults([]));
-    }, 250);
-    return () => {
-      live = false;
-      window.clearTimeout(timer);
-    };
-  }, [query]);
   return (
-    <>
-      <Field label={label} error={problem}>
-        <input
-          list={listId}
-          maxLength={10}
-          value={value}
-          title={description ?? undefined}
-          placeholder="Code or words"
-          onChange={(event) => {
-            const text = event.target.value;
-            const picked = results.find((r) => `${r.code} ${sentence(r.description)}` === text);
-            onChange(picked ? picked.code : (text.trim().split(' ')[0] ?? ''));
-            setQuery(text);
-          }}
-        />
-      </Field>
-      <datalist id={listId}>
-        {results.map((r) => (
-          <option key={r.code} value={`${r.code} ${sentence(r.description)}`} />
-        ))}
-      </datalist>
-    </>
+    <Field label={label} error={problem}>
+      <Combobox
+        value={value}
+        valueLabel={description ? `${value} ${description}` : value}
+        placeholder="Choose a code"
+        searchPlaceholder="Search by code or words"
+        emptyText="No codes match"
+        clearLabel={optional ? 'No code' : undefined}
+        search={async (q) => {
+          const r = await getJson<{ codes: { code: string; description: string }[] }>(
+            '/api/msic?q=' + encodeURIComponent(q),
+          );
+          return {
+            options: r.codes.map((c) => ({
+              value: c.code,
+              label: `${c.code} ${sentence(c.description)}`,
+              match: c.code,
+            })),
+            // The server sends at most 30 codes, so a full page may be cut short.
+            complete: r.codes.length < 30,
+          };
+        }}
+        onChange={(code) => onChange(code)}
+      />
+    </Field>
   );
 }
 
@@ -366,6 +353,7 @@ export function CompanyParticularsEdit({
               label={i ? `MSIC code ${i + 1} (optional)` : 'Main MSIC code'}
               value={form[key]}
               problem={issue(key)}
+              optional={i > 0}
               onChange={set(key)}
             />
           ))}
