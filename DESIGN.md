@@ -23,12 +23,12 @@ Restrained, precise and familiar, like a well-kept statutory register. The peopl
 
 ## Colour
 
-Fourteen variables. Use them, never a raw hex, in a stylesheet. `npm run check:design` fails on a raw colour outside `:root`. Adding a colour needs the owner's agreement.
+Fifteen variables. Use them, never a raw hex, in a stylesheet. `npm run check:design` fails on a raw colour outside `:root`. Adding a colour needs the owner's agreement.
 
 | Variable | Value | Use | Replaces |
 |---|---|---|---|
 | `--surface` | `#ffffff` | Page, panels, fields, drawers, dialogs | |
-| `--fill` | `#f5f7f8` | Row or button under the pointer, disabled button | `--row-hover`, `--table-header`, `--scrollbar-track` |
+| `--fill` | `#f5f7f8` | Row or button under the pointer, disabled button | `--row-hover`, `--table-header` |
 | `--fill-strong` | `#e9eef1` | Chosen list item, button while pressed | `--selection`, `--control-pressed` |
 | `--ink` | `#252b32` | Text, values, record names | |
 | `--muted` | `#606972` | Secondary text, column names, placeholders, quiet icons, the warning icon | `--table-header-text`, `--placeholder`, `--tenant-text`, `--action-text`, `--warning-text` |
@@ -41,6 +41,7 @@ Fourteen variables. Use them, never a raw hex, in a stylesheet. `npm run check:d
 | `--rail` | `#1c2d39` | The left rail | `--navigation` |
 | `--rail-text` | `#c3ced7` | Rail items | `--navigation-text`, `--navigation-muted`, `--navigation-heading` |
 | `--rail-selected` | `#314656` | Current rail item, rail item under the pointer | `--navigation-selected`, `--navigation-hover` |
+| `--scrollbar` | `#b9c2c9` | Scrollbar thumb at rest | `--scrollbar-thumb` |
 
 The dimmed backdrop behind a drawer or dialog is `rgba(28, 45, 57, 0.32)` (`--overlay-backdrop`). The document preview is paper, not interface, and keeps its own black and greys.
 
@@ -100,6 +101,7 @@ When a screen feels crowded or "off" and nobody can say why, it is almost always
 - **Corners:** 4px for every control and rail item, except a list's search and filter, which are lines (see Grouping). 8px for things that float: dialogs, menus, hints. The drawer is square because it touches the window edge. No pills and no circles beside rectangles.
 - **Heights:** 36px for every control: buttons, fields, selects, rail items, step list items. 28px for a compact control inside a table row or an editor toolbar. Table rows 44px, the table header 36px. Text areas grow with their content (`field-sizing: content`). Anything holding text uses `min-height`, so larger text never gets cut.
 - **Depth is flat.** Panels have no shadow and usually no border. Things that float share one shadow, `0 4px 16px rgba(28, 45, 57, 0.08)` (`--shadow`). A dimmed backdrop, never blur.
+- **Scrollbars** are thin and quiet, but always there, so the reader can see that a panel scrolls and how far. Thin width (`scrollbar-width: thin`), a `--scrollbar` thumb on a clear track, turning `--control-line` under the pointer. No arrows, no track fill, no hiding until scroll. Every scrolling panel keeps `scrollbar-gutter: stable`, so content does not jump when a scrollbar appears. On the dark rail the thumb is `--rail-selected`.
 - **Focus:** a 2px `--primary` outline with a 2px gap, on every button, link and field, shown only to someone moving by keyboard (`:focus-visible`). On the dark rail the outline is `--rail-text`, because slate cannot be seen there. The pointer never draws an outline: hovering or clicking a button changes its shade only (see Motion).
 
 ## Layout
@@ -110,9 +112,10 @@ When a screen feels crowded or "off" and nobody can say why, it is almost always
 - **Working screens** (writing a resolution, editing wording or a layout, filling an annual return) fill the window. The rail narrows to 56px icons with a button to widen it. The page does not scroll; each panel scrolls on its own, with `scrollbar-gutter: stable`.
 - **Resolution writing:** a 480px working panel beside a live preview that is always visible. Steps across the top: Details, Wording, Answers, Signers, Finish. Back and Continue in a fixed bar at the bottom.
 - **Annual return:** a 220px step list on the left (Filing information, A to G, Check and download), the step in the middle, Back and Continue in a fixed bar. Missing particulars open a drawer that saves to the source record.
+- **Long logs** (Audit, a company's History) are grouped by day: a section heading per day ("Today, 2 Dec 2026"), its own table with the time only, 32px between days. The tables share one column grid; the list's search sits once above the first day. An opened entry steps its parts apart: 16px, key facts, 24px, a Changes table (Field, Before, After), 16px, Technical details as a disclosure, 24px before the next row. No boxes and no fills.
 - **People:** a 380px list beside the chosen person.
 - **Template editors:** Fields on the left, the wording in the middle, tabs Preview, Settings and Versions on the right.
-- **Forms** follow one reading line, at most 640px wide (`--form-measure`), labels above fields. Put two fields side by side only when they are one decision: Role and From, Minimum and Maximum. Names, addresses and long answers stay full width; dates and numbers are as wide as their content.
+- **Forms** follow one reading line, at most 640px wide (`--form-measure`), labels above fields. Every field in a stack (text, dropdown, file, date, number) fills the column: 640px on a page, the body's width in a drawer, the panel's width in a working panel. So every field starts and ends on the same two edges. Put two fields side by side only when they are one decision (Role and From, Minimum and Maximum); they split the column into equal halves 16px apart, so their outer edges match the fields above and below. Label to field 4px, field to field 16px.
 
 ## Shared parts
 
