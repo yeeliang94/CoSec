@@ -31,7 +31,9 @@ export function setupSentence(missing: string[]): string {
   const [first, ...rest] = missing.map((item, i) =>
     i === 0 || item.startsWith('API') ? item : item[0].toLowerCase() + item.slice(1),
   );
-  const items = rest.length ? `${[first, ...rest.slice(0, -1)].join(', ')} and ${rest.at(-1)}` : first;
+  const items = rest.length
+    ? `${[first, ...rest.slice(0, -1)].join(', ')} and ${rest.at(-1)}`
+    : first;
   return `${items} not set`;
 }
 /** Why bulk import is off, or null when it can run. */
