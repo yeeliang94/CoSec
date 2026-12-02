@@ -98,7 +98,8 @@ export async function applyImportCompany(
   const row = await readRow(rowId);
   if (row.importId !== importId)
     throw new DomainError('Import access is unavailable.', 'NOT_FOUND', 404);
-  if (row.status === 'Applied') return row;
+  // A retry after a lost response gets the same notes as the first reply.
+  if (row.status === 'Applied') return { ...row, notes: row.applied?.notes ?? [] };
   if (row.revision !== input.expectedRevision)
     throw new DomainError(
       'This company changed while you were looking. Refresh and try again.',
@@ -600,7 +601,7 @@ export async function applyImportCompany(
       // 9. The import row: applied, and its suggestions and quotes dropped (they hold identity numbers).
       const done = structuredClone(latest);
       done.status = 'Applied';
-      done.applied = { by: actor.id, at: new Date().toISOString(), companyId: id };
+      done.applied = { by: actor.id, at: new Date().toISOString(), companyId: id, notes };
       done.name = company.name;
       done.registrationNumber = company.registrationNumber;
       done.suggestions = [];

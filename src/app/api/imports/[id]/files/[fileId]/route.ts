@@ -2,7 +2,6 @@ import { requireActor } from '@/server/auth';
 import { attachment, endpoint } from '@/server/http';
 import { readImportFile } from '@/server/imports/store';
 import { openFile, ReadError } from '@/server/imports/readers';
-import { knownIdentities, maskIdentities } from '@/server/imports/store';
 
 const INLINE: Record<string, string> = {
   pdf: 'application/pdf',
@@ -28,6 +27,14 @@ export async function GET(request: Request, { params }: Params) {
   });
   if (!found) return error;
   const { file, bytes } = found;
+  // Page text can hold passport numbers and dates the app has not recognised yet, so it cannot be
+  // reliably masked: like the original file, it needs view_identity. The review screen shows the
+  // masked quote instead.
+  if (!unmasked)
+    return Response.json(
+      { error: 'You need permission to see identity details to open the source file.' },
+      { status: 403, headers: { 'Cache-Control': 'private, no-store' } },
+    );
   if (page > 0)
     return endpoint(request, async () => {
       try {
@@ -36,9 +43,7 @@ export async function GET(request: Request, { params }: Params) {
         return {
           pages: opened.pages.length,
           page: index + 1,
-          text: unmasked
-            ? (opened.pages[index] ?? '')
-            : maskIdentities(opened.pages[index] ?? '', knownIdentities(found!.row)),
+          text: opened.pages[index] ?? '',
           visual: opened.visual[index] ?? true,
         };
       } catch (e) {
@@ -46,13 +51,6 @@ export async function GET(request: Request, { params }: Params) {
         throw e;
       }
     });
-  // The original file shows identity numbers and birth dates as written; only the masked text
-  // above is for staff without view_identity.
-  if (!unmasked)
-    return Response.json(
-      { error: 'You need permission to see identity details to open the original file.' },
-      { status: 403, headers: { 'Cache-Control': 'private, no-store' } },
-    );
   const ext = file.name.split('.').pop()!.toLowerCase();
   const type = INLINE[ext];
   return new Response(new Uint8Array(bytes), {

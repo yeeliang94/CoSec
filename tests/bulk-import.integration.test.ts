@@ -563,11 +563,18 @@ it('sends answers back to the agent, then applies the whole company in one go', 
     'Answer: Yes',
   );
 
-  const applied = await applyImportCompany(actor, importId, newRowId, {
-    expectedRevision: row.revision,
-    requestId: randomUUID(),
-  });
+  const request = { expectedRevision: row.revision, requestId: randomUUID() };
+  const applied = await applyImportCompany(actor, importId, newRowId, request);
   expect(applied.status).toBe('Applied');
+  // A retry after a lost response gets back the notes Apply saved with the row.
+  expect((await readRow(newRowId)).applied?.notes).toEqual(applied.notes);
+  const stored = await readRow(newRowId);
+  const left = ['Tan Mei Ling’s details were kept as they are.'];
+  await writerDb
+    .update(s.importCompanies)
+    .set({ data: { ...stored, applied: { ...stored.applied!, notes: left } } })
+    .where(eq(s.importCompanies.id, newRowId));
+  expect((await applyImportCompany(actor, importId, newRowId, request)).notes).toEqual(left);
   expect(applied.suggestions).toEqual([]);
   const companyId = applied.applied!.companyId;
   const company = await repo.getCompany(companyId);

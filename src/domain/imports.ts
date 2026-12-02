@@ -168,7 +168,8 @@ export type ImportCompany = {
   suggestions: Suggestion[];
   questions: Question[];
   run: RunRecord;
-  applied: { by: string; at: string; companyId: string } | null;
+  /** notes: values Apply left out, kept so a retried Apply can show them again. */
+  applied: { by: string; at: string; companyId: string; notes?: string[] } | null;
   revision: number;
 };
 

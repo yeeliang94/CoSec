@@ -1034,7 +1034,7 @@ function SourcePanel({
   importId: string;
   source: Source | null;
   file?: CompanyDetail['row']['files'][number];
-  /** Without it the original file stays closed: only the page text, masked, is shown. */
+  /** Without it the file and its page text stay closed: only the masked quote is shown. */
   canSeeIdentity: boolean;
 }) {
   const [page, setPage] = useState<PageText | null>(null);
@@ -1043,7 +1043,7 @@ function SourcePanel({
   useEffect(() => {
     setPage(null);
     setError('');
-    if (!source || !file?.storageKey) return;
+    if (!source || !file?.storageKey || !canSeeIdentity) return;
     let live = true;
     getJson<PageText>(`/api/imports/${importId}/files/${file.id}?page=${source.page ?? 1}`)
       .then((p) => live && setPage(p))
@@ -1052,7 +1052,7 @@ function SourcePanel({
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, importId]);
+  }, [key, importId, canSeeIdentity]);
   const fileUrl = file ? `/api/imports/${importId}/files/${file.id}` : '';
   return (
     <aside className="import-source" aria-label="Source">
@@ -1072,12 +1072,12 @@ function SourcePanel({
           <div className="import-source-body">
             {!file.storageKey ? (
               <p className="import-source-empty">This file is no longer kept.</p>
+            ) : !canSeeIdentity ? (
+              <WarningLine>The source page needs permission to view identity details.</WarningLine>
             ) : error ? (
               <p className="feedback error">{error}</p>
             ) : !page ? (
               <p className="import-source-empty">Opening the page…</p>
-            ) : page.visual && !canSeeIdentity ? (
-              <WarningLine>This scan needs permission to view identity details.</WarningLine>
             ) : page.visual && file.kind === 'image' ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={fileUrl} alt={`${file.name}`} />
@@ -1145,6 +1145,8 @@ function ApplyDialog({
   const requestId = useRef(crypto.randomUUID());
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  /** Set once Apply succeeded but some selected values were kept as they were. */
+  const [skipped, setSkipped] = useState<string[] | null>(null);
   useEffect(() => {
     ref.current?.showModal();
   }, []);
@@ -1158,6 +1160,36 @@ function ApplyDialog({
     ['Source files saved to Documents', p.files],
   ];
   const isNew = d.row.target.mode === 'new';
+  async function finish() {
+    setPending(true);
+    setError('');
+    try {
+      await onApplied();
+    } catch (e) {
+      setError(errorText(e));
+      setPending(false);
+    }
+  }
+  async function apply() {
+    setPending(true);
+    setError('');
+    try {
+      const result = await postJson<{ notes?: string[] }>(url, {
+        action: 'apply',
+        expectedRevision: d.row.revision,
+        requestId: requestId.current,
+      });
+      if (result.notes?.length) {
+        setSkipped(result.notes);
+        setPending(false);
+        return;
+      }
+      await onApplied();
+    } catch (e) {
+      setError(errorText(e));
+      setPending(false);
+    }
+  }
   return (
     <dialog
       ref={ref}
@@ -1165,33 +1197,49 @@ function ApplyDialog({
       aria-labelledby="apply-title"
       onCancel={(e) => {
         e.preventDefault();
-        if (!pending) onClose();
+        if (pending) return;
+        if (skipped) void finish();
+        else onClose();
       }}
     >
       <div className="import-apply-body">
-        <h2 id="apply-title">Apply to records</h2>
-        <table className="records-table">
-          <caption className="sr-only">What will be written</caption>
-          <tbody>
-            {rows
-              .filter(([, n]) => n > 0)
-              .map(([label, n]) => (
-                <tr key={label}>
-                  <td>{label}</td>
-                  <td className="num">{n}</td>
-                </tr>
+        {skipped ? (
+          <>
+            <h2 id="apply-title">Applied, with some values left out</h2>
+            <p>Everything else was saved.</p>
+            <ul>
+              {skipped.map((note, i) => (
+                <li key={i}>{note}</li>
               ))}
-          </tbody>
-        </table>
-        {p.missing.length ? (
-          <WarningLine blocking>A new company needs: {p.missing.join(', ')}.</WarningLine>
-        ) : null}
-        <p>
-          {isNew
-            ? 'The new company stays Unverified until someone else does the opening review. Ask an admin to give that person access to the company.'
-            : 'Each change is recorded in the company history with this import and its source file.'}
-        </p>
-        <p>Either everything here is saved or nothing is.</p>
+            </ul>
+          </>
+        ) : (
+          <>
+            <h2 id="apply-title">Apply to records</h2>
+            <table className="records-table">
+              <caption className="sr-only">What will be written</caption>
+              <tbody>
+                {rows
+                  .filter(([, n]) => n > 0)
+                  .map(([label, n]) => (
+                    <tr key={label}>
+                      <td>{label}</td>
+                      <td className="num">{n}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+            {p.missing.length ? (
+              <WarningLine blocking>A new company needs: {p.missing.join(', ')}.</WarningLine>
+            ) : null}
+            <p>
+              {isNew
+                ? 'The new company stays Unverified until someone else does the opening review. Ask an admin to give that person access to the company.'
+                : 'Each change is recorded in the company history with this import and its source file.'}
+            </p>
+            <p>Either everything here is saved or nothing is.</p>
+          </>
+        )}
         {error ? (
           <p className="feedback error" role="alert">
             {error}
@@ -1199,31 +1247,25 @@ function ApplyDialog({
         ) : null}
       </div>
       <div className="import-apply-actions">
-        <button type="button" disabled={pending} onClick={onClose}>
-          Cancel
-        </button>
-        <button
-          type="button"
-          className="primary"
-          disabled={pending || p.missing.length > 0}
-          onClick={async () => {
-            setPending(true);
-            setError('');
-            try {
-              await postJson(url, {
-                action: 'apply',
-                expectedRevision: d.row.revision,
-                requestId: requestId.current,
-              });
-              await onApplied();
-            } catch (e) {
-              setError(errorText(e));
-              setPending(false);
-            }
-          }}
-        >
-          {pending ? 'Applying…' : 'Apply to records'}
-        </button>
+        {skipped ? (
+          <button type="button" className="primary" disabled={pending} onClick={finish}>
+            Done
+          </button>
+        ) : (
+          <>
+            <button type="button" disabled={pending} onClick={onClose}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="primary"
+              disabled={pending || p.missing.length > 0}
+              onClick={apply}
+            >
+              {pending ? 'Applying…' : 'Apply to records'}
+            </button>
+          </>
+        )}
       </div>
     </dialog>
   );

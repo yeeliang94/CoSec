@@ -365,6 +365,14 @@ dialog.import-apply::backdrop {
 .import-apply-body p {
   margin: var(--space-lg) 0 0;
 }
+.import-apply-body ul {
+  margin: var(--space-sm) 0 0;
+  padding-left: 20px;
+  list-style: disc;
+}
+.import-apply-body li + li {
+  margin-top: var(--space-sm);
+}
 .import-apply-actions {
   display: flex;
   justify-content: flex-end;
