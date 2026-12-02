@@ -89,7 +89,13 @@ function ReturnWorkspace({ id }: { id: string }) {
     const attempt = () => {
       const field = document.getElementById(`ar-answer-${answer}`);
       if (field) {
-        field.focus();
+        // Reached by a click, but the person still needs to see which field it chose: the focus
+        // ring shows as it would from the keyboard, until the field is left (QA4 F9).
+        field.focus({ focusVisible: true } as FocusOptions);
+        if (!field.matches(':focus-visible')) {
+          field.dataset.focusShown = 'true';
+          field.addEventListener('blur', () => delete field.dataset.focusShown, { once: true });
+        }
         field.scrollIntoView({ block: 'center' });
         setAnswer(null);
       } else if (++tries < 20) timer = window.setTimeout(attempt, 50);

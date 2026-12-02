@@ -53,28 +53,34 @@ const PERSON_CREATOR = sql`(SELECT json_extract(p.data, '$.createdBy') FROM peop
   WHERE p.id = a.subject_id)`;
 
 /**
- * Firm-level rows by entity: templates and record fields for template administrators; people in
- * the actor's scope for their creator or people managers (others' email and notes are redacted);
- * an actor's own preferences and exports for that actor; users, settings and anything else for
- * user administrators.
+ * The person a row is about may be opened by the actor, by the same rule as `visiblePeople`:
+ * linked to one of the actor's companies, or created by the actor and linked to no company yet.
+ */
+function personVisible(actor: Actor): SQL {
+  const linkedToActor = actor.companyIds.length
+    ? sql`EXISTS (SELECT 1 FROM company_relationships r WHERE r.person_id = a.subject_id
+        AND r.company_id IN (${list(actor.companyIds)}))`
+    : sql`FALSE`;
+  return sql`(${linkedToActor} OR (${PERSON_CREATOR} = ${actor.id}
+    AND NOT EXISTS (SELECT 1 FROM company_relationships r WHERE r.person_id = a.subject_id)))`;
+}
+
+/**
+ * Firm-level rows by entity: templates and record fields for template administrators; people the
+ * actor may open for people managers, or for their creator (others' email and notes are
+ * redacted); an actor's own preferences and exports for that actor; users, settings and anything
+ * else for user administrators.
  */
 function firmLevel(actor: Actor): SQL {
   const has = (c: Actor['capabilities'][number]) => actor.capabilities.includes(c);
   const kinds: SQL[] = [];
   if (has('manage_templates')) kinds.push(sql`a.entity_type IN (${list(TEMPLATE_ENTITIES)})`);
-  // A person's firm-level rows were written before any company link. Once the person is linked,
-  // they follow the person's scope: readable only through one of the actor's companies, as on
-  // the People page. Otherwise an unlinked "Person created" row would outlive the boundary.
-  const linkedRow = sql`EXISTS (SELECT 1 FROM company_relationships r WHERE r.person_id = a.subject_id)`;
-  const linkedToActor = actor.companyIds.length
-    ? sql`EXISTS (SELECT 1 FROM company_relationships r WHERE r.person_id = a.subject_id
-        AND r.company_id IN (${list(actor.companyIds)}))`
-    : sql`FALSE`;
-  const inScope = sql`(NOT ${linkedRow} OR ${linkedToActor})`;
+  // A person's firm-level rows follow the person's scope, as on the People page: an unlinked
+  // person is readable only by their creator, a linked one only through the actor's companies.
   kinds.push(
     has('manage_people')
-      ? sql`(a.entity_type = 'person' AND ${inScope})`
-      : sql`(a.entity_type = 'person' AND ${PERSON_CREATOR} = ${actor.id} AND ${inScope})`,
+      ? sql`(a.entity_type = 'person' AND ${personVisible(actor)})`
+      : sql`(a.entity_type = 'person' AND ${PERSON_CREATOR} = ${actor.id} AND ${personVisible(actor)})`,
   );
   if (has('manage_users'))
     kinds.push(
@@ -103,7 +109,11 @@ function visibility(actor: Actor): SQL {
   }
   scopes.push(firmLevel(actor));
   const scope = scopes.length ? sql`(${sql.join(scopes, sql` OR `)})` : sql`FALSE`;
-  return sql`${scope} AND a.sensitivity <> 'BO' AND a.action NOT LIKE 'bo.%'
+  // A person's own record changes carry their particulars, so whatever company or scope the row
+  // was written under, it shows only to someone who may open that person now.
+  const personRecord = sql`NOT (coalesce(a.entity_type, '') = 'person' AND a.action LIKE 'person.%'
+    AND NOT ${personVisible(actor)})`;
+  return sql`${scope} AND ${personRecord} AND a.sensitivity <> 'BO' AND a.action NOT LIKE 'bo.%'
     AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.id = a.subject_id
       AND json_extract(j.data, '$.activity') = 'W06')
     AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.id = a.subject_id

@@ -211,6 +211,28 @@ export const defaultImportSettings: ImportSettings = {
   dailyTokenLimit: 50_000_000,
 };
 
+type CountSetting = Exclude<keyof ImportSettings, 'gatewayUrl' | 'model' | 'providerHeader'>;
+/** The bulk import limits as the Settings page names them, with the range each one allows. */
+export const IMPORT_LIMITS: { name: CountSetting; label: string; min: number; max: number }[] = [
+  { name: 'companiesAtOnce', label: 'Companies read at a time', min: 1, max: 20 },
+  { name: 'maxTurns', label: 'Turns per company', min: 5, max: 200 },
+  { name: 'maxMinutes', label: 'Minutes per company', min: 5, max: 240 },
+  { name: 'maxTokensPerCompany', label: 'Tokens per company', min: 10_000, max: 50_000_000 },
+  { name: 'dailyTokenLimit', label: 'Tokens per day', min: 100_000, max: 1_000_000_000 },
+];
+/**
+ * What is wrong with a limit's value, as the sentence under its field ("Use at least 1"), or ''
+ * when it is fine. The page and the server run the same rule.
+ */
+export function limitProblem(value: number, limit: { min: number; max: number }): string {
+  const figure = (n: number) => n.toLocaleString('en-US');
+  if (!Number.isSafeInteger(value) || value < 0)
+    return `Use a whole number of at least ${figure(limit.min)}`;
+  if (value < limit.min) return `Use at least ${figure(limit.min)}`;
+  if (value > limit.max) return `Use at most ${figure(limit.max)}`;
+  return '';
+}
+
 /** Kept for the screens: what each status means to a person. */
 export const STATUS_LABELS: Record<ImportCompanyStatus, string> = {
   Uploading: 'Uploading files',

@@ -202,9 +202,26 @@
 /* The first column gives up a tenth of its half, so company names fit at 1280 (QA3 C1). Every day
    table in the log takes the same share, so they still share column lines (Grouping 6); a larger
    text size narrows it further (parts.css). */
+/* Company names are long, while Source and Added hold one word or a date and Time a clock time,
+   so Company takes the room they do not need (QA4 F4). By keeps room for a full staff name. */
 .documents-table th:first-child,
 .audit-table th:first-child {
   width: 40%;
+}
+.documents-table th:nth-child(2) {
+  width: 30%;
+}
+.documents-table th:nth-child(n + 3) {
+  width: 15%;
+}
+.audit-table th:nth-child(2) {
+  width: 28%;
+}
+.audit-table th:nth-child(3) {
+  width: 20%;
+}
+.audit-table th:nth-child(4) {
+  width: 12%;
 }
 :is(.documents-body, .audit-body) > :is(.msg, .status-line) {
   margin-bottom: 16px;

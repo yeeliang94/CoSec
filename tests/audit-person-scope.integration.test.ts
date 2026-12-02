@@ -72,8 +72,9 @@ describe('audit rows about a person', () => {
     });
     const ownCreated = { entityId: own.id, action: 'person.created' };
 
-    // Unlinked, the row is firm-level, as before.
-    expect((await queryAudit(outsider, created)).entries).toHaveLength(1);
+    // Unlinked, the person is open only to their creator, and so are the rows about them.
+    expect((await queryAudit(preparer, created)).entries).toHaveLength(1);
+    expect((await queryAudit(outsider, created)).entries).toHaveLength(0);
     expect((await queryAudit(creator, ownCreated)).entries).toHaveLength(1);
 
     await createCompany(
@@ -92,6 +93,44 @@ describe('audit rows about a person', () => {
     expect((await queryAudit(outsider, created)).entries).toHaveLength(0);
     expect((await queryAudit(preparer, created)).entries).toHaveLength(1);
     expect((await queryAudit(creator, ownCreated)).entries).toHaveLength(0);
+  });
+});
+
+describe("rows carrying an unlinked person's particulars", () => {
+  it('show only to someone who may open that person', async () => {
+    const person = await changePerson(preparer, {
+      action: 'create',
+      requestId: randomUUID(),
+      fullName: `Unlinked Person ${tag} (fictional)`,
+      email: `unlinked-${tag}@example.invalid`,
+    });
+    const updated = await changePerson(preparer, {
+      action: 'update',
+      id: person.id,
+      expectedRevision: person.revision,
+      requestId: randomUUID(),
+      fullName: `Unlinked Person ${tag} Corrected (fictional)`,
+      reason: 'Spelling',
+    });
+    await changePerson(preparer, {
+      action: 'set_other_directorships',
+      id: person.id,
+      expectedRevision: updated.revision,
+      requestId: randomUUID(),
+      directorships: [{ companyName: 'Elsewhere Sdn. Bhd.', appointedOn: null, ceasedOn: null }],
+      reason: 'Declared',
+    });
+    const about = { entityId: person.id };
+    expect((await queryAudit(preparer, about)).entries.map((e) => e.action).sort()).toEqual([
+      'person.created',
+      'person.other_directorships_set',
+      'person.updated',
+    ]);
+    // The outsider manages people too, but cannot open this person: no row, and no search hit.
+    expect((await queryAudit(outsider, about)).entries).toHaveLength(0);
+    expect((await queryAudit(outsider, { q: 'person updated' })).entries).not.toContainEqual(
+      expect.objectContaining({ entityId: person.id }),
+    );
   });
 });
 

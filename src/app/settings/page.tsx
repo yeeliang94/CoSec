@@ -9,7 +9,6 @@ import {
   Drawer,
   DrawerActions,
   Dropdown,
-  Facts,
   Field,
   Hint,
   Message,
@@ -18,7 +17,7 @@ import {
   SectionHead,
   StatusLine,
 } from '@/components/ui';
-import { defaultImportSettings } from '@/domain/imports';
+import { defaultImportSettings, IMPORT_LIMITS, limitProblem } from '@/domain/imports';
 import { groupDigits, readWholeNumber } from '@/components/imports/setup';
 import type { ImportList } from '@/components/imports/types';
 import './settings.css';
@@ -273,6 +272,7 @@ function UserDrawer({
   const [pending, setPending] = useState(false);
   const formId = 'user-form';
   const role = user ? roleOf(user.capabilities) : 'user';
+  const sortedCompanies = [...companies].sort((a, b) => a.name.localeCompare(b.name));
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formElement = event.currentTarget;
@@ -283,6 +283,7 @@ function UserDrawer({
       action: user ? 'update' : 'create',
       name: form.get('name'),
       role: form.get('role'),
+      viewIdentity: form.get('viewIdentity') === 'on',
       companyIds: form.getAll('companyIds'),
       requestId: crypto.randomUUID(),
     };
@@ -329,7 +330,9 @@ function UserDrawer({
           <input name="name" defaultValue={user?.name ?? ''} required autoFocus={!user} />
         </Field>
         {user ? (
-          <Facts columns={1} items={[{ label: 'Email', value: user.email }]} />
+          <Field label="Email">
+            <output className="settings-value">{user.email}</output>
+          </Field>
         ) : (
           <Field label="Email">
             <input name="email" type="email" required autoComplete="off" />
@@ -358,11 +361,7 @@ function UserDrawer({
         ) : null}
         <fieldset className="choices">
           <legend>Role</legend>
-          <RoleChoice
-            value="user"
-            checked={role === 'user'}
-            hint="Prepares and reviews work, and sees identity numbers"
-          >
+          <RoleChoice value="user" checked={role === 'user'} hint="Prepares and reviews work">
             User
           </RoleChoice>
           <RoleChoice
@@ -374,8 +373,23 @@ function UserDrawer({
           </RoleChoice>
         </fieldset>
         <fieldset className="choices">
+          <legend>Identity numbers</legend>
+          <label className="check">
+            <input
+              type="checkbox"
+              name="viewIdentity"
+              defaultChecked={user?.capabilities.includes('view_identity') ?? false}
+            />
+            <span>See in full</span>
+            <Hint
+              text="Identity numbers, dates of birth and passport expiry dates show unmasked"
+              label="About seeing identity numbers in full"
+            />
+          </label>
+        </fieldset>
+        <fieldset className="choices">
           <legend>Company access</legend>
-          {companies.map((company) => (
+          {sortedCompanies.map((company) => (
             <label className="check" key={company.id}>
               <input
                 type="checkbox"
@@ -555,16 +569,13 @@ function ApprovalPolicy() {
   );
 }
 
-const LIMITS: { name: string; label: string }[] = [
-  { name: 'companiesAtOnce', label: 'Companies read at a time' },
-  { name: 'maxTurns', label: 'Turns per company' },
-  { name: 'maxMinutes', label: 'Minutes per company' },
-  { name: 'maxTokensPerCompany', label: 'Tokens per company' },
-  { name: 'dailyTokenLimit', label: 'Tokens per day' },
-];
-
-/** A whole number field that shows "3,000,000" and regroups the digits when it is left. */
-function CountInput({ name, value }: { name: string; value: number }) {
+/**
+ * A whole number field that shows "3,000,000" and regroups the digits when it is left. Its range
+ * is checked as it is typed, by the same rule as the server, so "0" reads "Use at least 1" under
+ * the field.
+ */
+function CountInput({ limit, value }: { limit: (typeof IMPORT_LIMITS)[number]; value: number }) {
+  const { name } = limit;
   return (
     <input
       name={name}
@@ -575,9 +586,9 @@ function CountInput({ name, value }: { name: string; value: number }) {
       // Runs before the field reads the input's state, so a wrong value's sentence sits under it.
       onInputCapture={(e) =>
         e.currentTarget.setCustomValidity(
-          !e.currentTarget.value.trim() || Number.isFinite(readWholeNumber(e.currentTarget.value))
-            ? ''
-            : 'Enter a whole number, like 50,000',
+          e.currentTarget.value.trim()
+            ? limitProblem(readWholeNumber(e.currentTarget.value), limit)
+            : '',
         )
       }
       onBlur={(e) => {
@@ -650,11 +661,8 @@ function BulkImportSettings() {
             model: String(form.get('model') ?? '').trim(),
             providerHeader: String(form.get('providerHeader') ?? '').trim(),
           };
-          for (const limit of LIMITS) {
-            const n = readWholeNumber(String(form.get(limit.name) ?? ''));
-            if (!Number.isFinite(n)) return `Enter ${limit.label.toLowerCase()} as a whole number.`;
-            values[limit.name] = n;
-          }
+          for (const limit of IMPORT_LIMITS)
+            values[limit.name] = readWholeNumber(String(form.get(limit.name) ?? ''));
           return values;
         }}
       >
@@ -684,12 +692,9 @@ function BulkImportSettings() {
             {keySet === null ? '' : keySet ? 'Set' : 'Not set'}
           </span>
         </div>
-        {LIMITS.map((limit) => (
+        {IMPORT_LIMITS.map((limit) => (
           <Field key={limit.name} label={limit.label}>
-            <CountInput
-              name={limit.name}
-              value={saved[limit.name as keyof typeof saved] as number}
-            />
+            <CountInput limit={limit} value={saved[limit.name]} />
           </Field>
         ))}
       </SettingsForm>

@@ -204,6 +204,11 @@ textarea,
 :focus:not(:focus-visible) {
   outline: none;
 }
+/* A field a fix link moved focus to shows the ring too, though the move began with a click. */
+[data-focus-shown]:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
 
 /* Scrollbars: thin and quiet, but always there. */
 * {

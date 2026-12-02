@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { assertCapability, DomainError } from '../domain/access';
 import type { Actor, Settings } from '../domain/model';
+import { IMPORT_LIMITS, limitProblem } from '../domain/imports';
 import {
   getSettings,
   listDocuments,
@@ -38,7 +39,11 @@ export async function getWorkspaceSupport(actor: Actor) {
   };
 }
 
-const count = (min: number, max: number) => z.coerce.number().int().min(min).max(max);
+/** A bulk import limit, in the range the Settings page allows (`IMPORT_LIMITS`). */
+const count = (name: (typeof IMPORT_LIMITS)[number]['name']) => {
+  const { min, max } = IMPORT_LIMITS.find((l) => l.name === name)!;
+  return z.coerce.number().int().min(min).max(max);
+};
 const importSettingsAction = z.object({
   ...base,
   action: z.literal('import'),
@@ -55,15 +60,30 @@ const importSettingsAction = z.object({
     ),
   model: z.string().trim().max(200).default(''),
   providerHeader: z.string().trim().max(100).default(''),
-  companiesAtOnce: count(1, 20),
-  maxTurns: count(5, 200),
-  maxMinutes: count(5, 240),
-  maxTokensPerCompany: count(10_000, 50_000_000),
-  dailyTokenLimit: count(100_000, 1_000_000_000),
+  companiesAtOnce: count('companiesAtOnce'),
+  maxTurns: count('maxTurns'),
+  maxMinutes: count('maxMinutes'),
+  maxTokensPerCompany: count('maxTokensPerCompany'),
+  dailyTokenLimit: count('dailyTokenLimit'),
 });
+/** The first limit out of range, named by its label on the Settings page. */
+function checkLimits(input: unknown) {
+  const values = (input ?? {}) as Record<string, unknown>;
+  for (const limit of IMPORT_LIMITS) {
+    const raw = values[limit.name];
+    const value =
+      typeof raw === 'number' || (typeof raw === 'string' && raw.trim()) ? Number(raw) : NaN;
+    const problem = limitProblem(value, limit);
+    if (problem)
+      throw new DomainError(
+        `${limit.label}: ${problem.charAt(0).toLowerCase()}${problem.slice(1)}.`,
+      );
+  }
+}
 export async function applySettingsAction(actor: Actor, input: unknown) {
   assertCapability(actor, 'manage_catalogue');
   if ((input as { action?: string } | null)?.action === 'import') {
+    checkLimits(input);
     const { expectedRevision, requestId, action, ...values } = importSettingsAction.parse(input);
     void action;
     if (values.gatewayUrl && !values.model)

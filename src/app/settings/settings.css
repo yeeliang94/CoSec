@@ -18,3 +18,12 @@
 .settings-count {
   font-variant-numeric: tabular-nums;
 }
+
+/* Staff names are short and emails long: the email column takes the room a name does not need,
+   so a full address shows at 1280px (QA4 F7). Role, Companies and Status share the rest. */
+.settings-users th:first-child {
+  width: 28%;
+}
+.settings-users th:nth-child(2) {
+  width: 40%;
+}

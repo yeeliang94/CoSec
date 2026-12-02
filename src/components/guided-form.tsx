@@ -33,7 +33,8 @@ function readSummary(panel: HTMLElement): SummaryRow[] {
       const caption = el.querySelector(':scope > label')?.textContent?.trim() ?? '';
       const label = [legendOf(el), caption].filter(Boolean).join(', ');
       const control = el.querySelector<Control>(
-        'select.dd-native, input:not(.filefield-input), select, textarea',
+        // A Combobox's search box is not its value: its hidden select holds the choice.
+        'select.dd-native, input:not(.filefield-input, .dd-search-input), select, textarea',
       );
       if (control) {
         if (control.disabled || control.type === 'hidden') return [];
@@ -98,6 +99,9 @@ export function GuidedForm({
         }
       }
     }
+    // A refused step marks the form as tried (`data-checked`), which would turn every empty
+    // field of the next step red before anything is typed there (QA4 F10). The step is right now.
+    delete form.current.dataset.checked;
     if (target === review)
       setSummary(
         panels.map((panel, index) => ({ title: steps[index].title, rows: readSummary(panel) })),
@@ -120,9 +124,17 @@ export function GuidedForm({
         className="primary"
         disabled={pending}
         onClick={(event) => {
+          // Before Review the button only moves on. A real submit would mark every field of the
+          // later steps as tried, so they would open red before anything is typed (QA4 F10).
+          // Enter in a field clicks this button too, so it still moves on.
+          if (active !== review) {
+            event.preventDefault();
+            move(active + 1);
+            return;
+          }
           // "Review details" becomes the final button in place, so the second click of a
           // double-click must not count as confirming the Review step.
-          if (active === review && event.detail > 1) event.preventDefault();
+          if (event.detail > 1) event.preventDefault();
         }}
       >
         {pending
