@@ -24,6 +24,7 @@ body{margin:0}
 <a href="AnnualReturnAnalysis.dc.html" style="{{s.f}}">F Shareholding analysis</a>
 <a href="AnnualReturnCertificate.dc.html" style="{{s.g}}">G Certificate</a>
 <a href="AnnualReturnCheck.dc.html" style="{{s.check}}">Check and download</a>
+<sc-if value="{{warn}}" hint-placeholder-val="{{ true }}"><p style="margin: auto 0 0; padding: 12px 10px 0; border-top: 1px solid #e0e3e6; display: flex; align-items: center; gap: 6px; font-size: 13px; color: #252b32; white-space: nowrap"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#5f4c24" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 3 2 20h20L12 3zM12 10v4M12 17h.01"></path></svg>3 items to fill<a href="AnnualReturnCheck.dc.html" style="display: inline; padding: 0; margin-left: 2px; font-weight: 500; color: #284b5c; background: transparent">Review</a></p></sc-if>
 </nav>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"step":{"editor":"enum","options":["filing","a","b","c","d","e","f","g","check"],"default":"d"},"warnings":{"editor":"boolean","default":true},"$preview":{"width":220,"height":700}}'>

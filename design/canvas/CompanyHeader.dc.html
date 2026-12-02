@@ -23,11 +23,6 @@ a{color:#284b5c;text-decoration:none}a:hover{color:#1e3b4b;text-decoration:under
 </div>
 <a href="NewResolution.dc.html" style="display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; box-sizing: border-box; border-radius: 4px; background: #284b5c; color: #ffffff; font-size: 14px; font-weight: 500; text-decoration: none"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>New resolution</a>
 </div>
-<p style="margin: 14px 0 0; display: flex; align-items: center; gap: 8px; font-size: 14px">
-<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#5f4c24" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3zM12 10v4M12 17h.01"></path></svg>
-<span>Opening company information is unverified.</span>
-<a href="CompanyOpeningReview.dc.html" style="font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; gap: 4px">Review opening record<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></a>
-</p>
 <nav class="ctabs" aria-label="Company sections" style="display: flex; gap: 22px; margin-top: 20px; border-bottom: 1px solid #e0e3e6">
 <a href="CompanyOverview.dc.html" style="padding: 8px 0 10px; margin-bottom: -1px; {{t.overview}}">Overview</a>
 <a href="CompanyPeople.dc.html" style="padding: 8px 0 10px; margin-bottom: -1px; {{t.people}}">People</a>
@@ -41,7 +36,7 @@ a{color:#284b5c;text-decoration:none}a:hover{color:#1e3b4b;text-decoration:under
 </nav>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"tab":{"editor":"enum","options":["overview","people","shares","charges","annual","resolutions","documents","settings","history"],"default":"overview"},"$preview":{"width":1176,"height":190}}'>
+<script type="text/x-dc" data-dc-script data-props='{"tab":{"editor":"enum","options":["overview","people","shares","charges","annual","resolutions","documents","settings","history"],"default":"overview"},"$preview":{"width":1176,"height":150}}'>
 class Component extends DCLogic {
   renderVals() {
     const cur = this.props.tab ?? 'overview';

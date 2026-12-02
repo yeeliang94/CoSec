@@ -1,6 +1,6 @@
 # CoSec Workspace
 
-Read [DESIGN.md](DESIGN.md) before any UI, component, layout, typography or content-presentation change. Its tokens, component rules and the "Refresh rules" section are the visual authority.
+Read [DESIGN.md](DESIGN.md) before any UI, component, layout, typography, stylesheet or prototype work, and again before you report it done. It is the design system and the visual authority. If you add a shared part or change a colour, size or rule, update DESIGN.md and the design system board in the same change.
 
 Keep legal and regulatory rules tied to approved sources and versions. Preserve unrelated local changes and validate the user path affected by each change.
 
