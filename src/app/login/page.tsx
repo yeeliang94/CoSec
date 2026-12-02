@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { request } from '@/components/workspace';
+import { afterSignInPath } from '@/components/sign-in-return';
 export default function Login() {
   const router = useRouter();
   const [error, setError] = useState('');
@@ -22,7 +23,8 @@ export default function Login() {
                 email: data.get('email'),
                 password: data.get('password'),
               });
-              router.replace('/resolutions');
+              const next = new URLSearchParams(window.location.search).get('next');
+              router.replace(afterSignInPath(next));
             } catch (e) {
               setError(e instanceof Error ? e.message : 'Sign in failed');
             } finally {

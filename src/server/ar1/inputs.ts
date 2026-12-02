@@ -5,13 +5,15 @@ import {
   BO_STATUSES,
   NOMINEE_STATUSES,
 } from '../../domain/ar1/mtool-lists';
+import { normaliseAmount } from '../../domain/ar1/money';
 
 const requestId = z.string().uuid();
 const expectedRevision = z.number().int().min(0);
+// Grouping commas and spaces are accepted ("1,000.50") and stored without them ("1000.50").
 const amount = z
   .string()
-  .trim()
-  .max(20)
+  .max(40)
+  .transform(normaliseAmount)
   .refine((v) => v === '' || /^\d{1,15}(\.\d{1,4})?$/.test(v), 'Enter an amount such as 1000.00.');
 const count = z
   .string()

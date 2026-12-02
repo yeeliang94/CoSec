@@ -145,7 +145,7 @@ function ReturnWorkspace({ id }: { id: string }) {
               ) : step === 'A' ? (
                 <SectionA view={view} onChange={() => setFix({ kind: 'company', keys: [] })} />
               ) : step === 'B' ? (
-                <SectionB view={view} onSaved={load.reload} />
+                <SectionB key={view.record.revision} view={view} onSaved={load.reload} />
               ) : step === 'C' ? (
                 <SectionC view={view} onSaved={load.reload} />
               ) : step === 'D' ? (

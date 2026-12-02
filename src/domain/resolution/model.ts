@@ -92,7 +92,7 @@ export type ValueType =
 export type RecordProperty = (typeof RECORD_PROPERTIES)[number];
 /**
  * People a record selector may offer. All are scoped to the case's company and an as-at date;
- * `proposedPerson` allows any person the actor may see (for a new appointee).
+ * `proposedPerson` offers people the actor may see who are not yet directors (for a proposed director).
  */
 export type RecordContext =
   'currentDirectors' | 'currentMembers' | 'companyPeople' | 'companySecretaries' | 'proposedPerson';

@@ -1,8 +1,10 @@
 'use client';
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { canLeaveEditing, installEditGuards } from './edit-guard';
+import { installSelectEnterGuard } from './select-enter-guard';
+import { signInUrl } from './sign-in-return';
 import type { Workspace } from '@/domain/model';
 
 type Context = {
@@ -169,6 +171,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const login = pathname === '/login';
   useEffect(installEditGuards, []);
+  useEffect(installSelectEnterGuard, []);
   const [titleOverride, setTitleOverride] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -176,7 +179,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       const response = await fetch('/api/workspace', { cache: 'no-store' });
       if (response.status === 401) {
         setData(null);
-        router.replace('/login');
+        router.replace(signInUrl(window.location.pathname + window.location.search));
         return;
       }
       const value = await response.json();
@@ -194,6 +197,16 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       void refresh();
     } else setLoading(false);
   }, [login, refresh]);
+  // Lists such as Documents read this one snapshot, and work done elsewhere (a Word document
+  // finished in the background, for example) changes it without a reload. Fetch it again on
+  // every move to another page, so each page opens with current lists.
+  const shownPath = useRef(pathname);
+  useEffect(() => {
+    const previous = shownPath.current;
+    if (pathname === previous) return;
+    shownPath.current = pathname;
+    if (!login && previous !== '/login') void refresh();
+  }, [pathname, login, refresh]);
   const prefs = data?.actor.preferences;
   const focus = FOCUS_ROUTES.test(pathname);
   const [railOpen, setRailOpen] = useState(false);

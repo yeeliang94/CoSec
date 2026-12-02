@@ -63,9 +63,14 @@ function PeopleDirectory() {
     if (search) params.set('q', search);
     if (companyId) params.set('companyId', companyId);
     params.set('kind', kind);
-    return getJson<{ people: PersonRow[] }>('/api/people?' + params);
+    // Tagged with the tab it was loaded for, so a previous tab's rows are never mistaken for this one's.
+    return getJson<{ people: PersonRow[] }>('/api/people?' + params).then((value) => ({
+      ...value,
+      kind,
+    }));
   }, [search, companyId, kind]);
-  const rows = people.data?.people;
+  // Rows loaded for the other tab are not shown while this tab's list loads.
+  const rows = people.data?.kind === kind ? people.data.people : undefined;
   // Loaded once for the page; each person's resolutions are filtered from it.
   const cases = useLoad(() => getJson<{ cases: ResolutionCase[] }>('/api/resolution-cases'), []);
   // The first person shown stays selected while filters change, until a person is chosen.

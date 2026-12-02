@@ -18,6 +18,7 @@ import { DECIMAL, LIMITS, wordingFor } from './schema';
 import { sharedFieldConflicts, type Issue } from './validate';
 import {
   ASSEMBLY_KEY,
+  choicesFor,
   compareDecimals,
   formatValue,
   isDate,
@@ -503,7 +504,7 @@ export function buildForm(input: CaseInput): FormModel {
           : 'Calculated';
     if (def.source.kind === 'constant') field.sourceLabel = 'Fixed wording';
     if (def.valueType === 'recordReference' || def.valueType === 'recordList')
-      field.choices = poolFor(input.ctx, def.record?.context);
+      field.choices = choicesFor(input.ctx, def.record?.context, value);
     if (def.repeatScope) {
       field.choices = resolver.people(unitKey, def.repeatScope);
       field.activeItemIds = [...(activeRows.get(`${ns}:${def.id}`) ?? [])];

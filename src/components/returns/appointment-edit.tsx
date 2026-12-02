@@ -8,6 +8,11 @@ import { ActionFeedback, useAction } from '@/components/resolution/use-action';
 import { canLeaveEditing } from '@/components/edit-guard';
 import type { ReturnView } from './step-parts';
 
+/** The designation the panel opens with: the recorded one, or none so the user has to choose. */
+export function initialDesignation(relationship: Pick<CompanyRelationship, 'appointment'>): string {
+  return relationship.appointment?.designation ?? '';
+}
+
 /** Side panel that records a director's designation, alternate and nominee status. */
 export function AppointmentEdit({
   view,
@@ -21,9 +26,7 @@ export function AppointmentEdit({
   onClose: () => void;
 }) {
   const edit = useAction();
-  const [designation, setDesignation] = useState<string>(
-    relationship.appointment?.designation ?? 'Director',
-  );
+  const [designation, setDesignation] = useState<string>(initialDesignation(relationship));
   const [alternateTo, setAlternateTo] = useState(relationship.appointment?.alternateTo ?? '');
   const [nominee, setNominee] = useState(relationship.appointment?.nominee ?? false);
   const [effectiveDate, setEffectiveDate] = useState('');
@@ -62,7 +65,8 @@ export function AppointmentEdit({
       >
         <label>
           Designation
-          <select value={designation} onChange={(e) => setDesignation(e.target.value)}>
+          <select required value={designation} onChange={(e) => setDesignation(e.target.value)}>
+            <option value="">Select designation</option>
             {DIRECTOR_DESIGNATIONS.map((d) => (
               <option key={d}>{d}</option>
             ))}

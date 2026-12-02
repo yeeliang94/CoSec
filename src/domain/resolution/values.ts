@@ -125,6 +125,23 @@ export function poolFor(ctx: ResolutionContext, context: RecordContext | undefin
       return [];
   }
 }
+/**
+ * The people a selector offers. A proposed appointee is someone who is not already a director
+ * of the company on the record date, so current directors are left out of that list. People
+ * already chosen stay in it, so a saved answer keeps showing once the appointment is recorded.
+ * Answers still resolve against the full pool (`poolFor`).
+ */
+export function choicesFor(
+  ctx: ResolutionContext,
+  context: RecordContext | undefined,
+  chosen: unknown,
+): PersonSnapshot[] {
+  const pool = poolFor(ctx, context);
+  if (context !== 'proposedPerson') return pool;
+  const directors = new Set(ctx.directors.map((d) => d.id));
+  const kept = new Set(Array.isArray(chosen) ? chosen : [chosen]);
+  return pool.filter((p) => !directors.has(p.id) || kept.has(p.id));
+}
 export function isEmptyValue(value: unknown) {
   return (
     value === null ||
