@@ -124,7 +124,7 @@ export function buildSectionA(ctx: BuildContext): Built<Ar1Data['a']> {
     .filter(Boolean)
     .map((code) => ({ code: code!, description: '' }));
   if (!msic.length)
-    missing('Record at least one MSIC code for the nature of business.', {
+    missing('Record the main MSIC code.', {
       kind: 'company',
       keys: ['msic1'],
     });
@@ -262,7 +262,7 @@ export function buildSectionD(ctx: BuildContext): Built<Ar1Data['d']> {
     if (r.role === 'director') {
       const appointment = appointmentAt(r, asAt);
       if (!appointment)
-        missing(`${person.fullName}: record the designation (director or alternate).`, {
+        missing(`${person.fullName}: record the designation.`, {
           kind: 'appointment',
           relationshipId: r.id,
         });

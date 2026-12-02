@@ -323,7 +323,14 @@ export async function changeCase(actor: Actor, id: string, input: CaseAction) {
             decidedAt: null,
             comment: '',
           };
-          return { next: c, detail: 'Sent for review.' };
+          const [reviewer] = await tx
+            .select({ name: s.user.name })
+            .from(s.user)
+            .where(eq(s.user.id, input.reviewerId));
+          return {
+            next: c,
+            detail: reviewer?.name ? `Sent to ${reviewer.name} for review.` : 'Sent for review.',
+          };
         }
         case 'review': {
           assertOpen(c);

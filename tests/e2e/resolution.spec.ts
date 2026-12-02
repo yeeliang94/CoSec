@@ -164,7 +164,7 @@ test('author writes a clause with a bound value, reused question and two wording
   await noOverflow(page, 1280);
   await page.setViewportSize({ width: 1440, height: 1000 });
 
-  await page.getByRole('button', { name: 'Submit v1 for review' }).click();
+  await page.getByRole('button', { name: 'Submit version 1 for review' }).click();
   await expect(page.locator('.lifecycle-state')).toContainText('Version 1, In review');
   await expect(page.getByText('Waiting for review by a different person.')).toBeVisible();
 });
@@ -174,10 +174,10 @@ test('a different admin publishes the clause', async ({ page }) => {
   // Templates are Admin-only; the second admin account publishes the owner's draft.
   await as(page, 'admin');
   await page.goto(clauseUrl);
-  await page.getByRole('button', { name: 'Publish v1' }).click();
+  await page.getByRole('button', { name: 'Publish version 1' }).click();
   await expect(page.locator('.diff-summary')).toContainText('First version');
   await page.getByLabel('I have reviewed these changes and the sample preview').check();
-  await page.getByRole('button', { name: 'Publish v1' }).click();
+  await page.getByRole('button', { name: 'Publish version 1' }).click();
   await expect(page.locator('.lifecycle-state')).toContainText('Version 1, Published');
 });
 

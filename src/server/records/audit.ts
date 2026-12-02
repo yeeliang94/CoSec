@@ -4,7 +4,7 @@ import { auditChange } from '../resolution/shared';
 import { assertCapability, assertCompany, DomainError } from '../../domain/access';
 import type { Actor } from '../../domain/model';
 import { csvCell, isCalendarDate, type AuditEntryView } from '../../domain/resolution/records';
-import { auditActionLabel } from '../../domain/audit-labels';
+import { AUDIT_LABEL_TABLES } from '../../domain/audit-labels';
 
 export type AuditFilters = {
   companyId?: string;
@@ -106,23 +106,47 @@ function visibility(actor: Actor): SQL {
       AND json_extract(d.data, '$.classification') = 'BO')`;
 }
 
+/** `CASE <subject> WHEN key THEN value … END` from a label table, lower-cased. */
+function caseOf(subject: SQL, table: Record<string, string>): SQL {
+  const whens = Object.entries(table).map(
+    ([key, label]) => sql` WHEN ${key} THEN ${label.toLowerCase()}`,
+  );
+  return sql`(CASE ${subject}${sql.join(whens, sql``)} END)`;
+}
+
+/** Spaces for the separators, as `sentenceCase` reads an identifier ("draft_saved"). */
+const spaced = (text: SQL) => sql`lower(replace(replace(${text}, '_', ' '), '.', ' '))`;
+
+/**
+ * Each row's action as the Audit page reads it (`auditActionLabel`), lower-cased, built in SQL
+ * from the same label tables. A search matches against it row by row, so it never has to read
+ * every stored action first.
+ */
+const ACTION_LABEL: SQL = (() => {
+  const { actions, entities, verbs } = AUDIT_LABEL_TABLES;
+  const dot = sql`instr(a.action, '.')`;
+  const entity = sql`substr(a.action, 1, ${dot} - 1)`;
+  const rest = sql`substr(a.action, ${dot} + 1)`;
+  // An unknown entity gives NULL here, so the whole action is read as words instead.
+  const known = sql`CASE WHEN ${dot} > 0 THEN ${caseOf(entity, entities)} || ' ' ||
+    coalesce(${caseOf(rest, verbs)}, ${spaced(rest)}) END`;
+  return sql`coalesce(${caseOf(sql`a.action`, actions)}, ${known}, ${spaced(sql`a.action`)})`;
+})();
+
 /**
  * The search words as a condition. They match the action as the page reads it ("Company
  * archived"), who did it, the reason, and the company's name for the actor's own companies only,
  * so a search never reveals another company's name on a row shared through its scope.
  */
-async function searchCondition(actor: Actor, q: string): Promise<SQL> {
+function searchCondition(actor: Actor, q: string): SQL {
   const words = q.trim().toLowerCase();
-  const actions = (await db.all<{ action: string }>(sql`SELECT DISTINCT action FROM audit_events`))
-    .map((r) => r.action)
-    .filter((action) => auditActionLabel(action).toLowerCase().includes(words));
   const parts = [
     sql`instr(lower(coalesce(a.reason, '')), ${words}) > 0`,
     sql`EXISTS (SELECT 1 FROM "user" su WHERE su.id = a.actor_id
       AND instr(lower(su.name), ${words}) > 0)`,
+    sql`instr(${ACTION_LABEL}, ${words}) > 0`,
   ];
   if ('system'.includes(words)) parts.push(sql`a.actor_id = 'system'`);
-  if (actions.length) parts.push(sql`a.action IN (${list(actions)})`);
   if (actor.companyIds.length)
     parts.push(sql`(a.company_id IN (${list(actor.companyIds)}) AND EXISTS (SELECT 1 FROM companies sc
       WHERE sc.id = a.company_id AND instr(lower(json_extract(sc.data, '$.name')), ${words}) > 0))`);
@@ -145,7 +169,7 @@ async function where(actor: Actor, f: AuditFilters): Promise<SQL> {
     if (date !== undefined && !isCalendarDate(date)) throw new DomainError('Choose valid dates.');
   if (f.from) parts.push(sql`a.created_at >= ${klDayStart(f.from)}`);
   if (f.to) parts.push(sql`a.created_at < ${klDayStart(f.to, 1)}`);
-  if (f.q?.trim()) parts.push(await searchCondition(actor, f.q));
+  if (f.q?.trim()) parts.push(searchCondition(actor, f.q));
   return sql.join(parts, sql` AND `);
 }
 
@@ -229,6 +253,16 @@ function decodeCursor(cursor: string): [number, string] {
   throw new DomainError('This page link is no longer valid. Start from the first page.');
 }
 
+/** The columns of a `Row`, read from `a` (the log) with its actor and company. */
+const COLUMNS = sql`a.id, a.created_at AS ms, a.actor_id AS actorId,
+      u.name AS actorName, a.company_id AS companyId,
+      json_extract(c.data, '$.name') AS companyName, a.action,
+      a.entity_type AS entityType, a.subject_id AS subjectId, a.reason, a.request_id AS requestId,
+      a.detail, a.scope_company_ids AS scopeCompanyIds,
+      CASE WHEN a.entity_type = 'person' THEN ${PERSON_CREATOR} END AS personCreatedBy`;
+const JOINS = sql`LEFT JOIN "user" u ON u.id = a.actor_id
+    LEFT JOIN companies c ON c.id = a.company_id`;
+
 async function select(actor: Actor, filters: AuditFilters, limit: number, cursor?: string) {
   const conditions = [await where(actor, filters)];
   if (cursor) {
@@ -236,18 +270,40 @@ async function select(actor: Actor, filters: AuditFilters, limit: number, cursor
     conditions.push(sql`(a.created_at < ${ms} OR (a.created_at = ${ms} AND a.id < ${id}))`);
   }
   return db.all<Row>(sql`
-    SELECT a.id, a.created_at AS ms, a.actor_id AS actorId,
-      u.name AS actorName, a.company_id AS companyId,
-      json_extract(c.data, '$.name') AS companyName, a.action,
-      a.entity_type AS entityType, a.subject_id AS subjectId, a.reason, a.request_id AS requestId,
-      a.detail, a.scope_company_ids AS scopeCompanyIds,
-      CASE WHEN a.entity_type = 'person' THEN ${PERSON_CREATOR} END AS personCreatedBy
+    SELECT ${COLUMNS}
     FROM audit_events a
-    LEFT JOIN "user" u ON u.id = a.actor_id
-    LEFT JOIN companies c ON c.id = a.company_id
+    ${JOINS}
     WHERE ${sql.join(conditions, sql` AND `)}
     ORDER BY a.created_at DESC, a.id DESC
     LIMIT ${limit}`);
+}
+
+/**
+ * One company's log, newest first, in one query and without a count: the company's own rows
+ * (through the company and time index) and the rows shared with it through their fixed scope,
+ * read through the same visibility rules as the Audit log. Up to `limit` rows; `truncated` says
+ * there were more.
+ */
+export async function companyLog(actor: Actor, companyId: string, limit: number) {
+  assertCapability(actor, 'view_audit');
+  assertCompany(actor, companyId);
+  const rows = db.all<Row>(sql`
+    SELECT ${COLUMNS}
+    FROM (
+      SELECT * FROM audit_events WHERE company_id = ${companyId}
+      UNION ALL
+      SELECT * FROM audit_events
+      WHERE (company_id IS NULL OR company_id <> ${companyId})
+        AND EXISTS (SELECT 1 FROM json_each(scope_company_ids) WHERE value = ${companyId})
+    ) a
+    ${JOINS}
+    WHERE ${visibility(actor)}
+    ORDER BY a.created_at DESC, a.id DESC
+    LIMIT ${limit + 1}`);
+  return {
+    entries: rows.slice(0, limit).map((r) => toView(actor, r)),
+    truncated: rows.length > limit,
+  };
 }
 
 async function countAudit(actor: Actor, filters: AuditFilters) {

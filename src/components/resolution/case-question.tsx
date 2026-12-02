@@ -6,7 +6,7 @@ import type { AnswerValue, Answers, PersonSnapshot, SignerRole } from '@/domain/
 import { formatDate, useWorkspace } from '@/components/workspace';
 import { Dropdown, Hint, Icon, Message, type DropdownOption } from '@/components/ui';
 import type { FormField, Issue } from './api';
-import { duplicateNameDetails } from './director-change';
+import { duplicateNameDetails } from '@/domain/resolution/director-change';
 import { NewPersonDrawer } from './new-person';
 
 /** A field's label with its explanation, if any, in a hint beside it rather than under the field. */
@@ -368,7 +368,7 @@ function OrderedPeople({
                 {name(id)}
               </span>
               <span className="reorder-controls">
-                <Hint text="Move up">
+                <Hint text={index === 0 ? 'Already first' : 'Move up'}>
                   <button
                     type="button"
                     className="quiet icon compact"
@@ -379,7 +379,7 @@ function OrderedPeople({
                     <Icon kind="arrow-up" />
                   </button>
                 </Hint>
-                <Hint text="Move down">
+                <Hint text={index === value.length - 1 ? 'Already last' : 'Move down'}>
                   <button
                     type="button"
                     className="quiet icon compact"

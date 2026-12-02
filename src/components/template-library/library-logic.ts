@@ -15,9 +15,16 @@ export function matchesSearch(term: string, ...words: (string | undefined | null
 /** One error sentence per field, keyed by the field's name. Empty when the form can be sent. */
 export type FormErrors = Record<string, string>;
 
-export function validateNewWording(form: { name: string; usageContexts: readonly string[] }) {
+export function validateNewWording(form: {
+  name: string;
+  usageContexts: readonly string[];
+  displayOrder?: string;
+}) {
   const errors: FormErrors = {};
   if (!form.name.trim()) errors.name = 'Enter a name for this wording.';
+  const order = form.displayOrder?.trim() ?? '';
+  if (order && !(Number.isInteger(Number(order)) && Number(order) >= 0))
+    errors.displayOrder = 'Enter a display order of 0 or more.';
   if (!form.usageContexts.length) errors.usageContexts = 'Choose where this wording is used.';
   return errors;
 }

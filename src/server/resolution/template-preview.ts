@@ -138,12 +138,12 @@ export async function previewTemplate(actor: Actor, input: unknown) {
         : [
             {
               key: 'placeholder',
-              name: 'Selected clauses',
+              name: 'Chosen wording',
               version: {
                 id: 'placeholder',
                 fields: [],
                 wordings: {
-                  [outputType.id]: [p('[The clauses chosen for the case appear here.]')],
+                  [outputType.id]: [p('[The wording chosen for the resolution appears here.]')],
                 },
               },
             },
@@ -185,7 +185,7 @@ export async function previewTemplate(actor: Actor, input: unknown) {
     title: `${compiled.resolved.title} (${SAMPLE_BANNER})`,
     layout: {
       ...compiled.resolved.layout,
-      header: [SAMPLE_BANNER, compiled.resolved.layout.header].filter(Boolean).join(' – '),
+      header: [SAMPLE_BANNER, compiled.resolved.layout.header].filter(Boolean).join(', '),
       headerRuns: [
         { text: SAMPLE_BANNER },
         ...(compiled.resolved.layout.headerRuns?.length

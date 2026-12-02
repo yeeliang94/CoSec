@@ -1,9 +1,12 @@
 'use client';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { roleOf } from '@/domain/model';
 import { nextReturn } from '@/domain/ar1/returns';
+import type { ReturnRow } from '@/server/ar1/returns';
+import { getJson } from '@/components/resolution/api';
+import { useLoad } from '@/components/resolution/use-load';
 import { currentDate, formatDate, useWorkspace } from '@/components/workspace';
 import {
   CutText,
@@ -26,7 +29,22 @@ export default function Companies() {
   const [query, setQuery] = useState('');
   const [opening, setOpening] = useState('');
   const [adding, setAdding] = useState(false);
-  const all = data?.companies ?? [];
+  // Sorted by name, so a new company takes its place in the list rather than where it was added.
+  const all = useMemo(
+    () => [...(data?.companies ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+    [data?.companies],
+  );
+  // Each company's earliest return not yet downloaded, so a lodged return never reads as overdue.
+  const returns = useLoad(() => getJson<{ returns: ReturnRow[] }>('/api/annual-returns'), []);
+  const due = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const r of returns.data?.returns ?? []) {
+      if (r.status === 'Downloaded') continue;
+      const known = map.get(r.companyId);
+      if (!known || r.dueDate < known) map.set(r.companyId, r.dueDate);
+    }
+    return map;
+  }, [returns.data]);
   const term = query.trim().toLowerCase();
   const companies = all.filter(
     (c) =>
@@ -118,9 +136,12 @@ export default function Companies() {
                 </thead>
                 <tbody>
                   {list.visible.map((company) => {
-                    const next = company.incorporationDate
-                      ? nextReturn(company.incorporationDate, today)
-                      : null;
+                    const next =
+                      due.get(company.id) ??
+                      (company.incorporationDate && !returns.data
+                        ? nextReturn(company.incorporationDate, today)?.dueDate
+                        : undefined);
+                    const overdue = Boolean(next && next < today);
                     return (
                       <tr key={company.id}>
                         <td className="name">
@@ -130,7 +151,10 @@ export default function Companies() {
                         </td>
                         <td className="tabular">{company.registrationNumber}</td>
                         <td>{company.verification}</td>
-                        <td>{next ? formatDate(next.dueDate) : ''}</td>
+                        <td className={overdue ? 'tabular danger' : 'tabular'}>
+                          {next ? formatDate(next) : ''}
+                          {overdue ? <span className="sr-only"> (overdue)</span> : null}
+                        </td>
                       </tr>
                     );
                   })}
@@ -147,7 +171,11 @@ export default function Companies() {
                       setOpening('');
                     }}
                   >
-                    Clear search
+                    {query && opening
+                      ? 'Clear search and filter'
+                      : query
+                        ? 'Clear search'
+                        : 'Clear filter'}
                   </button>
                 }
               >

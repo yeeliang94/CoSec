@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useId, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { Company } from '@/domain/model';
 import type { CompanyProfile } from '@/domain/resolution/model';
 import {
@@ -17,12 +18,14 @@ import {
 } from '@/domain/ar1/company';
 import { COMPANY_STATUSES, COMPANY_TYPES, ORIGINS } from '@/domain/ar1/mtool-lists';
 import { currentDate, formatDate } from '@/components/workspace';
+import { industryLabel } from '@/domain/company';
 import { getJson, newRequestId, postJson } from '@/components/resolution/api';
 import { useAction } from '@/components/resolution/use-action';
 import { AddressFields } from '@/components/address-fields';
 import {
   Drawer,
   Dropdown,
+  ErrorList,
   Field,
   Message,
   Pair,
@@ -35,7 +38,9 @@ type Values = Record<CompanyParticularKey, string>;
 const emptyValues = () => Object.fromEntries(COMPANY_PARTICULAR_KEYS.map((k) => [k, ''])) as Values;
 const addressFrom = (values: Values, group: CompanyAddressGroup): Address =>
   Object.fromEntries(PARTS.map((p) => [p, values[companyAddressKey(group, p)]])) as Address;
-const fixCount = (n: number) => `Fix the ${n} ${n === 1 ? 'item' : 'items'} above first`;
+
+/** mTool's capitals as a sentence: "Management consultancy activities". */
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).toLowerCase();
 
 /** MSIC code with its description, looked up from the server's copy of mTool's list. */
 export function useMsicDescription(code: string) {
@@ -44,7 +49,7 @@ export function useMsicDescription(code: string) {
     if (!code) return;
     let live = true;
     getJson<{ description: string | null }>('/api/msic?code=' + encodeURIComponent(code))
-      .then((r) => live && setDescription(r.description))
+      .then((r) => live && setDescription(r.description ? sentence(r.description) : null))
       .catch(() => live && setDescription(null));
     return () => {
       live = false;
@@ -95,7 +100,7 @@ function MsicInput({
           placeholder="Code or words"
           onChange={(event) => {
             const text = event.target.value;
-            const picked = results.find((r) => `${r.code} ${r.description}` === text);
+            const picked = results.find((r) => `${r.code} ${sentence(r.description)}` === text);
             onChange(picked ? picked.code : (text.trim().split(' ')[0] ?? ''));
             setQuery(text);
           }}
@@ -103,7 +108,7 @@ function MsicInput({
       </Field>
       <datalist id={listId}>
         {results.map((r) => (
-          <option key={r.code} value={`${r.code} ${r.description}`} />
+          <option key={r.code} value={`${r.code} ${sentence(r.description)}`} />
         ))}
       </datalist>
     </>
@@ -137,7 +142,7 @@ export function CompanyParticularsEdit({
   companyId: string;
   profile: CompanyProfile;
   /** The address and activity typed in New company, offered where particulars are empty. */
-  opening?: Pick<Company, 'address' | 'activity'>;
+  opening?: Pick<Company, 'address' | 'activity' | 'industry'>;
   onSaved: () => Promise<void>;
   onClose: () => void;
   missing?: readonly CompanyParticularKey[];
@@ -157,13 +162,36 @@ export function CompanyParticularsEdit({
   // block Save for someone who opened the drawer for another field.
   const registeredEmpty = PARTS.every((p) => !form[companyAddressKey('registered', p)]);
   const openingAddress = registeredEmpty ? addressFromOpening(opening?.address) : null;
-  const openingActivity = !form.natureOfBusiness ? opening?.activity?.trim() : '';
+  // The activity typed in New company, or else the industry chosen there.
+  const openingActivity = !form.natureOfBusiness
+    ? opening?.activity?.trim() || (opening?.industry ? industryLabel(opening.industry) : '')
+    : '';
   const [effectiveDate, setEffectiveDate] = useState(initialDate);
   const [reason, setReason] = useState('');
   const changes = COMPANY_PARTICULAR_KEYS.filter((k) => form[k].trim() !== initial[k].trim());
   // MSIC codes are checked on the server, which holds mTool's list.
   const issues = validateCompanyParticulars(form, () => true);
-  const issue = (key: CompanyParticularKey) => issues.find((i) => i.key === key)?.message;
+  // A problem shows under its field once that field was changed, or after the person asked to
+  // see them (the list at the top, or the Save button's hint): never on a field not yet touched.
+  const [checked, setChecked] = useState(false);
+  const shown = (key: string) =>
+    checked ||
+    form[key as CompanyParticularKey]?.trim() !== initial[key as CompanyParticularKey]?.trim();
+  const issue = (key: CompanyParticularKey) =>
+    shown(key) ? issues.find((i) => i.key === key)?.message : undefined;
+  // The same problems listed at the top of this long form, each going to its field.
+  const goTo = (message: string) => () => {
+    flushSync(() => setChecked(true));
+    const text = Array.from(
+      document.getElementById(formId)?.querySelectorAll('.err-text') ?? [],
+    ).find((p) => p.textContent === message);
+    const control = text
+      ?.closest('.field')
+      ?.querySelector<HTMLElement>('input, textarea, .dd-btn, button');
+    control?.focus();
+    control?.scrollIntoView({ block: 'center' });
+  };
+  const problems = issues.map((i) => ({ key: i.key, text: i.message, onSelect: goTo(i.message) }));
   const dirty = Boolean(changes.length || reason || effectiveDate !== initialDate);
   const lateDate = Boolean(asAt && effectiveDate && effectiveDate > asAt);
   const set = (key: CompanyParticularKey) => (value: string) =>
@@ -201,7 +229,9 @@ export function CompanyParticularsEdit({
       value={addressFrom(form, group)}
       countries={countries}
       missing={missing.some((k) => k.startsWith(group))}
-      problems={addressProblems(addressFrom(form, group))}
+      problems={addressProblems(addressFrom(form, group)).filter((p) =>
+        shown(companyAddressKey(group, p.part)),
+      )}
       onChange={(next) =>
         setForm((f) => ({
           ...f,
@@ -229,7 +259,7 @@ export function CompanyParticularsEdit({
           form={formId}
           label={saveLabel}
           pending={edit.pending}
-          blocked={issues.length ? fixCount(issues.length) : undefined}
+          problems={problems}
           onClose={onClose}
         />
       }
@@ -261,6 +291,7 @@ export function CompanyParticularsEdit({
         }}
       >
         <SaveError error={edit.error} />
+        <ErrorList items={problems} />
         <Group title="Company">
           {select('origin', 'Origin', ORIGINS)}
           {select('status', 'Status of company', COMPANY_STATUSES)}
@@ -316,7 +347,9 @@ export function CompanyParticularsEdit({
                 </button>
               }
             >
-              Description typed in New company
+              {opening?.activity?.trim()
+                ? 'Description typed in New company'
+                : 'Industry chosen in New company'}
             </Message>
           ) : null}
           <Field label="Description">

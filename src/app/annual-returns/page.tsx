@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import type { ReturnRow } from '@/server/ar1/returns';
 import { roleOf } from '@/domain/model';
 import { useWorkspace } from '@/components/workspace';
@@ -16,17 +17,54 @@ import {
   LoadLine,
 } from '@/components/ui';
 import { ReturnTable } from '@/components/returns/return-list';
+import { replaceParams } from '@/components/returns/address';
 
 const TABS = ['Open', 'Downloaded'] as const;
 /** Search appears only on a list longer than this (DESIGN.md Grouping 4). */
 const SEARCH_FROM = 10;
 
+type Tab = (typeof TABS)[number];
+
 export default function AnnualReturnsPage() {
-  const { data } = useWorkspace();
-  const [tab, setTab] = useState<(typeof TABS)[number]>('Open');
-  const [query, setQuery] = useState('');
+  return (
+    <Suspense fallback={<PageHeader title="Annual returns" />}>
+      <AnnualReturns />
+    </Suspense>
+  );
+}
+
+function AnnualReturns() {
+  const workspace = useWorkspace();
+  const { data } = workspace;
+  // The tab and the search are in the address, so reload and Back return to them (QA3 C4).
+  const params = useSearchParams();
+  const [tab, setTabState] = useState<Tab>(() =>
+    params.get('tab') === 'downloaded' ? 'Downloaded' : 'Open',
+  );
+  const [query, setQueryState] = useState(() => params.get('q') ?? '');
+  const setTab = (next: Tab) => {
+    setTabState(next);
+    replaceParams({ tab: next === 'Open' ? null : 'downloaded' });
+  };
+  const setQuery = (next: string) => {
+    setQueryState(next);
+    replaceParams({ q: next.trim() ? next : null });
+  };
   const load = useLoad(() => getJson<{ returns: ReturnRow[] }>('/api/annual-returns'), []);
-  if (!data) return null;
+  // The heading shows at once; one muted line stands for the list while it loads (QA3 D7).
+  if (!data)
+    return (
+      <div className="ar-listpage">
+        <PageHeader title="Annual returns" />
+        <LoadLine
+          className="ar-loading"
+          loading={workspace.loading}
+          error={workspace.error}
+          reload={() => void workspace.refresh()}
+          label="annual returns"
+        />
+      </div>
+    );
   if (hasNoCompanyAccess(data.actor))
     return (
       <div className="ar-listpage">

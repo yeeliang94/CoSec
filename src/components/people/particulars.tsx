@@ -1,5 +1,7 @@
 'use client';
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
+import { placeName } from '@/components/address-fields';
 import {
   PARTICULAR_KEYS,
   type AddressGroup,
@@ -28,10 +30,11 @@ import { entryAt } from '@/domain/resolution/records';
 import { currentDate, formatDate } from '@/components/workspace';
 import { newRequestId, postJson } from '@/components/resolution/api';
 import { ActionFeedback, useAction } from '@/components/resolution/use-action';
-import { canLeaveEditing } from '@/components/edit-guard';
 import {
   Drawer,
+  DrawerActions,
   Dropdown,
+  ErrorList,
   Facts,
   Field,
   Hint,
@@ -259,13 +262,29 @@ export function ParticularsEdit({
   const dirty = Boolean(changes.length || reason || effectiveDate !== initialDate);
   const lateDate = Boolean(asAt && effectiveDate && effectiveDate > asAt);
   const set = (key: ParticularKey) => (value: string) => setForm((f) => ({ ...f, [key]: value }));
-  const blockers = issues.filter((i) => i.severity === 'error').length;
+  // A problem shows under its field once that field was changed, or after the person asked to
+  // see them (the list at the top, or the Save button's hint): never on a field not yet touched.
+  const [checked, setChecked] = useState(false);
+  const shown = (key: ParticularKey) => checked || form[key].trim() !== initial[key].trim();
+  const errors = issues.filter((i) => i.severity === 'error');
+  const goTo = (key: ParticularKey) => () => {
+    flushSync(() => setChecked(true));
+    const control = document
+      .querySelector(`#person-particulars .pk-${key}`)
+      ?.querySelector<HTMLElement>('input, textarea, .dd-btn');
+    control?.focus();
+    control?.scrollIntoView({ block: 'center' });
+  };
+  const problems = errors.map((i) => ({ key: i.key, text: i.message, onSelect: goTo(i.key) }));
+  // States, countries and nationalities read as people write them; mTool's capitals are stored.
+  const optionLabel = (key: ParticularKey, option: string) =>
+    /(State|Country)$|^nationality$/.test(key) ? placeName(option) : option;
   const input = (key: ParticularKey, label = particularLabel(key, kind)) => {
     const options = particularOptions(key, kind);
     const value = form[key];
     const onChange = set(key);
     const empty = missing.includes(key) && !value.trim();
-    const issue = issues.find((i) => i.key === key);
+    const issue = shown(key) ? issues.find((i) => i.key === key) : undefined;
     const control = options ? (
       <Dropdown
         value={value}
@@ -277,8 +296,8 @@ export function ParticularsEdit({
           // A chosen value can be cleared again.
           ...(value ? [{ value: '', label: 'None' }] : []),
           // A stored value outside the list stays visible so it is not lost silently.
-          ...(value && !options.includes(value) ? [{ value, label: value }] : []),
-          ...options.map((option) => ({ value: option, label: option })),
+          ...(value && !options.includes(value) ? [{ value, label: optionLabel(key, value) }] : []),
+          ...options.map((option) => ({ value: option, label: optionLabel(key, option) })),
         ]}
       />
     ) : (
@@ -295,6 +314,7 @@ export function ParticularsEdit({
     return (
       <Field
         key={key}
+        className={`pk-${key}`}
         label={label}
         error={issue?.severity === 'error' ? issue.message : undefined}
       >
@@ -327,31 +347,18 @@ export function ParticularsEdit({
     );
   };
   const groups = addressGroups(scope, form);
-  const close = async () => {
-    if (await canLeaveEditing()) onClose();
-  };
-  const save = (
-    <button className="primary" form="person-particulars" disabled={edit.pending || blockers > 0}>
-      {saveLabel}
-    </button>
-  );
   return (
     <Drawer
       title={title}
       onClose={onClose}
       footer={
-        <>
-          <button type="button" onClick={() => void close()}>
-            Cancel
-          </button>
-          {blockers ? (
-            <Hint text={`Fix the ${blockers} ${blockers === 1 ? 'item' : 'items'} above first`}>
-              {save}
-            </Hint>
-          ) : (
-            save
-          )}
-        </>
+        <DrawerActions
+          form="person-particulars"
+          label={saveLabel}
+          pending={edit.pending}
+          problems={problems}
+          onClose={onClose}
+        />
       }
     >
       <form
@@ -385,6 +392,7 @@ export function ParticularsEdit({
         }}
       >
         <ActionFeedback error={edit.error} status="" conflict={edit.conflict} />
+        <ErrorList items={problems} />
         {scope.organisation ? (
           <Group title="Organisation">
             <Pair>

@@ -60,6 +60,8 @@
   min-height: 0;
   overflow-y: auto;
   scrollbar-gutter: stable;
+  /* Room between the fields and a scrollbar, which macOS draws over the content */
+  padding-right: 8px;
   padding-bottom: 24px;
 }
 .case-pane-body [hidden] {
@@ -129,10 +131,10 @@
 .case-pane .question fieldset {
   margin: 0;
 }
-.case-pane .question .field label .hint-host,
-.case-pane .question legend .hint-host,
-.bound-value .fl .hint-host {
-  margin-left: 4px;
+.case-pane .question .field label :is(.hint-host, .hint-icon),
+.case-pane .question legend :is(.hint-host, .hint-icon),
+.bound-value .fl :is(.hint-host, .hint-icon) {
+  margin-left: 8px;
   vertical-align: middle;
 }
 .case-pane .question fieldset.choices > label.check {
@@ -181,6 +183,20 @@
 .ordered-list > li > .cut::before {
   content: counter(person) '. ';
   color: var(--muted);
+}
+/* "Add a person" fills the panel like every other field in the stack */
+.ordered-people > .dd {
+  display: block;
+  width: 100%;
+}
+/* Move up, Move down and Remove: 28px icon buttons, 4px apart, on the Wording and Signers steps */
+.case-pane .reorder-controls {
+  gap: 4px;
+}
+.case-pane .reorder-controls .quiet {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
 }
 .ordered-list .reorder-controls {
   display: flex;
@@ -313,6 +329,16 @@
 .version-table th:nth-child(4) {
   width: 44px;
 }
+/* A version downloads, so it reads as a link rather than as a bold record name. */
+.version-table td a.version-download {
+  font-weight: 400;
+  text-decoration-line: underline;
+  text-decoration-color: var(--control-line);
+  text-underline-offset: 3px;
+}
+.version-table td a.version-download:hover {
+  text-decoration-color: currentColor;
+}
 .case-family-title {
   margin: 0 0 16px;
 }
@@ -350,28 +376,33 @@
 .case-preview-bar {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: 8px 16px;
   min-height: 24px;
   padding: 0 32px;
 }
 .case-preview-bar h2 {
   margin: 0;
 }
+/* At a larger text size the tools move under the count rather than run into it. */
 .case-preview-gaps {
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-width: 0;
+  white-space: nowrap;
   color: var(--muted);
 }
 .case-preview-gaps .link {
   margin-left: 8px;
 }
 .case-preview-tools {
+  flex: none;
   margin-left: auto;
   display: inline-flex;
   gap: 16px;
+  white-space: nowrap;
 }
 .case-preview-page {
   flex: 1;

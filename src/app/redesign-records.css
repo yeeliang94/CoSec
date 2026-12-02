@@ -77,9 +77,12 @@
 .company-form > .msg {
   margin-bottom: 24px;
 }
-.company-form > .sec + .add-row,
-.company-form > .add-row + .sec {
+.company-form > .sec + .add-row {
   margin-top: 16px;
+}
+/* The next group after an add link is a new section: 32px, like any section. */
+.company-form > .add-row + .sec {
+  margin-top: 32px;
 }
 .company-form > .check + .sec {
   margin-top: 16px;
@@ -114,4 +117,27 @@
   display: inline-flex;
   align-items: center;
   min-height: 36px;
+}
+
+/* New company: the steps on the left of the drawer body, the buttons in the drawer's action bar */
+.guided-foot {
+  display: contents;
+}
+.drawer-body .guided-form {
+  padding-bottom: 0;
+}
+
+/* Other directorships drawer: compact 28px controls in the rows, dates wide enough for a year */
+.directorships-edit .directorship-date-col {
+  width: calc(144px * var(--scale, 1) + 32px);
+}
+.directorships-edit td.ctl > input {
+  min-height: 28px;
+  height: 28px;
+  padding: 0 8px;
+}
+
+/* Companies list: an overdue annual return is the one red status */
+.companies-list td.danger {
+  color: var(--danger);
 }

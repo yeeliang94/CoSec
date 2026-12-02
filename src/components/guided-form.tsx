@@ -1,7 +1,8 @@
 'use client';
 import { useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
-import { flushSync } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { formatDate } from './workspace';
+import { StepList } from './ui';
 
 type Step = { title: string; content: ReactNode };
 type SummaryRow = { label: string; value: string };
@@ -63,15 +64,19 @@ export function GuidedForm({
   children,
   onSubmit,
   className,
+  footer,
   ...props
 }: Omit<ComponentProps<'form'>, 'onSubmit'> & {
   steps: Step[];
   submitLabel: string;
   pending: boolean;
   secondaryAction?: ReactNode;
+  /** A drawer's action bar: the buttons go there (Cancel, Back, then the primary). */
+  footer?: HTMLElement | null;
   onSubmit: NonNullable<ComponentProps<'form'>['onSubmit']>;
 }) {
   const id = useId();
+  const formId = `guided-${id.replace(/:/g, '')}`;
   const form = useRef<HTMLFormElement>(null);
   const [active, setActive] = useState(0);
   const [summary, setSummary] = useState<Summary>([]);
@@ -84,10 +89,11 @@ export function GuidedForm({
       for (let index = 0; index < target; index++) {
         const invalid = Array.from(
           panels[index].querySelectorAll<Control>('input, select, textarea'),
-        ).find((control) => !control.disabled && !control.checkValidity());
-        if (invalid) {
+        ).filter((control) => !control.disabled && !control.checkValidity());
+        if (invalid.length) {
           flushSync(() => setActive(index));
-          invalid.reportValidity();
+          // Every wrong field on the step gets its sentence; focus goes to the first.
+          for (const control of [...invalid].reverse()) control.reportValidity();
           return false;
         }
       }
@@ -100,10 +106,41 @@ export function GuidedForm({
     form.current.querySelector<HTMLElement>(`#${CSS.escape(id + '-heading-' + target)}`)?.focus();
     return true;
   }
+  const actions = (
+    <>
+      {footer ? secondaryAction : null}
+      {active > 0 ? (
+        <button type="button" onClick={() => move(active - 1)}>
+          Back
+        </button>
+      ) : null}
+      <button
+        type="submit"
+        form={formId}
+        className="primary"
+        disabled={pending}
+        onClick={(event) => {
+          // "Review details" becomes the final button in place, so the second click of a
+          // double-click must not count as confirming the Review step.
+          if (active === review && event.detail > 1) event.preventDefault();
+        }}
+      >
+        {pending
+          ? 'Saving…'
+          : active === review
+            ? submitLabel
+            : active === review - 1
+              ? 'Review details'
+              : 'Continue'}
+      </button>
+      {footer ? null : secondaryAction}
+    </>
+  );
   return (
     <form
       {...props}
       ref={form}
+      id={formId}
       className={`guided-form ${className || ''}`}
       noValidate
       inert={pending}
@@ -128,21 +165,12 @@ export function GuidedForm({
         onSubmit(event);
       }}
     >
-      <nav className="guided-steps" aria-label="Form steps">
-        <ol>
-          {titles.map((title, index) => (
-            <li key={title}>
-              <button
-                type="button"
-                aria-current={active === index ? 'step' : undefined}
-                onClick={() => move(index)}
-              >
-                <span aria-hidden="true">{index + 1}.</span> {title}
-              </button>
-            </li>
-          ))}
-        </ol>
-      </nav>
+      <StepList
+        ariaLabel="Form steps"
+        steps={titles.map((title, index) => ({ id: String(index), label: title }))}
+        current={String(active)}
+        onSelect={(index) => move(Number(index))}
+      />
       <div className="guided-content">
         {steps.map((step, index) => (
           <section
@@ -192,32 +220,7 @@ export function GuidedForm({
           </div>
         </section>
         {children}
-        <div className="actions">
-          {active > 0 ? (
-            <button type="button" onClick={() => move(active - 1)}>
-              Back
-            </button>
-          ) : null}
-          <button
-            type="submit"
-            className="primary"
-            disabled={pending}
-            onClick={(event) => {
-              // "Review details" becomes the final button in place, so the second click of a
-              // double-click must not count as confirming the Review step.
-              if (active === review && event.detail > 1) event.preventDefault();
-            }}
-          >
-            {pending
-              ? 'Saving…'
-              : active === review
-                ? submitLabel
-                : active === review - 1
-                  ? 'Review details'
-                  : 'Continue'}
-          </button>
-          {secondaryAction}
-        </div>
+        {footer ? createPortal(actions, footer) : <div className="actions">{actions}</div>}
       </div>
     </form>
   );

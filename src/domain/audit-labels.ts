@@ -1,3 +1,5 @@
+import type { RelationshipRole } from './resolution/model';
+
 /**
  * Readable labels for stored audit actions, shared by the Audit page and the server's search over
  * the whole log.
@@ -39,10 +41,13 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   'person.particulars_upgraded': 'Particulars converted to mTool wording',
   'relationship.appointment_set': 'Director designation recorded',
 };
-/** Past-tense wording for imperative action names such as "save_answers". */
-const AUDIT_VERBS: Record<string, string> = {
+/**
+ * Past-tense wording for the verb part of an action ("save_answers"). The one verb table: the
+ * Audit log, its search and a company's History all read it.
+ */
+export const AUDIT_VERBS: Record<string, string> = {
   save_answers: 'answers saved',
-  set_selection: 'wording selection changed',
+  set_selection: 'wording changed',
   set_citation: 'citation changed',
   set_capacity: 'capacity changed',
   set_custom: 'custom value recorded',
@@ -56,15 +61,36 @@ const AUDIT_VERBS: Record<string, string> = {
   archive: 'archived',
   create: 'created',
   update: 'updated',
-  update_details: 'details updated',
+  update_details: 'details changed',
   add: 'added',
   end: 'ended',
   add_step: 'step added',
-  update_step: 'step updated',
+  update_step: 'step changed',
   resolution_attached: 'resolution attached',
   document_generated: 'document generated',
+  family_created: 'document started',
   read: 'viewed',
 };
+
+/** A role's name as the app writes it everywhere: tables, dropdowns and History lines. */
+export const ROLE_NAMES: Record<RelationshipRole, string> = {
+  director: 'Director',
+  member: 'Member (shareholder)',
+  secretary: 'Secretary',
+  manager: 'Manager',
+  auditor: 'Auditor',
+  other: 'Other',
+};
+
+/**
+ * The label tables as plain data, for the server's search: it turns them into one SQL expression
+ * so a search never has to read every stored action first.
+ */
+export const AUDIT_LABEL_TABLES = {
+  actions: AUDIT_ACTION_LABELS,
+  entities: AUDIT_ENTITY_LABELS,
+  verbs: AUDIT_VERBS,
+} as const;
 
 /** Turns an identifier such as "draft_saved" or "fullName" into sentence case. */
 export function sentenceCase(text: string) {

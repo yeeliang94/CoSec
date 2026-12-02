@@ -3,10 +3,9 @@
  * telling apart people with the same name, spotting a date before the chosen director's
  * appointment, and reading the register change a completed resolution records.
  */
-import type { AnswerValue, PersonSnapshot, ResolutionCase } from '@/domain/resolution/model';
-import type { FormField, FormModel } from '@/domain/resolution/form';
+import type { AnswerValue, PersonSnapshot, ResolutionCase } from './model';
+import type { FormField, FormModel } from './form';
 
-/** What the People records add when a snapshot carries no identity or email particulars. */
 /**
  * A short muted detail that tells one person from another: the end of their ID, else an email
  * (their service email, else their People record's).
@@ -171,6 +170,12 @@ export function directorChangeOf(
   }
   return null;
 }
+
+/** What a completed director resolution changed, and whether the company's register shows it. */
+export type RegisterStatus = {
+  change: Omit<DirectorChange, 'choices'> | null;
+  matches: boolean;
+};
 
 /** The register rows the check needs (the company relationships list). */
 export type RegisterRow = {

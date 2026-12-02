@@ -20,6 +20,7 @@ export function SectionG({ view, onSaved }: { view: ReturnView; onSaved: () => P
   ) => (
     <Field key={key} label={label}>
       <Dropdown
+        id={`ar-answer-${key}`}
         options={options(YES_NO)}
         placeholder="Select an answer"
         value={cert[key] ?? ''}
@@ -37,6 +38,7 @@ export function SectionG({ view, onSaved }: { view: ReturnView; onSaved: () => P
   ) => (
     <Field key={key} label={label}>
       <Dropdown
+        id={`ar-answer-${key}`}
         options={options(list)}
         placeholder={placeholder}
         value={cert[key] ?? ''}
@@ -83,13 +85,15 @@ export function SectionG({ view, onSaved }: { view: ReturnView; onSaved: () => P
               BO_EXEMPT_CATEGORIES,
             )
           : null}
+        {/* The answer from the directors' records shows whole in the field; where it comes from is
+            in the label, so the field never cuts it (QA3 P3). */}
         {choose(
           'nomineeStatus',
-          '(h) Status relating to directors',
+          view.data.g.nomineeStatus && !cert.nomineeStatus
+            ? "(h) Status relating to directors, from the directors' records"
+            : '(h) Status relating to directors',
           NOMINEE_STATUSES,
-          view.data.g.nomineeStatus
-            ? `From the directors' records: ${view.data.g.nomineeStatus}`
-            : 'Select an answer',
+          view.data.g.nomineeStatus || 'Select an answer',
         )}
         <ActionResult action={action} />
         <div className="btnrow">

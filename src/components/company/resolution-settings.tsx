@@ -80,8 +80,8 @@ export function CompanyResolutionSettings({ companyId }: { companyId: string }) 
         <>
           <DatedSection
             title="Constitution citations"
-            nameHeader="Citation"
-            valueHeader="Current wording"
+            nameHeader="Authority"
+            valueHeader="Citation"
             canEdit={canEdit}
             entries={CITATION_KEYS.map((key) => ({
               key,
@@ -95,7 +95,7 @@ export function CompanyResolutionSettings({ companyId }: { companyId: string }) 
             <DatedSection
               title="Company custom values"
               nameHeader="Field"
-              valueHeader="Current value"
+              valueHeader="Value"
               canEdit={canEdit}
               entries={fields.map((definition) => ({
                 key: definition.id,
@@ -185,8 +185,8 @@ function DatedSection({
                 <td className="name">
                   <CutText text={entry.label} />
                 </td>
-                <td>
-                  <CutText text={value} />
+                <td className={value ? undefined : 'muted'}>
+                  <CutText text={value || 'Not set'} />
                 </td>
                 <td className="ctl">
                   <div className="cellrow">

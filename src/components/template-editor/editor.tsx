@@ -269,7 +269,19 @@ export function TemplateEditor({
         if (!editor) return;
         // Focus synchronously so typing continues in the canvas, not on the clicked button.
         editor.view.focus();
-        editor.chain().insertContent({ type: 'field', attrs: { fieldId, property } }).run();
+        const field = { type: 'field', attrs: { fieldId, property } };
+        const { selection } = editor.state;
+        // A selected part (a wording slot, a signature block, another field) is never replaced:
+        // the field goes in just after it, in a paragraph of its own after a block.
+        if (selection instanceof NodeSelection) {
+          const block = selection.node.isBlock;
+          editor
+            .chain()
+            .insertContentAt(selection.to, block ? { type: 'paragraph', content: [field] } : field)
+            .run();
+          return;
+        }
+        editor.chain().insertContent(field).run();
       },
       updateNode,
       setChipKind,

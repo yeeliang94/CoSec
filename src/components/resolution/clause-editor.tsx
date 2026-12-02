@@ -9,7 +9,7 @@ import {
   type UsageContext,
 } from '@/domain/resolution/model';
 import { useDocumentTitle, useWorkspace } from '@/components/workspace';
-import { BackLink, Dropdown, Field, Pair, LoadLine } from '@/components/ui';
+import { BackLink, Dropdown, Field, Pair, LoadLine, RecordUnavailable } from '@/components/ui';
 import {
   TemplateEditor,
   type SelectionContext,
@@ -53,6 +53,8 @@ const SIDE_TABS: { key: SideTab; label: string }[] = [
 
 export function ClauseEditor({ id }: { id: string }) {
   const page = useTemplateVersion('clause', id);
+  if (!page.state && page.unavailable)
+    return <RecordUnavailable kind="template" listHref="/templates" listLabel="Templates" />;
   if (!page.state)
     return (
       <div className="tb-loading">
@@ -300,9 +302,7 @@ function ClauseWorkbench({ page }: { page: ReturnType<typeof useTemplateVersion<
                 }}
               >
                 {type.name}
-                {!draft.wordings[type.id]?.length ? (
-                  <span className="metadata">, no wording</span>
-                ) : null}
+                {!draft.wordings[type.id]?.length ? ', no wording' : ''}
               </button>
             ))}
           </div>

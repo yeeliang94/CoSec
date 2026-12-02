@@ -43,7 +43,7 @@ export type ConvertIssue = {
  * Tiptap rejects the whole document when it meets a node its clause schema lacks, which would
  * open the editor blank; the placeholder keeps the problem visible and removable instead.
  */
-export const UNSUPPORTED_IN_CLAUSE = 'Unsupported in wording — remove: ';
+export const UNSUPPORTED_IN_CLAUSE = 'Unsupported in wording, remove: ';
 
 const MARK_ORDER: Mark[] = ['bold', 'italic', 'underline', 'strike'];
 const BORDERS: TableBorder[] = ['grid', 'none', 'outer'];

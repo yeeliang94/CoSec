@@ -75,6 +75,7 @@ export function FilingStep({ view, onSaved }: { view: ReturnView; onSaved: () =>
           {needsDeclaration(application) ? (
             <Field label="Statutory declaration for rectification">
               <textarea
+                id="ar-answer-rectificationDeclaration"
                 maxLength={2000}
                 value={declaration}
                 onChange={(e) => setDeclaration(e.target.value)}
@@ -83,12 +84,18 @@ export function FilingStep({ view, onSaved }: { view: ReturnView; onSaved: () =>
           ) : null}
           {needsCourtOrder(application) ? (
             <Field label="Court order reference">
-              <input maxLength={200} value={court} onChange={(e) => setCourt(e.target.value)} />
+              <input
+                id="ar-answer-courtOrderReference"
+                maxLength={200}
+                value={court}
+                onChange={(e) => setCourt(e.target.value)}
+              />
             </Field>
           ) : null}
           {isPublic ? (
             <Field label="Shares quoted on a stock exchange">
               <Dropdown
+                id="ar-answer-sharesQuoted"
                 options={YES_NO}
                 value={quoted}
                 onChange={setQuoted}

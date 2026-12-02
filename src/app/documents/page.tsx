@@ -1,5 +1,6 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { CutLink } from '@/components/people/cut-link';
 import { useWorkspace, formatDay, request } from '@/components/workspace';
 import {
@@ -18,7 +19,9 @@ import {
   hasNoCompanyAccess,
   useShowMore,
   Icon,
+  LoadLine,
 } from '@/components/ui';
+import { replaceParams } from '@/components/returns/address';
 import { roleOf } from '@/domain/model';
 import { canLeaveEditing } from '@/components/edit-guard';
 import {
@@ -35,10 +38,29 @@ import {
 const FILTER_FROM = 10;
 const ACCEPT = '.pdf,.png,.jpg,.jpeg,.txt';
 
-export default function Documents() {
-  const { data } = useWorkspace();
-  const [query, setQuery] = useState('');
-  const [companyId, setCompanyId] = useState('');
+export default function DocumentsPage() {
+  return (
+    <Suspense fallback={<PageHeader title="Documents" />}>
+      <Documents />
+    </Suspense>
+  );
+}
+
+function Documents() {
+  const workspace = useWorkspace();
+  const { data } = workspace;
+  // The search and the company filter are in the address, so reload and Back keep them (QA3 C4).
+  const params = useSearchParams();
+  const [query, setQueryState] = useState(() => params.get('q') ?? '');
+  const [companyId, setCompanyState] = useState(() => params.get('company') ?? '');
+  const setQuery = (next: string) => {
+    setQueryState(next);
+    replaceParams({ q: next.trim() ? next : null });
+  };
+  const setCompanyId = (next: string) => {
+    setCompanyState(next);
+    replaceParams({ company: next || null });
+  };
   const [sort, setSort] = useState<DocumentSort>(DEFAULT_DOCUMENT_SORT);
   const [uploading, setUploading] = useState(false);
   const [result, setResult] = useState<{ key: number; text: string } | null>(null);
@@ -61,7 +83,29 @@ export default function Documents() {
     [all, companyId, companies, query, sort],
   );
   const list = useShowMore(listed);
-  if (!data) return null;
+  // Company filter choices read A to Z (QA3 P4).
+  const companyOptions = useMemo(
+    () =>
+      [...(data?.companies ?? [])]
+        .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }))
+        .map((c) => ({ value: c.id, label: c.name })),
+    [data?.companies],
+  );
+  // The heading shows at once; one muted line stands for the list while it loads (QA3 D7).
+  if (!data)
+    return (
+      <>
+        <PageHeader title="Documents" />
+        <div className="documents-body">
+          <LoadLine
+            loading={workspace.loading}
+            error={workspace.error}
+            reload={() => void workspace.refresh()}
+            label="documents"
+          />
+        </div>
+      </>
+    );
   const canUpload = data.actor.capabilities.includes('prepare_job') && data.companies.length > 0;
   const upload = canUpload ? (
     <button type="button" className="link" onClick={() => setUploading(true)}>
@@ -122,10 +166,7 @@ export default function Documents() {
                 setCompanyId(value);
                 list.reset();
               },
-              options: [
-                { value: '', label: 'All companies' },
-                ...data.companies.map((c) => ({ value: c.id, label: c.name })),
-              ],
+              options: [{ value: '', label: 'All companies' }, ...companyOptions],
             }}
           />
         ) : null}
@@ -161,16 +202,16 @@ export default function Documents() {
         ) : filtering ? (
           <Empty
             action={
-              <button
-                type="button"
-                className="link"
-                onClick={() => {
-                  setQuery('');
-                  setCompanyId('');
-                }}
-              >
-                Clear search
-              </button>
+              // Clears only what its words name: the search, or else the company (QA3 P5).
+              query.trim() ? (
+                <button type="button" className="link" onClick={() => setQuery('')}>
+                  Clear search
+                </button>
+              ) : (
+                <button type="button" className="link" onClick={() => setCompanyId('')}>
+                  Show all companies
+                </button>
+              )
             }
           >
             No matching documents
@@ -181,7 +222,7 @@ export default function Documents() {
       </div>
       {uploading ? (
         <UploadDocument
-          companies={data.companies}
+          companies={companyOptions.map((c) => ({ id: c.value, name: c.label }))}
           companyId={companyId}
           onClose={() => setUploading(false)}
           onUploaded={() => {

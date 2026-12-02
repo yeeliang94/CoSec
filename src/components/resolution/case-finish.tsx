@@ -4,6 +4,8 @@ import { formatDate, formatDay, useWorkspace } from '@/components/workspace';
 import {
   Disclosure,
   Drawer,
+  ErrorList,
+  type ErrorItem,
   Dropdown,
   Facts,
   Field,
@@ -18,7 +20,7 @@ import { plainIssue } from './api';
 import { CaseDocuments } from './case-documents';
 import type { CaseApi } from './case-workspace';
 import { ActionFeedback, useAction } from './use-action';
-import { directorChangeOf, formDateWarnings, shortDateLabel } from './director-change';
+import { formDateWarnings, shortDateLabel } from '@/domain/resolution/director-change';
 import { DirectorListUpdate } from './director-list';
 
 /** When the resolution was completed or cancelled: the last such entry in its history. */
@@ -42,17 +44,53 @@ function LockLine({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** The last step: what is still missing, review, the Word document, the signed copy. */
-export function Finish({ api }: { api: CaseApi }) {
+/**
+ * What is still missing before the resolution is ready: one problem in full, more as a count
+ * ("4 to fix") that opens the list, each a link to its field.
+ */
+function FinishProblems({ api }: { api: CaseApi }) {
   const item = api.detail.case;
   const { gaps, gapFields, goToIssue, goToField, clauses } = api.ui;
   const form = clauses?.form ?? null;
   const early = form && item.state === 'Open' ? formDateWarnings(form) : [];
+  const items: ErrorItem[] = [
+    ...early.map((warning) => ({
+      key: 'early:' + warning.unit + warning.fieldId,
+      text: `${shortDateLabel(warning.label)} is before appointment (${formatDate(warning.appointedOn)})`,
+      onSelect: () => goToField({ unit: warning.unit, id: warning.fieldId }),
+    })),
+    ...gaps.map((issue, index) => ({
+      key: 'gap:' + index,
+      text: plainIssue(issue, gapFields),
+      onSelect: () => goToIssue(issue),
+    })),
+  ];
+  if (!items.length) return null;
+  if (items.length === 1)
+    return (
+      <div className="case-finish-lines">
+        <Message
+          action={
+            <button type="button" className="link" onClick={items[0].onSelect}>
+              Go to it
+            </button>
+          }
+        >
+          {items[0].text}
+        </Message>
+      </div>
+    );
+  return (
+    <div className="case-finish-lines">
+      <ErrorList items={items} blocking={false} label="Still to do" />
+    </div>
+  );
+}
+
+/** The last step: what is still missing, review, the Word document, the signed copy. */
+export function Finish({ api }: { api: CaseApi }) {
+  const item = api.detail.case;
   const completedOn = item.state === 'Complete' ? closedOn(api, 'complete') : '';
-  const change =
-    item.state === 'Complete'
-      ? directorChangeOf(item.kind, form, item.effectiveDate ?? item.resolutionDate)
-      : null;
   return (
     <div className="case-finish">
       {item.state === 'Complete' || item.state === 'Cancelled' ? (
@@ -65,44 +103,12 @@ export function Finish({ api }: { api: CaseApi }) {
               {item.cancellationReason ? `: ${item.cancellationReason}` : ''}
             </LockLine>
           )}
-          {change ? (
-            <DirectorListUpdate api={api} change={change} completedOn={completedOn} />
+          {item.state === 'Complete' && item.kind !== 'board' ? (
+            <DirectorListUpdate api={api} completedOn={completedOn} />
           ) : null}
         </div>
       ) : null}
-      {api.canEdit && (early.length || gaps.length) ? (
-        <div className="case-finish-lines">
-          {early.map((warning) => (
-            <Message
-              key={warning.unit + warning.fieldId}
-              action={
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() => goToField({ unit: warning.unit, id: warning.fieldId })}
-                >
-                  Go to it
-                </button>
-              }
-            >
-              {shortDateLabel(warning.label)} is before appointment (
-              {formatDate(warning.appointedOn)})
-            </Message>
-          ))}
-          {gaps.map((issue, index) => (
-            <Message
-              key={index}
-              action={
-                <button type="button" className="link" onClick={() => goToIssue(issue)}>
-                  Go to it
-                </button>
-              }
-            >
-              {plainIssue(issue, gapFields)}
-            </Message>
-          ))}
-        </div>
-      ) : null}
+      {api.canEdit ? <FinishProblems api={api} /> : null}
       <ReviewStatus api={api} />
       <CaseDocuments api={api} />
       {item.state === 'Open' || item.decision.status !== 'Not recorded' ? (
@@ -391,30 +397,39 @@ export function CompleteResolution({ api }: { api: CaseApi }) {
     return null;
   // Once approved, completing is the one main action left; before that, sending for review is.
   const approved = item.review?.status === 'Approved';
+  // Missing answers would leave gaps in the signed document, so completing waits for them.
+  const missing = api.canEdit ? api.ui.gaps.length : 0;
+  const why = missing ? `Fix the ${missing} item${missing === 1 ? '' : 's'} first` : '';
   return (
-    <button
-      type="button"
-      className={approved ? 'primary' : undefined}
-      disabled={pending}
-      onClick={async () => {
-        // Completion is final: a completed resolution can no longer be edited or reopened.
-        const ready = api.detail.generations.some((g) => g.status === 'Ready');
-        const confirmed = await confirmAction({
-          message: ready
-            ? 'Complete this resolution?'
-            : 'Complete this resolution without a Word document?',
-          confirmLabel: 'Complete and lock',
-          cancelLabel: 'Cancel',
-        });
-        if (!confirmed) return;
-        setPending(true);
-        // A refusal shows at the top of the panel, like any other save that failed.
-        await api.track('complete', () => api.act('complete'));
-        setPending(false);
-      }}
+    <Hint
+      text={why}
+      disabled={!why}
+      onActivate={missing ? () => api.ui.goToIssue(api.ui.gaps[0]) : undefined}
     >
-      {pending ? 'Completing…' : 'Mark complete'}
-    </button>
+      <button
+        type="button"
+        className={approved ? 'primary' : undefined}
+        disabled={pending || Boolean(why)}
+        onClick={async () => {
+          // Completion is final: a completed resolution can no longer be edited or reopened.
+          const ready = api.detail.generations.some((g) => g.status === 'Ready');
+          const confirmed = await confirmAction({
+            message: ready
+              ? 'Complete this resolution?'
+              : 'Complete this resolution without a Word document?',
+            confirmLabel: 'Complete and lock',
+            cancelLabel: 'Cancel',
+          });
+          if (!confirmed) return;
+          setPending(true);
+          // A refusal shows at the top of the panel, like any other save that failed.
+          await api.track('complete', () => api.act('complete'));
+          setPending(false);
+        }}
+      >
+        {pending ? 'Completing…' : 'Mark complete'}
+      </button>
+    </Hint>
   );
 }
 
@@ -431,7 +446,12 @@ function DecisionRecord({ api }: { api: CaseApi }) {
     evidenceIds: item.decision.evidenceIds,
   });
   if (!data) return null;
-  const evidence = data.documents.filter((d) => d.companyId === item.companyId);
+  // A signed copy is a file someone uploaded: never another resolution's generated Word file.
+  const evidence = data.documents.filter(
+    (d) =>
+      d.companyId === item.companyId &&
+      (!d.generationId || item.decision.evidenceIds.includes(d.id)),
+  );
   const docName = (id: string) => data.documents.find((d) => d.id === id)?.title || 'Document';
   const userName = (id: string | null) => (id && data.users.find((u) => u.id === id)?.name) || '';
   const decisionDirty =

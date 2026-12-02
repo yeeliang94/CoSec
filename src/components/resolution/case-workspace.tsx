@@ -12,6 +12,7 @@ import {
   useDocumentTitle,
   useWorkspace,
 } from '@/components/workspace';
+import { historyText } from '@/domain/resolution/history';
 import {
   BackLink,
   CutText,
@@ -24,6 +25,7 @@ import {
   RowMenu,
   StepList,
   LoadLine,
+  RecordUnavailable,
 } from '@/components/ui';
 import {
   ApiError,
@@ -110,7 +112,7 @@ export function saveStatusText({
 
 /** "Draft" and "Saved 2 Dec 2026, 10:09" read as one line: "Draft, saved 2 Dec 2026, 10:09". */
 export function headerStateText(status: string, saveText: string) {
-  if (!saveText) return status;
+  if (!saveText || !status) return status || saveText;
   return `${status}, ${saveText.charAt(0).toLowerCase()}${saveText.slice(1)}`;
 }
 
@@ -132,37 +134,6 @@ const OLD_LINKS: Record<string, Step> = {
   preview: 'answers',
   documents: 'finish',
 };
-
-/** History entries in words; the stored action names are internal. */
-const HISTORY_LABELS: Record<string, string> = {
-  created: 'Created',
-  create: 'Created',
-  link_job: 'Linked director change',
-  update_details: 'Updated details',
-  add_step: 'Added step',
-  update_step: 'Updated step',
-  record_decision: 'Recorded outcome',
-  cancel: 'Cancelled',
-  complete: 'Marked complete',
-  send_for_review: 'Sent for review',
-  review: 'Reviewed',
-  reopen: 'Reopened for changes',
-  set_custom: 'Changed company value',
-  set_selection: 'Selected layout and wording',
-  save_answers: 'Saved answers',
-  accept_version: 'Updated wording version',
-  family_created: 'Started a Word document',
-  document_generated: 'Created Word document',
-  resolution_attached: 'Attached to job',
-};
-export function historyLabel(action: string) {
-  if (HISTORY_LABELS[action]) return HISTORY_LABELS[action];
-  const words = action
-    .replace(/^resolution_case\./, '')
-    .replaceAll(/[_.]/g, ' ')
-    .trim();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
 
 const isStep = (value: string | null): value is Step => STEPS.some(([key]) => key === value);
 
@@ -359,6 +330,8 @@ export function CaseWorkspace({ id }: { id: string }) {
   }, []);
 
   if (!data) return null;
+  if (!load.data && load.unavailable)
+    return <RecordUnavailable kind="resolution" listHref="/resolutions" listLabel="Resolutions" />;
   if (!load.data)
     return (
       <div className="case-loading">
@@ -466,7 +439,14 @@ export function CaseWorkspace({ id }: { id: string }) {
     saving: saving > 0 || forms.length > 0,
     savedAt: item.updatedAt,
   });
-  const stateText = myReview ? 'Waiting for your review' : caseStatus(item, userName);
+  // A closed resolution and one with someone else for review say their state in the lock line at
+  // the top of the panel, so the header does not say it again.
+  const lockLine = closed || (withReviewer && !myReview);
+  const stateText = lockLine
+    ? ''
+    : myReview
+      ? 'Waiting for your review'
+      : caseStatus(item, userName);
   const steps = STEPS.map(([key, label]) => ({
     id: key,
     label,
@@ -488,7 +468,7 @@ export function CaseWorkspace({ id }: { id: string }) {
               items={[
                 { label: 'History', onSelect: () => setHistoryOpen(true) },
                 {
-                  label: 'Company details used in resolutions',
+                  label: 'Resolution settings',
                   // A direct push skips the link guard, so ask before unsaved entries are dropped.
                   onSelect: async () => {
                     if (await canLeaveEditing())
@@ -575,13 +555,11 @@ export function CaseWorkspace({ id }: { id: string }) {
           </div>
           {showSteps ? (
             <div className="case-pane-bar">
-              <button
-                type="button"
-                disabled={stepIndex === 0}
-                onClick={() => choose(STEPS[stepIndex - 1][0])}
-              >
-                Back
-              </button>
+              {stepIndex > 0 ? (
+                <button type="button" onClick={() => choose(STEPS[stepIndex - 1][0])}>
+                  Back
+                </button>
+              ) : null}
               {step === 'finish' ? (
                 <CompleteResolution api={api} />
               ) : (
@@ -617,12 +595,7 @@ export function CaseWorkspace({ id }: { id: string }) {
                 {[...item.history].reverse().map((event) => (
                   <tr key={event.id}>
                     <td>
-                      <CutText
-                        text={
-                          historyLabel(event.action) +
-                          (event.detail ? `: ${formatDatesIn(event.detail)}` : '')
-                        }
-                      />
+                      <CutText text={historyText(event.action, event.detail, formatDatesIn)} />
                     </td>
                     <td>
                       <CutText text={userName(event.actorId)} />

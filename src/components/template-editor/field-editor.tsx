@@ -361,17 +361,17 @@ export function FieldEditor({
 }
 
 const SCOPE_OPTIONS = [
-  { value: 'clause', label: 'For this wording only' },
-  { value: 'case', label: 'Once per resolution (shared)' },
+  { value: 'clause', label: 'This wording only' },
+  { value: 'case', label: 'Whole resolution' },
 ];
 const SOURCE_OPTIONS = [
-  { value: 'question', label: 'A question for the preparer' },
-  { value: 'binding', label: 'Company or case records' },
-  { value: 'constant', label: 'A fixed value' },
-  { value: 'addDays', label: 'A date plus days' },
-  { value: 'sum', label: 'Total of a per-person number' },
+  { value: 'question', label: 'Asked when preparing' },
+  { value: 'binding', label: 'From the records' },
+  { value: 'constant', label: 'Fixed value' },
+  { value: 'addDays', label: 'Date plus days' },
+  { value: 'sum', label: 'Total per person' },
   { value: 'join', label: 'Names from a list' },
-  { value: 'count', label: 'Number of people in a list' },
+  { value: 'count', label: 'Number of people' },
 ];
 const DATE_FORMATS = [
   { value: 'long', label: '1 August 2026' },

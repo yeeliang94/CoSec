@@ -55,3 +55,30 @@ describe('record designation', () => {
     ).toBe('Alternate director');
   });
 });
+
+describe('B Share capital boxes (QA3 C2, P2)', () => {
+  it('accepts what the server accepts and names the fix otherwise', async () => {
+    const { boxValid, boxProblem } = await import('@/components/returns/amounts');
+    expect(boxValid('1,000.50', 'amount')).toBe(true);
+    expect(boxValid('', 'amount')).toBe(true);
+    expect(boxValid('12abc', 'amount')).toBe(false);
+    expect(boxValid('12,000', 'count')).toBe(true);
+    expect(boxValid('1.5', 'count')).toBe(false);
+    expect(boxProblem('amount')).toBe('enter an amount such as 1,000.00');
+    // What the screen accepts, the server saves.
+    for (const typed of ['1,000.50', '2500', '0.1234'])
+      expect(save(typed).success).toBe(boxValid(typed, 'amount'));
+    expect(save('12abc').success).toBe(boxValid('12abc', 'amount'));
+  });
+
+  it('shows saved amounts with separators and two decimals without making a change', async () => {
+    const { showAmount, showCount, sameValue } = await import('@/components/returns/amounts');
+    expect(showAmount('1000.5')).toBe('1,000.50');
+    expect(showAmount('2500')).toBe('2,500.00');
+    expect(showAmount('0.1234')).toBe('0.1234');
+    expect(showAmount('12abc')).toBe('12abc');
+    expect(showCount('12000')).toBe('12,000');
+    expect(sameValue('2,500.00', 'amount')).toBe(sameValue('2500', 'amount'));
+    expect(sameValue('2,501', 'amount')).not.toBe(sameValue('2500', 'amount'));
+  });
+});

@@ -8,13 +8,14 @@ import {
   companyParticularsAt,
   joinAddress,
 } from '@/domain/ar1/company';
-import { formatYearEnd } from '@/domain/company';
+import { formatYearEnd, industryLabel } from '@/domain/company';
 import { nextReturn } from '@/domain/ar1/returns';
 import { dueText } from '@/components/returns/return-list';
 import { currentDate, formatDate, request, useWorkspace } from '@/components/workspace';
 import { getJson, newRequestId } from '@/components/resolution/api';
 import { useLoad } from '@/components/resolution/use-load';
-import { roleName, ROLE_ORDER } from '@/components/resolution/relationships';
+import { ROLE_ORDER } from '@/components/resolution/relationships';
+import { ROLE_NAMES } from '@/domain/audit-labels';
 import {
   confirmAction,
   CutText,
@@ -29,9 +30,14 @@ import {
   LoadLine,
   SaveError,
 } from '@/components/ui';
+import { placeName } from '@/components/address-fields';
 import { BranchesEdit, CompanyParticularsEdit, useMsicDescription } from './particulars';
 
 type RelationshipView = CompanyRelationship & { personName: string };
+
+/** An address on one line, its state and country as people write them ("Johor, Malaysia"). */
+const shownAddress = (address: ReturnType<typeof companyAddress>) =>
+  joinAddress({ ...address, State: placeName(address.State), Country: placeName(address.Country) });
 
 /**
  * The Overview tab: the opening-record message when there is one, then Details (the company's key
@@ -87,12 +93,19 @@ export function CompanyOverview({
   const facts = [
     {
       label: 'Registered office',
-      value: joinAddress(companyAddress(values, 'registered')) || company.address,
+      value: shownAddress(companyAddress(values, 'registered')) || company.address,
       wrap: true,
     },
     { label: 'Incorporation date', value: formatDate(company.incorporationDate) },
     { label: 'Financial year end', value: formatYearEnd(company.financialYearEnd) },
-    { label: 'Nature of business', value: nature || values.natureOfBusiness || company.activity },
+    {
+      label: 'Nature of business',
+      value:
+        nature ||
+        values.natureOfBusiness ||
+        company.activity ||
+        (company.industry ? industryLabel(company.industry) : ''),
+    },
     {
       label: 'Next annual return due',
       value: next ? dueText(next.dueDate, today) : '',
@@ -100,7 +113,7 @@ export function CompanyOverview({
     { label: 'Legal status', value: company.legalStatus },
     {
       label: 'Principal place of business',
-      value: joinAddress(companyAddress(values, 'principal')),
+      value: shownAddress(companyAddress(values, 'principal')),
       wrap: true,
     },
     { label: 'Status of company', value: values.status ?? '' },
@@ -193,7 +206,7 @@ export function CompanyOverview({
                       <CutText text={r.personName} />
                     </td>
                     <td>
-                      <CutText text={roleName(r.role)} />
+                      <CutText text={ROLE_NAMES[r.role] ?? r.role} />
                     </td>
                     <td>{r.startDate ? formatDate(r.startDate) : ''}</td>
                   </tr>

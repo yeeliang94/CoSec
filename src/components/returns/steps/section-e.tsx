@@ -28,7 +28,9 @@ export function SectionE({ view, onSaved }: { view: ReturnView; onSaved: () => P
           title={`Members at ${readableDate(view.record.returnDate)}`}
           level={3}
           action={
-            <Link href={`/companies/${view.company.id}?tab=shares`}>Open share register</Link>
+            view.issues.some((i) => i.section === 'E' && i.target.kind === 'shares') ? undefined : (
+              <Link href={`/companies/${view.company.id}?tab=shares`}>Open share register</Link>
+            )
           }
         />
         <ActionResult action={action} />
@@ -58,6 +60,7 @@ export function SectionE({ view, onSaved }: { view: ReturnView; onSaved: () => P
                   {m.holderKey ? (
                     <td className="ctl">
                       <Dropdown
+                        id={`ar-answer-joint:${m.holderKey}`}
                         variant="compact"
                         aria-label={`Analysis for joint holding ${m.reference}`}
                         options={ANALYSIS_OPTIONS}

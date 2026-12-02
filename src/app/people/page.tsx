@@ -3,15 +3,20 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   type CompanyRelationship,
-  type OtherDirectorship,
   type Person,
   type RecordFieldDefinition,
   type ResolutionCase,
 } from '@/domain/resolution/model';
 import { ParticularsEdit, PersonParticulars } from '@/components/people/particulars';
 import { CutLink } from '@/components/people/cut-link';
+import { NewPerson } from '@/components/people/new-person';
+import {
+  OtherDirectorships,
+  OtherDirectorshipsEdit,
+} from '@/components/people/other-directorships';
 import { caseStatus } from '@/domain/resolution/cases';
 import { particularsAt, personEmail } from '@/domain/resolution/particulars';
+import { ROLE_NAMES } from '@/domain/audit-labels';
 import type { AuditEntryView } from '@/domain/resolution/records';
 import { roleOf } from '@/domain/model';
 import { currentDate, auditActionLabel, formatDate, useWorkspace } from '@/components/workspace';
@@ -28,6 +33,7 @@ import {
   Message,
   NoCompanyAccess,
   PageHeader,
+  RecordUnavailable,
   SectionHead,
   StatusLine,
   Tabs,
@@ -37,7 +43,7 @@ import {
   DrawerActions,
 } from '@/components/ui';
 import { getJson, newRequestId, postJson } from '@/components/resolution/api';
-import { roleName } from '@/components/resolution/relationships';
+import { useAddressParams } from '@/components/company/record-panels';
 import { AddToCompany } from '@/components/company/add-to-company';
 import { useLoad } from '@/components/resolution/use-load';
 import { ActionFeedback, useAction } from '@/components/resolution/use-action';
@@ -65,10 +71,13 @@ function PeopleDirectory() {
   const params = useSearchParams();
   const personParam = params.get('person');
   const kind: PersonKind = params.get('kind') === 'organisation' ? 'organisation' : 'individual';
-  const [query, setQuery] = useState('');
-  const [search, setSearch] = useState('');
-  const [companyId, setCompanyId] = useState('');
+  // The search and the company filter live in the address, so a reload keeps them.
+  const [query, setQuery] = useState(() => params.get('q') ?? '');
+  const [search, setSearch] = useState(() => (params.get('q') ?? '').trim());
+  const [companyId, setCompanyId] = useState(() => params.get('company') ?? '');
   const [creating, setCreating] = useState(false);
+  const [unavailable, setUnavailable] = useState('');
+  useAddressParams({ q: search, company: companyId });
   useEffect(() => {
     const timer = window.setTimeout(() => setSearch(query.trim()), 250);
     return () => window.clearTimeout(timer);
@@ -98,17 +107,31 @@ function PeopleDirectory() {
   }, [people.data]);
   // Loaded once for the page; each person's resolutions are filtered from it.
   const cases = useLoad(() => getJson<{ cases: ResolutionCase[] }>('/api/resolution-cases'), []);
-  // The first person shown stays selected while filters change, until a person is chosen.
-  const firstPerson = useRef('');
-  if (!firstPerson.current && rows?.length) firstPerson.current = rows[0].id;
-  const selected = personParam || firstPerson.current;
+  // The chosen person, or the first in the list. A filter that hides the chosen person moves
+  // the choice to the first person it shows, so the panel never shows someone not listed.
+  const filtered = Boolean(people.data?.filtered);
+  const inList = (id: string | null) => Boolean(id && rows?.some((person) => person.id === id));
+  const selected =
+    personParam && (inList(personParam) || !rows || !filtered)
+      ? personParam
+      : (rows?.[0]?.id ?? '');
   const selectedRow = useRef<HTMLButtonElement>(null);
-  const listed = Boolean(rows?.some((person) => person.id === selected));
+  const listed = inList(selected);
+  useEffect(() => {
+    if (!personParam || !rows || !filtered || inList(personParam)) return;
+    const next = new URL(window.location.href);
+    if (rows[0]) next.searchParams.set('person', rows[0].id);
+    else next.searchParams.delete('person');
+    window.history.replaceState(null, '', next);
+  });
   useEffect(() => {
     // A link from a company record can select someone far down the list.
     selectedRow.current?.scrollIntoView({ block: 'nearest' });
   }, [selected, listed]);
   if (!data) return null;
+  // A person the address names who is missing or not shared: the one unavailable page.
+  if (personParam && unavailable === personParam)
+    return <RecordUnavailable kind="person" listHref="/people" listLabel="People" />;
   const canManage = data.actor.capabilities.includes('manage_people');
   const organisations = kind === 'organisation';
   const filtering = Boolean(search || query || companyId);
@@ -119,12 +142,24 @@ function PeopleDirectory() {
   );
   const choose = async (id: string) => {
     if (id === selected || !(await canLeaveEditing())) return;
-    router.push(`/people?kind=${kind}&person=` + encodeURIComponent(id), { scroll: false });
+    router.push(address(kind, id), { scroll: false });
   };
   const chooseKind = async (next: PersonKind) => {
     if (next === kind || !(await canLeaveEditing())) return;
-    firstPerson.current = '';
-    router.push('/people?kind=' + next, { scroll: false });
+    router.push(address(next), { scroll: false });
+  };
+  // The list's address: the tab, the chosen person and the filters that are on.
+  const address = (nextKind: PersonKind, id?: string) => {
+    const next = new URLSearchParams({ kind: nextKind });
+    if (id) next.set('person', id);
+    if (search) next.set('q', search);
+    if (companyId) next.set('company', companyId);
+    return '/people?' + next;
+  };
+  const clearFilters = () => {
+    setQuery('');
+    setSearch('');
+    setCompanyId('');
   };
   const newLabel = organisations ? 'New organisation' : 'New person';
   const create = canManage ? (
@@ -141,13 +176,15 @@ function PeopleDirectory() {
       {creating ? (
         <NewPerson
           kind={kind}
-          onDone={async (id) => {
+          onClose={() => setCreating(false)}
+          onCreated={async (person) => {
             setCreating(false);
+            // The new person is shown and chosen, even when the filters would hide them.
+            clearFilters();
             await people.reload();
-            if (id)
-              router.push(`/people?kind=${kind}&person=` + encodeURIComponent(id), {
-                scroll: false,
-              });
+            router.push(`/people?kind=${kind}&person=` + encodeURIComponent(person.id), {
+              scroll: false,
+            });
           }}
         />
       ) : null}
@@ -212,16 +249,12 @@ function PeopleDirectory() {
               ) : filtering ? (
                 <Empty
                   action={
-                    <button
-                      type="button"
-                      className="link"
-                      onClick={() => {
-                        setQuery('');
-                        setSearch('');
-                        setCompanyId('');
-                      }}
-                    >
-                      Clear search
+                    <button type="button" className="link" onClick={clearFilters}>
+                      {query && companyId
+                        ? 'Clear search and filter'
+                        : query
+                          ? 'Clear search'
+                          : 'Clear filter'}
                     </button>
                   }
                 >
@@ -242,103 +275,12 @@ function PeopleDirectory() {
               id={selected}
               resolutions={cases.data?.cases.filter((item) => item.personId === selected)}
               onChanged={() => void people.reload()}
+              onUnavailable={() => setUnavailable(selected)}
             />
           ) : null}
         </section>
       </div>
     </div>
-  );
-}
-
-function NewPerson({ kind, onDone }: { kind: PersonKind; onDone: (id?: string) => Promise<void> }) {
-  const organisation = kind === 'organisation';
-  const action = useAction();
-  const [fullName, setFullName] = useState('');
-  const [registration, setRegistration] = useState('');
-  const [email, setEmail] = useState('');
-  const [notes, setNotes] = useState('');
-  // Kept while the form is unchanged, so trying again after a failure never makes a second record.
-  const [requestId, setRequestId] = useState(newRequestId);
-  const close = async () => {
-    if (await canLeaveEditing()) await onDone();
-  };
-  return (
-    <Drawer
-      title={organisation ? 'New organisation' : 'New person'}
-      onClose={() => void onDone()}
-      footer={
-        <>
-          <button type="button" onClick={() => void close()}>
-            Cancel
-          </button>
-          <button className="primary" form="new-person" disabled={action.pending}>
-            {organisation ? 'Create organisation' : 'Create person'}
-          </button>
-        </>
-      }
-    >
-      <form
-        id="new-person"
-        className="form"
-        data-dirty={fullName || registration || email || notes ? 'true' : 'false'}
-        onChange={() => setRequestId(newRequestId())}
-        onSubmit={async (event) => {
-          event.preventDefault();
-          const person = await action.run(async () => {
-            const created = await postJson<Person>('/api/people', {
-              action: 'create',
-              requestId,
-              kind,
-              fullName: fullName.trim(),
-              email: email.trim() || null,
-              notes,
-            });
-            // The registration number is a dated particular of the organisation, recorded from
-            // the day it is created (finding 29).
-            if (organisation && registration.trim())
-              await postJson('/api/people', {
-                action: 'set_particulars',
-                id: created.id,
-                expectedRevision: created.revision,
-                requestId: newRequestId(),
-                values: {
-                  identityType: ORGANISATION_REGISTRATION,
-                  identityNumber: registration.trim(),
-                },
-                effectiveDate: currentDate(),
-                reason: 'Recorded when the organisation was created',
-              });
-            return created;
-          });
-          if (person) await onDone(person.id);
-        }}
-      >
-        <ActionFeedback error={action.error} status="" />
-        <Field label={organisation ? 'Name' : 'Full name'}>
-          <input
-            required
-            maxLength={255}
-            value={fullName}
-            onChange={(event) => setFullName(event.target.value)}
-          />
-        </Field>
-        {organisation ? (
-          <Field label="Registration number">
-            <input
-              maxLength={255}
-              value={registration}
-              onChange={(event) => setRegistration(event.target.value)}
-            />
-          </Field>
-        ) : null}
-        <Field label="Email">
-          <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
-        </Field>
-        <Field label="Notes">
-          <textarea value={notes} onChange={(event) => setNotes(event.target.value)} />
-        </Field>
-      </form>
-    </Drawer>
   );
 }
 
@@ -348,11 +290,14 @@ function PersonDetail({
   id,
   resolutions,
   onChanged,
+  onUnavailable,
 }: {
   id: string;
   /** Resolutions whose subject is this person; absent until they load. */
   resolutions?: ResolutionCase[];
   onChanged: () => void;
+  /** The person is missing or not shared with the reader. */
+  onUnavailable: () => void;
 }) {
   const { data } = useWorkspace();
   const load = useLoad(
@@ -367,6 +312,10 @@ function PersonDetail({
     [],
   );
   const [panel, setPanel] = useState<Panel | null>(null);
+  const gone = load.unavailable;
+  useEffect(() => {
+    if (gone) onUnavailable();
+  }, [gone]); // eslint-disable-line react-hooks/exhaustive-deps
   const [result, setResult] = useState<{ key: number; text: string } | null>(null);
   const open = (next: Panel) => {
     setResult(null);
@@ -383,9 +332,12 @@ function PersonDetail({
   const activeDefinitions = (definitions.data?.definitions ?? []).filter((d) => !d.archived);
   const customValues = Object.entries(person?.customValues ?? {});
   const relationships = load.data?.relationships ?? [];
-  const showSource = relationships.some((r) => r.projectedFrom);
-  const showUntil = relationships.some((r) => r.endDate);
-  const email = person ? personEmail(person, currentDate()) : '';
+  const today = currentDate();
+  const current = relationships.filter((r) => !r.endDate || r.endDate > today);
+  const former = relationships.filter((r) => r.endDate && r.endDate <= today);
+  // Particulars show the email once it is a particular; an older record shows it here instead.
+  const email =
+    person && !particularsAt(person, today).serviceEmail ? personEmail(person, today) : '';
   const facts: Fact[] = [
     ...(email && email !== '—' ? [{ label: 'Email', value: email }] : []),
     ...(person?.notes ? [{ label: 'Notes', value: person.notes, wrap: true }] : []),
@@ -433,61 +385,18 @@ function PersonDetail({
           />
           <section className="sec">
             <SectionHead title="Companies" />
-            {relationships.length ? (
-              <table className="t person-companies">
-                <caption className="sr-only">Companies this person is linked to</caption>
-                {/* Dates are never cut, so their columns have a fixed width (finding 24). */}
-                <colgroup>
-                  <col />
-                  <col />
-                  <col className="person-date-col" />
-                  {showUntil ? <col className="person-date-col" /> : null}
-                  {showSource ? <col className="person-source-col" /> : null}
-                </colgroup>
-                <thead>
-                  <tr>
-                    <th scope="col">Company</th>
-                    <th scope="col">Role</th>
-                    <th scope="col">From</th>
-                    {showUntil ? <th scope="col">Until</th> : null}
-                    {showSource ? <th scope="col">Source</th> : null}
-                  </tr>
-                </thead>
-                <tbody>
-                  {relationships.map((r) => {
-                    const company =
-                      data.companies.find((c) => c.id === r.companyId)?.name || 'Company';
-                    const role = roleName(r.role) + (r.capacity ? `, ${r.capacity}` : '');
-                    return (
-                      <tr key={r.id}>
-                        <td className="name">
-                          <CutLink href={'/companies/' + r.companyId} text={company} />
-                        </td>
-                        <td>
-                          <CutText text={role} />
-                        </td>
-                        <td className="tabular">{r.startDate ? formatDate(r.startDate) : ''}</td>
-                        {showUntil ? (
-                          <td className="tabular">{r.endDate ? formatDate(r.endDate) : ''}</td>
-                        ) : null}
-                        {showSource ? (
-                          <td>
-                            {r.projectedFrom
-                              ? 'shareEntryIds' in r.projectedFrom
-                                ? 'Share register'
-                                : 'Officer record'
-                              : ''}
-                          </td>
-                        ) : null}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            {current.length ? (
+              <CompanyLinks rows={current} dateLabel="From" caption="Companies now" />
             ) : (
               <p className="muted">Not linked to a company</p>
             )}
           </section>
+          {former.length ? (
+            <section className="sec">
+              <SectionHead title="Former companies" />
+              <CompanyLinks rows={former} dateLabel="Until" caption="Former companies" />
+            </section>
+          ) : null}
           {person.kind === 'organisation' ? null : (
             <OtherDirectorships
               person={person}
@@ -850,230 +759,6 @@ function PersonCustomValue({
   );
 }
 
-function OtherDirectorships({
-  person,
-  canManage,
-  onEdit,
-}: {
-  person: Person;
-  canManage: boolean;
-  onEdit: () => void;
-}) {
-  const rows = person.otherDirectorships ?? [];
-  if (!rows.length && !canManage) return null;
-  return (
-    <section className="sec">
-      <SectionHead
-        title="Other directorships"
-        action={
-          canManage ? (
-            <button type="button" className="link" onClick={onEdit}>
-              Edit other directorships
-            </button>
-          ) : null
-        }
-      />
-      {rows.length ? (
-        <table className="t">
-          <caption className="sr-only">Directorships in companies outside the workspace</caption>
-          <thead>
-            <tr>
-              <th scope="col">Company</th>
-              <th scope="col">Appointed</th>
-              <th scope="col">Ceased</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.id}>
-                <td>
-                  <CutText text={row.companyName} />
-                </td>
-                <td className="tabular">{row.appointedOn ? formatDate(row.appointedOn) : ''}</td>
-                <td className="tabular">{row.ceasedOn ? formatDate(row.ceasedOn) : ''}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="muted">No other directorships</p>
-      )}
-    </section>
-  );
-}
-
-type DirectorshipRow = {
-  key: string;
-  id?: string;
-  companyName: string;
-  appointedOn: string;
-  ceasedOn: string;
-};
-
-function OtherDirectorshipsEdit({
-  person,
-  onSaved,
-  onClose,
-}: {
-  person: Person;
-  onSaved: () => Promise<void>;
-  onClose: () => void;
-}) {
-  const edit = useAction();
-  const [initial] = useState<DirectorshipRow[]>(() =>
-    (person.otherDirectorships ?? []).map((d: OtherDirectorship) => ({
-      key: d.id,
-      id: d.id,
-      companyName: d.companyName,
-      appointedOn: d.appointedOn ?? '',
-      ceasedOn: d.ceasedOn ?? '',
-    })),
-  );
-  const [rows, setRows] = useState(initial);
-  const [reason, setReason] = useState('');
-  const strip = (list: DirectorshipRow[]) =>
-    JSON.stringify(
-      list.map((row) => [row.id, row.companyName.trim(), row.appointedOn, row.ceasedOn]),
-    );
-  const changed = strip(rows) !== strip(initial);
-  const update = (key: string, patch: Partial<DirectorshipRow>) =>
-    setRows(rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
-  return (
-    <Drawer
-      title="Other directorships"
-      onClose={onClose}
-      footer={
-        <DrawerActions
-          form="person-directorships"
-          label="Save other directorships"
-          pending={edit.pending}
-          onClose={onClose}
-        />
-      }
-    >
-      <form
-        id="person-directorships"
-        className="form"
-        data-dirty={changed || reason ? 'true' : 'false'}
-        onSubmit={async (event) => {
-          event.preventDefault();
-          if (!changed) {
-            edit.setError('Change a directorship before saving.');
-            return;
-          }
-          const ok = await edit.run(() =>
-            postJson('/api/people', {
-              action: 'set_other_directorships',
-              id: person.id,
-              expectedRevision: person.revision,
-              requestId: newRequestId(),
-              directorships: rows.map((row) => ({
-                ...(row.id ? { id: row.id } : {}),
-                companyName: row.companyName.trim(),
-                appointedOn: row.appointedOn || null,
-                ceasedOn: row.ceasedOn || null,
-              })),
-              reason: reason.trim(),
-            }),
-          );
-          if (ok) {
-            await onSaved();
-            onClose();
-          }
-        }}
-      >
-        <ActionFeedback error={edit.error} status="" conflict={edit.conflict} />
-        <div className="sechead">
-          <h3>Directorships</h3>
-          <button
-            type="button"
-            className="link"
-            disabled={rows.length >= 50}
-            onClick={() =>
-              setRows([
-                ...rows,
-                { key: newRequestId(), companyName: '', appointedOn: '', ceasedOn: '' },
-              ])
-            }
-          >
-            Add a directorship
-          </button>
-        </div>
-        {rows.length ? (
-          <table className="t directorships-edit">
-            <caption className="sr-only">Directorships in companies outside the workspace</caption>
-            <colgroup>
-              <col />
-              <col className="directorship-date-col" />
-              <col className="directorship-date-col" />
-              <col className="directorship-remove-col" />
-            </colgroup>
-            <thead>
-              <tr>
-                <th scope="col">Company</th>
-                <th scope="col">Appointed</th>
-                <th scope="col">Ceased</th>
-                <th scope="col">
-                  <span className="sr-only">Remove</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, index) => (
-                <tr key={row.key}>
-                  <td className="ctl">
-                    <input
-                      required
-                      maxLength={255}
-                      aria-label={`Company ${index + 1}`}
-                      value={row.companyName}
-                      onChange={(event) => update(row.key, { companyName: event.target.value })}
-                    />
-                  </td>
-                  <td className="ctl">
-                    <input
-                      type="date"
-                      aria-label={`Appointed ${index + 1}`}
-                      value={row.appointedOn}
-                      onChange={(event) => update(row.key, { appointedOn: event.target.value })}
-                    />
-                  </td>
-                  <td className="ctl">
-                    <input
-                      type="date"
-                      aria-label={`Ceased ${index + 1}`}
-                      value={row.ceasedOn}
-                      onChange={(event) => update(row.key, { ceasedOn: event.target.value })}
-                    />
-                  </td>
-                  <td className="ctl">
-                    <button
-                      type="button"
-                      className="link"
-                      aria-label={`Remove directorship ${index + 1}`}
-                      onClick={() => setRows(rows.filter((r) => r.key !== row.key))}
-                    >
-                      Remove
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="muted">No other directorships</p>
-        )}
-        <Field label="Reason">
-          <input required value={reason} onChange={(event) => setReason(event.target.value)} />
-        </Field>
-      </form>
-    </Drawer>
-  );
-}
-
-/** The type recorded with a registration number typed in New organisation. */
-const ORGANISATION_REGISTRATION = 'Company Registration No.';
-
 /**
  * The muted detail beside a name in the list: "Needs review" for an imported record that needs
  * checking, and for two people with the same name, what tells them apart (the ID number's last
@@ -1099,4 +784,62 @@ function listDetails(rows: PersonRow[], today: string, companyName: (id: string)
     else if (row.email) details.set(row.id, row.email);
   }
   return details;
+}
+
+/**
+ * A person's companies on the page's column grid (Company half the width, Role and the date a
+ * quarter each). Where a link came from (the officer record or the share register) is a hint on
+ * the role, not a column of its own.
+ */
+function CompanyLinks({
+  rows,
+  dateLabel,
+  caption,
+}: {
+  rows: CompanyRelationship[];
+  dateLabel: 'From' | 'Until';
+  caption: string;
+}) {
+  const { data } = useWorkspace();
+  return (
+    <table className="t">
+      <caption className="sr-only">{caption}</caption>
+      <thead>
+        <tr>
+          <th scope="col">Company</th>
+          <th scope="col">Role</th>
+          <th scope="col">{dateLabel}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => {
+          const company = data?.companies.find((c) => c.id === r.companyId)?.name || 'Company';
+          const role = (ROLE_NAMES[r.role] ?? r.role) + (r.capacity ? `, ${r.capacity}` : '');
+          const source = r.projectedFrom
+            ? 'shareEntryIds' in r.projectedFrom
+              ? 'From the share register'
+              : 'From the officer record'
+            : '';
+          const date = dateLabel === 'From' ? r.startDate : r.endDate;
+          return (
+            <tr key={r.id}>
+              <td className="name">
+                <CutLink href={'/companies/' + r.companyId} text={company} />
+              </td>
+              <td>
+                {source ? (
+                  <Hint text={source} focusable block>
+                    <span className="cut">{role}</span>
+                  </Hint>
+                ) : (
+                  <CutText text={role} />
+                )}
+              </td>
+              <td className="tabular">{date ? formatDate(date) : ''}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
 }

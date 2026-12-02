@@ -7,7 +7,7 @@ import {
   personDetail,
   registerMatches,
   shortDateLabel,
-} from '../src/components/resolution/director-change';
+} from '../src/domain/resolution/director-change';
 import type { FormField, FormModel } from '../src/domain/resolution/form';
 import type { PersonSnapshot } from '../src/domain/resolution/model';
 

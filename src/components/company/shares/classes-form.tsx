@@ -94,7 +94,7 @@ export function ShareClassesEdit({
                   onChange={(e) => change(i, { name: e.target.value })}
                 />
               </Field>
-              <Field label="Kind (section B column)">
+              <Field label="Kind">
                 <Dropdown
                   value={c.kind}
                   options={KIND_OPTIONS}

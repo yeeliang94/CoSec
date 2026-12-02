@@ -1,5 +1,6 @@
 'use client';
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, Suspense, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import type { AuditEntryView } from '@/domain/resolution/records';
 import {
   auditActionLabel,
@@ -28,6 +29,7 @@ import {
 } from '@/components/ui';
 import { canLeaveEditing } from '@/components/edit-guard';
 import { download, errorText, getJson } from '@/components/resolution/api';
+import { replaceParams } from '@/components/returns/address';
 import { describeChanges, summaryRows } from './audit-detail';
 
 const ENTITY_TYPES = [
@@ -51,7 +53,7 @@ function entityLabel(type: string | null | undefined) {
   return ENTITY_TYPES.find(([value]) => value === type)?.[1] || sentenceCase(type);
 }
 
-/** Server-side filters. The company is chosen on the list line; the rest in the Filters drawer. */
+/** Server-side filters, all chosen in the one Filters drawer (QA3 P6); search is on the list line. */
 type Filters = {
   companyId: string;
   entityType: string;
@@ -63,9 +65,42 @@ type Filters = {
 };
 const NO_FILTERS: Filters = { companyId: '', entityType: '', actorId: '', from: '', to: '', q: '' };
 
+/** The filters as the address names them, so reload and Back keep them (QA3 C4). */
+const ADDRESS: Record<keyof Filters, string> = {
+  companyId: 'company',
+  entityType: 'type',
+  actorId: 'by',
+  from: 'from',
+  to: 'to',
+  q: 'q',
+};
+function filtersFrom(params: URLSearchParams): Filters {
+  const read = (key: keyof Filters) => params.get(ADDRESS[key])?.trim() ?? '';
+  return {
+    companyId: read('companyId'),
+    entityType: read('entityType'),
+    actorId: read('actorId'),
+    from: read('from'),
+    to: read('to'),
+    q: read('q'),
+  };
+}
+
 export default function AuditPage() {
+  return (
+    <Suspense
+      fallback={<PageHeader title="Audit log" back={{ href: '/settings', label: 'Settings' }} />}
+    >
+      <AuditLog />
+    </Suspense>
+  );
+}
+
+function AuditLog() {
   const { data } = useWorkspace();
-  const [applied, setApplied] = useState<Filters>(NO_FILTERS);
+  const params = useSearchParams();
+  const [start] = useState(() => filtersFrom(params));
+  const [applied, setApplied] = useState<Filters>(start);
   const [entries, setEntries] = useState<AuditEntryView[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [total, setTotal] = useState<number | null>(null);
@@ -73,12 +108,12 @@ export default function AuditPage() {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   const [open, setOpen] = useState<string[]>([]);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(start.q);
   const [filtering, setFiltering] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [result, setResult] = useState<{ key: number; text: string } | null>(null);
 
-  const params = (value: Filters, next?: string | null) => {
+  const apiQuery = (value: Filters, next?: string | null) => {
     const search = new URLSearchParams();
     for (const [key, v] of Object.entries(value)) if (v.trim()) search.set(key, v.trim());
     if (next) search.set('cursor', next);
@@ -92,7 +127,7 @@ export default function AuditPage() {
         entries: AuditEntryView[];
         nextCursor: string | null;
         total?: number;
-      }>('/api/audit?' + params(value, more ? cursor : null));
+      }>('/api/audit?' + apiQuery(value, more ? cursor : null));
       setEntries(more ? [...entries, ...page.entries] : page.entries);
       setCursor(page.nextCursor);
       if (!more) {
@@ -100,6 +135,11 @@ export default function AuditPage() {
         setOpen([]);
       }
       setApplied(value);
+      replaceParams(
+        Object.fromEntries(
+          (Object.keys(ADDRESS) as (keyof Filters)[]).map((key) => [ADDRESS[key], value[key]]),
+        ),
+      );
       setLoaded(true);
     } catch (e) {
       setError(errorText(e));
@@ -109,7 +149,7 @@ export default function AuditPage() {
   }
   const allowed = Boolean(data?.actor.capabilities.includes('view_audit'));
   useEffect(() => {
-    if (allowed) void search(NO_FILTERS);
+    if (allowed) void search(start);
   }, [allowed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Search runs on the server over the whole log, shortly after typing stops.
@@ -120,9 +160,25 @@ export default function AuditPage() {
   }, [query]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const users = useMemo(() => data?.users ?? [], [data?.users]);
+  const companies = useMemo(
+    () =>
+      [...(data?.companies ?? [])].sort((a, b) =>
+        a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }),
+      ),
+    [data?.companies],
+  );
   const shown = entries;
-  if (!data) return null;
   const back = { href: '/settings', label: 'Settings' };
+  // The heading shows at once; one muted line stands for the log while it loads (QA3 D7).
+  if (!data)
+    return (
+      <>
+        <PageHeader title="Audit log" back={back} />
+        <div className="audit-body">
+          <PageLoading text="Loading audit entries…" />
+        </div>
+      </>
+    );
   if (!allowed)
     return (
       <>
@@ -131,8 +187,10 @@ export default function AuditPage() {
       </>
     );
   const canExport = data.actor.capabilities.includes('export_audit');
-  const drawerFilters = (f: Filters) => Boolean(f.entityType || f.actorId || f.from || f.to);
+  const drawerFilters = (f: Filters) =>
+    Boolean(f.companyId || f.entityType || f.actorId || f.from || f.to);
   const filterWords = [
+    applied.companyId ? (companies.find((c) => c.id === applied.companyId)?.name ?? '') : '',
     applied.actorId ? `By ${users.find((u) => u.id === applied.actorId)?.name ?? 'one user'}` : '',
     applied.entityType ? `${entityLabel(applied.entityType)} records` : '',
     applied.from ? `from ${formatDate(applied.from)}` : '',
@@ -208,30 +266,15 @@ export default function AuditPage() {
               <button
                 type="button"
                 className="link"
-                onClick={() =>
-                  void search({ ...NO_FILTERS, companyId: applied.companyId, q: applied.q })
-                }
+                onClick={() => void search({ ...NO_FILTERS, q: applied.q })}
               >
                 Clear filters
               </button>
             </span>
           </div>
         ) : null}
-        {(total ?? 0) > 10 || applied.companyId || query ? (
-          <ListFilter
-            search={query}
-            onSearch={setQuery}
-            placeholder="Search the audit log"
-            filter={{
-              label: 'Company',
-              value: applied.companyId,
-              onChange: (companyId) => void search({ ...applied, companyId }),
-              options: [
-                { value: '', label: 'All companies' },
-                ...data.companies.map((c) => ({ value: c.id, label: c.name })),
-              ],
-            }}
-          />
+        {(total ?? 0) > 10 || query ? (
+          <ListFilter search={query} onSearch={setQuery} placeholder="Search the audit log" />
         ) : null}
         {shown.length ? (
           <DayGroups
@@ -296,7 +339,7 @@ export default function AuditPage() {
         ) : loaded && !loading ? (
           <Empty
             action={
-              query || applied.companyId || drawerFilters(applied) ? (
+              query || drawerFilters(applied) ? (
                 <button
                   type="button"
                   className="link"
@@ -310,9 +353,7 @@ export default function AuditPage() {
               ) : null
             }
           >
-            {query || applied.companyId || drawerFilters(applied)
-              ? 'No matching entries'
-              : 'No entries'}
+            {query || drawerFilters(applied) ? 'No matching entries' : 'No entries'}
           </Empty>
         ) : null}
         {cursor && total !== null ? (
@@ -335,6 +376,7 @@ export default function AuditPage() {
         <AuditFilters
           value={applied}
           users={users}
+          companies={companies}
           onClose={() => setFiltering(false)}
           onApply={(next) => {
             setFiltering(false);
@@ -406,11 +448,13 @@ function AuditDetail({ entry }: { entry: AuditEntryView }) {
 function AuditFilters({
   value,
   users,
+  companies,
   onClose,
   onApply,
 }: {
   value: Filters;
   users: { id: string; name: string }[];
+  companies: { id: string; name: string }[];
   onClose: () => void;
   onApply: (next: Filters) => void;
 }) {
@@ -446,6 +490,16 @@ function AuditFilters({
           onApply(form);
         }}
       >
+        <Field label="Company">
+          <Dropdown
+            value={form.companyId}
+            onChange={set('companyId')}
+            options={[
+              { value: '', label: 'All companies' },
+              ...companies.map((c) => ({ value: c.id, label: c.name })),
+            ]}
+          />
+        </Field>
         <Field label="By">
           <Dropdown
             value={form.actorId}

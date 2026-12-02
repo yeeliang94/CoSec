@@ -20,6 +20,7 @@ import {
   SectionHead,
   type Fact,
 } from '@/components/ui';
+import { documentTitle } from '@/domain/resolution/history';
 import { getJson, newRequestId, postJson, type ClausesResponse } from './api';
 import type { CaseApi } from './case-workspace';
 import { ActionFeedback, useAction } from './use-action';
@@ -76,7 +77,7 @@ export function CaseDocuments({ api }: { api: CaseApi }) {
   for (const generation of [...generations].sort((a, b) => a.createdAt.localeCompare(b.createdAt)))
     families.set(generation.familyId, [...(families.get(generation.familyId) ?? []), generation]);
   const familyTitle = (id: string) =>
-    item.families.find((f) => f.id === id)?.title || 'Resolution document';
+    documentTitle(item.families.find((f) => f.id === id)?.title || 'Resolution document');
 
   const run = async () => {
     if (!item.selection) return;
@@ -259,9 +260,15 @@ function Family({
               <tr key={generation.id}>
                 <td>
                   {ready ? (
-                    <a href={`/api/document-generations/${generation.id}/download`} download>
-                      Version {number}
-                    </a>
+                    <Hint text="Download the Word file">
+                      <a
+                        className="version-download"
+                        href={`/api/document-generations/${generation.id}/download`}
+                        download
+                      >
+                        Version {number}
+                      </a>
+                    </Hint>
                   ) : (
                     `Version ${number}`
                   )}
@@ -376,13 +383,14 @@ function VersionDetails({
   const technical: Fact[] = [
     { label: 'Fingerprint', value: generation.sha256 ? generation.sha256.slice(0, 12) : '' },
     { label: 'Selection', value: `Revision ${generation.selectionRevision}` },
-    { label: 'Document type', value: generation.outputTypeId },
+    { label: 'Document type', value: outputType?.name || 'Document' },
     { label: 'Layout version', value: generation.assemblyVersionId },
     ...generation.clauseVersionIds.map((id, index) => ({
       label: `Wording version ${index + 1}`,
       value: id,
     })),
   ];
+  // One column, so no second column line runs beside the version table's own (Grouping 6).
   return (
     <Disclosure
       summary={`Version ${number} details`}
@@ -402,12 +410,12 @@ function VersionDetails({
           <Message kind="blocker">Contains labelled sample values</Message>
         ) : null}
         <Facts columns={1} items={facts} />
-        <Facts columns={2} items={more} />
+        <Facts columns={1} items={more} />
         {history.some(Boolean) ? (
-          <Facts columns={2} items={history.filter((f): f is Fact => f !== null)} />
+          <Facts columns={1} items={history.filter((f): f is Fact => f !== null)} />
         ) : null}
         <Disclosure summary="Technical details">
-          <Facts columns={2} items={technical} />
+          <Facts columns={1} items={technical} />
         </Disclosure>
       </div>
     </Disclosure>
@@ -533,7 +541,11 @@ function RecordSignedCopy({
   const personName = (id: string) => people.find((p) => p.id === id)?.name || 'Signer';
   const requirements = generation.executionRequirements ?? [];
   const selectedSigner = requirements.find((r) => `${r.role}:${r.personId}` === signer);
-  const evidence = data.documents.filter((d) => d.companyId === companyId);
+  // A signed copy is an uploaded file of this company: never a generated Word file (the server
+  // refuses this version's own draft, and other resolutions' drafts are not its signed copy).
+  const evidence = data.documents
+    .filter((d) => d.companyId === companyId && !d.generationId)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const dirty = Boolean(signer || capacity || signedDate || evidenceId);
   return (
     <Drawer

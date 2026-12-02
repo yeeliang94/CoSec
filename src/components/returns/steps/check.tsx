@@ -103,20 +103,8 @@ export function CheckStep({
         <SectionHead title="Blank workbook" level={3} />
         <div className="ar-stack">
           {record.blank && differences.length ? (
-            <Message
-              kind="blocker"
-              action={
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() => replaceInput.current?.click()}
-                >
-                  Replace workbook
-                </button>
-              }
-            >
-              Workbook does not match this return
-            </Message>
+            // The file field's own Replace is the fix: say it once (QA3 D5).
+            <Message kind="blocker">Workbook does not match this return</Message>
           ) : null}
           {upload.error ? (
             <ActionResult

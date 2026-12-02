@@ -8,7 +8,7 @@ import type {
   SignatureSettings,
 } from '@/domain/resolution/model';
 import { useDocumentTitle, useWorkspace } from '@/components/workspace';
-import { BackLink, Dropdown, Field, LoadLine } from '@/components/ui';
+import { BackLink, Dropdown, Field, LoadLine, RecordUnavailable } from '@/components/ui';
 import {
   TemplateEditor,
   type SelectionContext,
@@ -59,6 +59,10 @@ const SIDE_TABS: { key: SideTab; label: string }[] = [
 
 export function AssemblyEditor({ id }: { id: string }) {
   const page = useTemplateVersion('assembly', id);
+  if (!page.state && page.unavailable)
+    return (
+      <RecordUnavailable kind="template" listHref="/templates?tab=layouts" listLabel="Templates" />
+    );
   if (!page.state)
     return (
       <div className="tb-loading">
@@ -341,9 +345,8 @@ function AssemblyWorkbench({ page }: { page: ReturnType<typeof useTemplateVersio
         }}
       />
       <div className="tb-panes">
-        <section className="tb-fields" aria-label="Shared questions">
+        <section className="tb-fields" aria-label="Fields">
           <FieldInspector
-            title="Shared questions"
             fields={draft.fields}
             onFieldsChange={(fields) => change({ fields })}
             wordings={wordingRefs}

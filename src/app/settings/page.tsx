@@ -7,11 +7,14 @@ import { useWorkspace, request } from '@/components/workspace';
 import {
   CutText,
   Drawer,
+  DrawerActions,
   Dropdown,
+  Facts,
   Field,
   Hint,
   Message,
   PageHeader,
+  SaveError,
   SectionHead,
   StatusLine,
 } from '@/components/ui';
@@ -56,6 +59,8 @@ function Personal() {
   const { data, refresh } = useWorkspace();
   const [draft, setDraft] = useState<Preferences | null>(null);
   const result = useResult();
+  const saving = useRef(false);
+  const waiting = useRef<Preferences | null>(null);
   const savedPreferences = data?.actor.preferences;
   useEffect(() => {
     if (!savedPreferences) return;
@@ -78,16 +83,35 @@ function Personal() {
   }, [draft, savedPreferences]);
   if (!data) return null;
   const preferences = draft || data.actor.preferences;
+  /**
+   * Applies a change at once and saves it. One save runs at a time: a change made meanwhile waits,
+   * and only the latest one is sent next. A failed save puts back the last saved preferences.
+   */
   async function choose(next: Preferences) {
     setDraft(next);
     result.clear();
+    if (saving.current) {
+      waiting.current = next;
+      return;
+    }
+    saving.current = true;
+    let value: Preferences | null = next;
     try {
-      await request('/api/preferences', next);
-      await refresh();
+      while (value) {
+        waiting.current = null;
+        await request('/api/preferences', value);
+        await refresh();
+        value = waiting.current;
+      }
       setDraft(null);
       result.show('Preferences saved');
     } catch (e) {
-      result.show(errorOf(e, 'Preferences could not be saved'), true);
+      waiting.current = null;
+      await refresh().catch(() => undefined);
+      setDraft(null);
+      result.show(errorOf(e, 'Preferences not saved'), true);
+    } finally {
+      saving.current = false;
     }
   }
   return (
@@ -283,14 +307,13 @@ function UserDrawer({
       title={user ? user.name : 'New user'}
       onClose={onClose}
       footer={
-        <>
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <button className="primary" type="submit" form={formId} disabled={pending}>
-            {user ? (pending ? 'Saving…' : 'Save') : pending ? 'Creating…' : 'Create account'}
-          </button>
-        </>
+        <DrawerActions
+          form={formId}
+          label={user ? 'Save' : 'Create account'}
+          pending={pending}
+          pendingLabel={user ? 'Saving…' : 'Creating…'}
+          onClose={onClose}
+        />
       }
     >
       <form
@@ -301,16 +324,24 @@ function UserDrawer({
         onChange={(e) => markDirty(e.currentTarget, true)}
         onSubmit={(e) => void submit(e)}
       >
-        {error ? <Message kind="failure">{error}</Message> : null}
+        <SaveError error={error} />
         <Field label="Name">
           <input name="name" defaultValue={user?.name ?? ''} required autoFocus={!user} />
         </Field>
-        {user ? null : (
+        {user ? (
+          <Facts columns={1} items={[{ label: 'Email', value: user.email }]} />
+        ) : (
           <Field label="Email">
             <input name="email" type="email" required autoComplete="off" />
           </Field>
         )}
-        <Field label={user ? 'New password (optional)' : 'Initial password'}>
+        <Field
+          label={
+            user
+              ? 'New password (optional, 12 characters or more)'
+              : 'Initial password (12 characters or more)'
+          }
+        >
           <input
             name="password"
             type="password"
@@ -541,6 +572,14 @@ function CountInput({ name, value }: { name: string; value: number }) {
       className="settings-count"
       defaultValue={groupDigits(value)}
       required
+      // Runs before the field reads the input's state, so a wrong value's sentence sits under it.
+      onInputCapture={(e) =>
+        e.currentTarget.setCustomValidity(
+          !e.currentTarget.value.trim() || Number.isFinite(readWholeNumber(e.currentTarget.value))
+            ? ''
+            : 'Enter a whole number, like 50,000',
+        )
+      }
       onBlur={(e) => {
         const n = readWholeNumber(e.currentTarget.value);
         if (Number.isFinite(n)) e.currentTarget.value = groupDigits(n);
@@ -554,7 +593,11 @@ function BulkImportSettings() {
   const { data } = useWorkspace();
   const [checking, setChecking] = useState(false);
   const [keySet, setKeySet] = useState<boolean | null>(null);
+  // Typed but not saved yet: the check uses the saved values, so it waits for a save.
+  const [edited, setEdited] = useState(false);
   const check = useResult();
+  const revision = data?.settings.revision;
+  useEffect(() => setEdited(false), [revision]);
   useEffect(() => {
     request<ImportList>('/api/imports', undefined, 'GET')
       .then((reply) => setKeySet(!reply.setupMissing.includes('API key')))
@@ -562,15 +605,16 @@ function BulkImportSettings() {
   }, []);
   if (!data) return null;
   const saved = { ...defaultImportSettings, ...(data.settings.importSettings ?? {}) };
-  const checkOff = !saved.gatewayUrl
-    ? 'Enter the gateway address first'
-    : !saved.model
-      ? 'Enter the model name first'
+  const missing = !saved.gatewayUrl ? 'gateway address' : !saved.model ? 'model name' : '';
+  const checkOff = missing
+    ? `${edited ? 'Save' : 'Enter'} the ${missing} first`
+    : edited
+      ? 'Save your changes first'
       : keySet === false
         ? 'Add the API key first'
         : '';
   return (
-    <section className="sec settings-sec" id="bulk-import">
+    <section className="sec settings-sec" id="bulk-import" onInput={() => setEdited(true)}>
       <SectionHead title="Bulk import" />
       {check.line}
       <SettingsForm

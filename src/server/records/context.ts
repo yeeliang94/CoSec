@@ -12,6 +12,7 @@ import type {
   CitationKey,
   PersonSnapshot,
   RelationshipRole,
+  ResolutionCase,
   ResolutionContext,
 } from '../../domain/resolution/model';
 import { CITATION_KEYS } from '../../domain/resolution/model';
@@ -92,14 +93,20 @@ async function readContext(
     });
   }
 
-  const visible = await visiblePersonIds(actor, { limit: PROPOSED_LIMIT }, tx);
-  const proposedPeople: PersonSnapshot[] = visible.length
+  // Only an individual can be a director. Besides the people the actor may see, the people this
+  // resolution already names stay on offer: anyone with access to the company may work on it, even
+  // when the person was created (and is so far visible) only to whoever chose them.
+  const visible = await visiblePersonIds(actor, { limit: PROPOSED_LIMIT, kind: 'individual' }, tx);
+  const chosen = answeredIds(resolutionCase.answers).filter((id) => !visible.includes(id));
+  const proposedIds = [...visible, ...chosen];
+  const proposedPeople: PersonSnapshot[] = proposedIds.length
     ? (
         await tx
-          .select({ id: s.people.id, name: s.people.fullName })
+          .select({ id: s.people.id, name: s.people.fullName, data: s.people.data })
           .from(s.people)
-          .where(inArray(s.people.id, visible))
+          .where(inArray(s.people.id, proposedIds))
       )
+        .filter((p) => (p.data.kind ?? 'individual') === 'individual')
         .map((p) => ({ id: p.id, name: p.name, capacity: '', appointedOn: null, ceasedOn: null }))
         .sort((a, b) => a.name.localeCompare(b.name))
     : [];
@@ -196,6 +203,23 @@ async function readContext(
     secretaries: [...secretaries.values()].map(enrich).sort((a, b) => a.name.localeCompare(b.name)),
     proposedPeople: proposedPeople.map(enrich),
   };
+}
+
+/** Every string a resolution's saved answers hold: the person ids among them name its people. */
+function answeredIds(answers: ResolutionCase['answers']) {
+  const ids = new Set<string>();
+  const visit = (value: unknown) => {
+    if (typeof value === 'string') ids.add(value);
+    else if (Array.isArray(value)) value.forEach(visit);
+    else if (value && typeof value === 'object')
+      for (const [key, inner] of Object.entries(value)) {
+        ids.add(key); // per-row answers are keyed by person id
+        visit(inner);
+      }
+  };
+  visit(answers.shared);
+  Object.values(answers.clauses).forEach(visit);
+  return [...ids].filter((id) => id.length >= 8 && id.length <= 64).slice(0, 500);
 }
 
 function directorshipLine(company: string, appointedOn: string | null, ceasedOn: string | null) {

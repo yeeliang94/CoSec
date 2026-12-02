@@ -61,6 +61,11 @@
 .application .rail .rail-me {
   min-width: 0;
 }
+/* The signed-in name: cut short with the full name in a hint when the rail is too narrow. */
+.application .rail .rail-me > .hint-host {
+  flex: 1;
+  min-width: 0;
+}
 .application .rail .rail-item:hover,
 .application .rail .rail-item[aria-current='page'] {
   background: var(--rail-selected);
@@ -193,6 +198,13 @@
 .documents-body,
 .audit-body {
   margin-top: 16px;
+}
+/* The first column gives up a tenth of its half, so company names fit at 1280 (QA3 C1). Every day
+   table in the log takes the same share, so they still share column lines (Grouping 6); a larger
+   text size narrows it further (parts.css). */
+.documents-table th:first-child,
+.audit-table th:first-child {
+  width: 40%;
 }
 :is(.documents-body, .audit-body) > :is(.msg, .status-line) {
   margin-bottom: 16px;

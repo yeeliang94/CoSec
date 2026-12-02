@@ -142,7 +142,9 @@ export function NewResolution({
             required
             placeholder="Choose a company"
             value={companyId}
-            options={data.companies.map((company) => ({ value: company.id, label: company.name }))}
+            options={[...data.companies]
+              .sort((a, b) => a.name.localeCompare(b.name))
+              .map((company) => ({ value: company.id, label: company.name }))}
             onChange={setCompanyId}
           />
         </Field>

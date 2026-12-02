@@ -526,6 +526,46 @@ export async function changeRelationship(
   });
 }
 
+/**
+ * Records the director change a completed resolution made: an appointment or a resignation as an
+ * officer event, with the resolution as its reason and its documents as evidence. The caller holds
+ * the company lock and has checked `manage_people` and that the change is not already recorded.
+ */
+export async function recordDirectorChange(
+  actor: Actor,
+  companyId: string,
+  input: {
+    kind: 'appointment' | 'resignation';
+    personId: string;
+    date: string;
+    reason: string;
+    evidenceIds: string[];
+  },
+  tx: Transaction,
+) {
+  if (input.kind === 'appointment')
+    return addDirector(
+      actor,
+      companyId,
+      {
+        personId: input.personId,
+        capacity: '',
+        startDate: input.date,
+        reason: input.reason,
+        evidenceIds: input.evidenceIds,
+      },
+      tx,
+    );
+  return postDirectorEvent(
+    actor,
+    companyId,
+    input.personId,
+    'resignation',
+    { effectiveDate: input.date, reason: input.reason, evidenceIds: input.evidenceIds },
+    tx,
+  );
+}
+
 /** Records a director appointment as an officer event; the relationship follows from it. */
 async function addDirector(
   actor: Actor,

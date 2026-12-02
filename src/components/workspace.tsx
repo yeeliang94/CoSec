@@ -6,7 +6,7 @@ import { canLeaveEditing, installEditGuards } from './edit-guard';
 import { installSelectEnterGuard } from './select-enter-guard';
 import { signInUrl } from './sign-in-return';
 import type { Workspace } from '@/domain/model';
-import { Hint } from './ui/hint';
+import { CutText, Hint } from './ui/hint';
 import { Icon } from './ui/icon';
 import { Message } from './ui/message';
 
@@ -260,7 +260,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
                   {compact ? null : (
                     <div className="rail-me">
                       <Icon kind="user" />
-                      <span className="cut">{data?.actor.name || 'Loading…'}</span>
+                      <CutText text={data?.actor.name || 'Loading…'} />
                     </div>
                   )}
                   <RailItem label="Sign out" compact={compact}>

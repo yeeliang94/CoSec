@@ -3,6 +3,26 @@ import { requiredAddressParts, type Address, type AddressPart } from '@/domain/a
 import { COUNTRIES, STATES } from '@/domain/ar1/mtool-lists';
 import { Dropdown, Field } from '@/components/ui';
 
+const SMALL_WORDS = new Set(['and', 'of', 'the', 'da', 'de', 'dan']);
+/**
+ * A state or country as people write it ("W.P. Kuala Lumpur", "Malaysia"). The stored value
+ * stays in mTool's capitals; only what is shown changes.
+ */
+export function placeName(value: string) {
+  return value
+    .toLowerCase()
+    .split(' ')
+    .map((word, i) =>
+      i > 0 && SMALL_WORDS.has(word)
+        ? word
+        : word.replace(
+            /(^|[.(\-/])([a-z])/g,
+            (_, before: string, letter: string) => before + letter.toUpperCase(),
+          ),
+    )
+    .join(' ');
+}
+
 /** A structured address in mTool's parts; postcode, town and state are needed in Malaysia. */
 export function AddressFields({
   value,
@@ -49,9 +69,9 @@ export function AddressFields({
         options={[
           // A value recorded before the list changed stays visible and chosen.
           ...(value[part] && !options.includes(value[part])
-            ? [{ value: value[part], label: value[part] }]
+            ? [{ value: value[part], label: placeName(value[part]) }]
             : []),
-          ...options.map((option) => ({ value: option, label: option })),
+          ...options.map((option) => ({ value: option, label: placeName(option) })),
         ]}
         onChange={set(part)}
       />

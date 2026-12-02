@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { ResolutionCase } from '@/domain/resolution/model';
 import { roleOf } from '@/domain/model';
@@ -37,6 +37,16 @@ function groupOf(item: ResolutionCase, me: string): (typeof GROUPS)[number] {
   return 'In progress';
 }
 
+/** The tab and kind filter live in the address (`?state=complete&kind=board`), so reload keeps them. */
+function writeAddress(state: StateTab, kind: string) {
+  const url = new URL(window.location.href);
+  if (state === 'Open') url.searchParams.delete('state');
+  else url.searchParams.set('state', state.toLowerCase());
+  if (kind) url.searchParams.set('kind', kind);
+  else url.searchParams.delete('kind');
+  window.history.replaceState(window.history.state, '', url.pathname + url.search);
+}
+
 /** Search and the kind filter appear only once a tab holds more than ten resolutions. */
 const FILTER_FROM = 11;
 
@@ -46,6 +56,13 @@ export default function ResolutionsPage() {
   const [kind, setKind] = useState('');
   const [state, setState] = useState<StateTab>('Open');
   const [creating, setCreating] = useState(false);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const fromAddress = STATE_TABS.find((tab) => tab.toLowerCase() === params.get('state'));
+    if (fromAddress) setState(fromAddress);
+    const kindParam = params.get('kind');
+    if (kindParam && CASE_KINDS.some((k) => k.value === kindParam)) setKind(kindParam);
+  }, []);
   const cases = useLoad(() => getJson<{ cases: ResolutionCase[] }>('/api/resolution-cases'), []);
   const companyName = (id: string) => data?.companies.find((c) => c.id === id)?.name || 'Company';
   const userName = (id: string) => data?.users.find((user) => user.id === id)?.name || id;
@@ -78,6 +95,7 @@ export default function ResolutionsPage() {
   const narrowed = filtering && Boolean(query.trim() || kind);
   const chooseTab = (next: StateTab) => {
     setState(next);
+    writeAddress(next, kind);
     list.reset();
   };
   const emptyText = narrowed
@@ -141,6 +159,7 @@ export default function ResolutionsPage() {
                       value: kind,
                       onChange: (value) => {
                         setKind(value);
+                        writeAddress(state, value);
                         list.reset();
                       },
                       options: [{ value: '', label: 'All kinds' }, ...CASE_KINDS],
@@ -221,6 +240,7 @@ export default function ResolutionsPage() {
                           onClick={() => {
                             setQuery('');
                             setKind('');
+                            writeAddress(state, '');
                           }}
                         >
                           Clear filters

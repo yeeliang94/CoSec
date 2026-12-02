@@ -60,6 +60,7 @@ export function useTemplateVersion<K extends Kind>(kind: K, id: string) {
     otherClauses: ClauseWithVersions[];
   } | null>(null);
   const [error, setError] = useState('');
+  const [unavailable, setUnavailable] = useState(false);
   const [loading, setLoading] = useState(true);
   /** Increments when content is reloaded from the server, so editors remount. */
   const [generation, setGeneration] = useState(0);
@@ -79,6 +80,7 @@ export function useTemplateVersion<K extends Kind>(kind: K, id: string) {
       const current = () => ticket === loadTicket.current;
       setLoading(true);
       setError('');
+      setUnavailable(false);
       try {
         const listUrl = base(kind) + '?includeHidden=true';
         const [list, types, definitions, clauses] = await Promise.all([
@@ -118,7 +120,9 @@ export function useTemplateVersion<K extends Kind>(kind: K, id: string) {
         });
         setGeneration((n) => n + 1);
       } catch (e) {
-        if (current()) setError(errorText(e));
+        if (!current()) return;
+        setError(errorText(e));
+        setUnavailable(e instanceof ApiError && (e.status === 404 || e.status === 403));
       } finally {
         if (current()) setLoading(false);
       }
@@ -185,6 +189,7 @@ export function useTemplateVersion<K extends Kind>(kind: K, id: string) {
   return {
     state,
     error,
+    unavailable,
     loading,
     generation,
     reload: () => load(state?.version.id ?? versionId),

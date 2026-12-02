@@ -35,6 +35,15 @@ describe('New wording, layout and document type errors', () => {
     expect(validateNewWording({ name: 'Appointment', usageContexts: ['board'] })).toEqual({});
   });
 
+  it('puts a negative display order beside its field', () => {
+    expect(
+      validateNewWording({ name: 'Appointment', usageContexts: ['board'], displayOrder: '-1' }),
+    ).toEqual({ displayOrder: 'Enter a display order of 0 or more.' });
+    expect(
+      validateNewWording({ name: 'Appointment', usageContexts: ['board'], displayOrder: '10' }),
+    ).toEqual({});
+  });
+
   it('checks a new layout', () => {
     expect(validateNewLayout({ name: '', outputTypeId: '', usageContexts: ['board'] })).toEqual({
       name: 'Enter a name for this layout.',

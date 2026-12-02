@@ -113,16 +113,18 @@ export function VersionLifecycle({
               title={dirty ? 'Save the draft before submitting' : undefined}
               onClick={() => void run('submit', {}, `v${version.version} submitted for review`)}
             >
-              {pending === 'submit' ? 'Submitting…' : `Submit v${version.version} for review`}
+              {pending === 'submit'
+                ? 'Submitting…'
+                : `Submit version ${version.version} for review`}
             </button>
           ) : null}
           {version.status === 'In review' && canReview && !mode ? (
             <>
               <button type="button" onClick={() => setMode('return')}>
-                Return v{version.version}
+                Return version {version.version}
               </button>
               <button type="button" className="primary" onClick={() => setMode('publish')}>
-                Publish v{version.version}
+                Publish version {version.version}
               </button>
             </>
           ) : null}
@@ -162,7 +164,7 @@ export function VersionLifecycle({
           }}
         >
           <label>
-            Reason for returning v{version.version}
+            Reason for returning version {version.version}
             <textarea value={reason} onChange={(event) => setReason(event.target.value)} required />
           </label>
           <div className="actions">
@@ -183,7 +185,7 @@ export function VersionLifecycle({
             void run('publish', { confirm: true }, `v${version.version} published`);
           }}
         >
-          <h3>Changes in v{version.version}</h3>
+          <h3>Changes in version {version.version}</h3>
           <div className="diff-summary">{diff}</div>
           <label className="inline">
             <input
@@ -195,7 +197,7 @@ export function VersionLifecycle({
           </label>
           <div className="actions">
             <button className="primary" disabled={!confirmed || Boolean(pending)}>
-              {pending === 'publish' ? 'Publishing…' : `Publish v${version.version}`}
+              {pending === 'publish' ? 'Publishing…' : `Publish version ${version.version}`}
             </button>
             <button type="button" onClick={() => setMode('')}>
               Cancel
@@ -218,7 +220,7 @@ export function VersionHistory({
 }) {
   const { data } = useWorkspace();
   const router = useRouter();
-  const name = (id: string | null) => data?.users.find((user) => user.id === id)?.name || id || '—';
+  const name = (id: string | null) => data?.users.find((user) => user.id === id)?.name || id || '';
   return (
     <ul className="list-plain version-list">
       {[...versions]
@@ -226,7 +228,7 @@ export function VersionHistory({
         .map((version) => (
           <li key={version.id}>
             {version.id === currentId ? (
-              <strong aria-current="true">v{version.version} (open)</strong>
+              <strong aria-current="true">Version {version.version}</strong>
             ) : (
               <Link
                 href={hrefFor(version.id)}
@@ -238,10 +240,10 @@ export function VersionHistory({
                   });
                 }}
               >
-                v{version.version}
+                Version {version.version}
               </Link>
-            )}
-            , {version.status}
+            )}{' '}
+            ({version.status.toLowerCase()})
             <dl className="record-meta">
               <div>
                 <dt>Created by</dt>

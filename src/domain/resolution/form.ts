@@ -500,7 +500,7 @@ export function buildForm(input: CaseInput): FormModel {
     if (def.source.kind === 'derived')
       field.sourceLabel =
         def.source.op === 'addDays'
-          ? `${def.source.days} days after another date${def.source.sourceNote.trim() ? ` (${def.source.sourceNote})` : ' — sample rule, no approved source'}`
+          ? `${def.source.days} days after another date${def.source.sourceNote.trim() ? ` (${def.source.sourceNote})` : ' (sample rule, no approved source)'}`
           : 'Calculated';
     if (def.source.kind === 'constant') field.sourceLabel = 'Fixed wording';
     if (def.valueType === 'recordReference' || def.valueType === 'recordList')

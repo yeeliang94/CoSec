@@ -366,11 +366,15 @@ export function ShareEntryEdit({
           <SectionHead level={3} title="Source" />
           <div className="form">
             {voids ? null : (
-              <Field label="Source">
+              <Field label="Resolution or document">
                 <Dropdown
                   placeholder="Choose a resolution or document"
                   value={source}
-                  options={sources}
+                  options={
+                    sources.length
+                      ? sources
+                      : [{ value: '', label: 'No resolutions or documents', disabled: true }]
+                  }
                   onChange={setSource}
                 />
               </Field>

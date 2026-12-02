@@ -1,11 +1,12 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import type { ResolutionCase } from '@/domain/resolution/model';
 import type { HistoryArea, HistoryEntry } from '@/server/records/company-history';
 import { caseStatus } from '@/domain/resolution/cases';
-import { formatDay, useWorkspace } from '@/components/workspace';
-import { UploadForm } from '@/components/forms';
+import { formatDay, request, useWorkspace } from '@/components/workspace';
+import { canLeaveEditing } from '@/components/edit-guard';
 import { getJson, kindLabel } from '@/components/resolution/api';
 import { useLoad } from '@/components/resolution/use-load';
 import {
@@ -13,7 +14,11 @@ import {
   DayGroups,
   Drawer,
   Empty,
+  Field,
+  FileField,
   ListFilter,
+  Message,
+  StatusLine,
   SectionHead,
   ShowMore,
   timeOfDay,
@@ -107,21 +112,30 @@ export function CompanyResolutions({
 export function CompanyDocuments({ companyId }: { companyId: string }) {
   const { data } = useWorkspace();
   const [uploading, setUploading] = useState(false);
+  const [result, setResult] = useState<{ key: number; text: string } | null>(null);
   if (!data) return null;
   const documents = data.documents.filter((d) => d.companyId === companyId);
   const canUpload = data.actor.capabilities.includes('prepare_job');
+  const upload = canUpload ? (
+    <button
+      type="button"
+      className="link"
+      onClick={() => {
+        setResult(null);
+        setUploading(true);
+      }}
+    >
+      Upload document
+    </button>
+  ) : undefined;
   return (
     <section className="sec">
-      <SectionHead
-        title="Documents"
-        action={
-          canUpload ? (
-            <button type="button" className="link" onClick={() => setUploading(true)}>
-              Upload document
-            </button>
-          ) : undefined
-        }
-      />
+      <SectionHead title="Documents" action={upload} />
+      {result ? (
+        <StatusLine key={result.key} onExpire={() => setResult(null)}>
+          {result.text}
+        </StatusLine>
+      ) : null}
       {documents.length ? (
         <table className="t">
           <caption className="sr-only">Documents</caption>
@@ -150,11 +164,93 @@ export function CompanyDocuments({ companyId }: { companyId: string }) {
         <Empty>No documents</Empty>
       )}
       {uploading ? (
-        <Drawer title="Upload document" onClose={() => setUploading(false)}>
-          <UploadForm companyId={companyId} />
-        </Drawer>
+        <UploadDocument
+          companyId={companyId}
+          onClose={() => setUploading(false)}
+          onUploaded={(title) => {
+            setUploading(false);
+            setResult({ key: Date.now(), text: `${title} uploaded` });
+          }}
+        />
       ) : null}
     </section>
+  );
+}
+
+const UPLOAD_FORM = 'company-upload-document';
+
+/** Upload document for this company: the Documents page's drawer, with the company fixed. */
+function UploadDocument({
+  companyId,
+  onClose,
+  onUploaded,
+}: {
+  companyId: string;
+  onClose: () => void;
+  onUploaded: (title: string) => void;
+}) {
+  const { refresh } = useWorkspace();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const [dirty, setDirty] = useState(false);
+  return (
+    <Drawer
+      title="Upload document"
+      onClose={onClose}
+      footer={
+        <>
+          <button
+            type="button"
+            onClick={async () => {
+              if (await canLeaveEditing()) onClose();
+            }}
+          >
+            Cancel
+          </button>
+          <button className="primary" form={UPLOAD_FORM} disabled={pending}>
+            {pending ? 'Uploading…' : 'Upload document'}
+          </button>
+        </>
+      }
+    >
+      <form
+        id={UPLOAD_FORM}
+        className="form"
+        inert={pending}
+        aria-busy={pending}
+        data-dirty={dirty ? 'true' : 'false'}
+        onChange={() => setDirty(true)}
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const body = new FormData(event.currentTarget);
+          body.set('companyId', companyId);
+          setPending(true);
+          setError('');
+          try {
+            await request('/api/documents', body);
+            await refresh();
+            setDirty(false);
+            onUploaded(String(body.get('title') ?? '').trim() || 'Document');
+          } catch (e) {
+            setError(e instanceof Error ? e.message : 'The document could not be uploaded.');
+          } finally {
+            setPending(false);
+          }
+        }}
+      >
+        {error ? <Message kind="failure">{error}</Message> : null}
+        <Field label="Title">
+          <input name="title" required maxLength={200} />
+        </Field>
+        <FileField
+          label="File"
+          name="file"
+          accept=".pdf,.png,.jpg,.jpeg,.txt"
+          required
+          typeError="Choose a PDF, image or text file"
+        />
+      </form>
+    </Drawer>
   );
 }
 
@@ -174,8 +270,11 @@ export function CompanyHistory({ companyId }: { companyId: string }) {
       ),
     [companyId],
   );
-  const [query, setQuery] = useState('');
-  const [area, setArea] = useState('');
+  // The search and the area live in the address, so a reload or a shared link keeps them.
+  const params = useSearchParams();
+  const [query, setQuery] = useState(() => params.get('q') ?? '');
+  const [area, setArea] = useState(() => params.get('area') ?? '');
+  useAddressParams({ q: query.trim(), area });
   const all = history.data?.entries;
   const term = query.trim().toLowerCase();
   const matching = useMemo(
@@ -272,4 +371,19 @@ export function CompanyHistory({ companyId }: { companyId: string }) {
       ) : null}
     </>
   );
+}
+
+/**
+ * Writes list filters into the address as they change (empty ones removed), replacing the entry
+ * so Back still leaves the page in one step.
+ */
+export function useAddressParams(values: Record<string, string>) {
+  const key = JSON.stringify(values);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    for (const [name, value] of Object.entries(JSON.parse(key) as Record<string, string>))
+      if (value) url.searchParams.set(name, value);
+      else url.searchParams.delete(name);
+    if (url.href !== window.location.href) window.history.replaceState(null, '', url);
+  }, [key]);
 }

@@ -409,8 +409,9 @@ function CreateClause({
             onChange={(event) => setForm({ ...form, governingAct: event.target.value })}
           />
         </Field>
-        <Field label="Display order">
+        <Field label="Display order" error={errors.displayOrder}>
           <input
+            id={id('displayOrder')}
             type="number"
             min={0}
             value={form.displayOrder}

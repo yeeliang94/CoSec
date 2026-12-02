@@ -20,7 +20,7 @@ import { useCaseAutosave } from './use-case-autosave';
 import { useLoad } from './use-load';
 import { currentDate, formatDate } from '@/components/workspace';
 import { Disclosure, Empty, Message, SectionHead, LoadLine } from '@/components/ui';
-import { datesBeforeAppointment, shortDateLabel } from './director-change';
+import { datesBeforeAppointment, shortDateLabel } from '@/domain/resolution/director-change';
 import { PerRowTable, Question, SignerList } from './case-question';
 
 type Draft = { shared: Answers; clauses: Record<string, Answers>; signers: SignerSelection };

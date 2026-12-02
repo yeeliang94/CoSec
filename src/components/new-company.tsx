@@ -42,6 +42,8 @@ export function NewCompany({
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   const legalName = useRef<HTMLInputElement>(null);
+  // The drawer's action bar, where the form puts Cancel, Back and its primary.
+  const [footer, setFooter] = useState<HTMLDivElement | null>(null);
   // The drawer opens on its first business field, not on Close. This runs after the drawer's own
   // effect has opened the dialog (a parent's effects run after its children's).
   useEffect(() => {
@@ -53,8 +55,13 @@ export function NewCompany({
   const update = (key: string, patch: Partial<Row>) =>
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
   return (
-    <Drawer title="New company" onClose={onClose}>
+    <Drawer
+      title="New company"
+      onClose={onClose}
+      footer={<div className="guided-foot" ref={setFooter} />}
+    >
       <GuidedForm
+        footer={footer}
         submitLabel="Create company"
         pending={pending}
         secondaryAction={

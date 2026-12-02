@@ -92,7 +92,8 @@ function referencedPeople(
 /**
  * The context as stored with a generation: company, case and firm values in full, but each
  * selector pool reduced to the people this document actually uses. The preparer's wider pools
- * (for example people visible only through another company) are never persisted or returned.
+ * (for example people visible only through another company) are never persisted or returned,
+ * and neither is anyone's People record email.
  */
 export function pruneSnapshot(
   ctx: ResolutionContext,
@@ -100,8 +101,10 @@ export function pruneSnapshot(
   signers: SignerSelection,
 ): ResolutionContext {
   const ids = referencedPeople(answers, signers);
+  // The People record's email only tells apart two people of the same name while choosing; it is
+  // never printed, so a stored snapshot (and any view of an older one) leaves it out.
   const keep = (pool: ResolutionContext['directors'] | undefined) =>
-    (pool ?? []).filter((p) => ids.has(p.id));
+    (pool ?? []).filter((p) => ids.has(p.id)).map(({ email: _email, ...person }) => person);
   return {
     ...ctx,
     directors: keep(ctx.directors),
@@ -272,8 +275,8 @@ export async function generateDocument(
           id: familyId,
           title:
             rc.kind === 'board'
-              ? `${template.outputType.name} — ${rc.title}`
-              : `${template.assembly.name} — ${rc.title}`,
+              ? `${rc.title} (${template.outputType.name})`
+              : `${rc.title} (${template.assembly.name})`,
           createdAt: now,
           assemblyId: template.assembly.version.assemblyId,
         };

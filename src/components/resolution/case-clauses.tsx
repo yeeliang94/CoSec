@@ -11,6 +11,8 @@ import {
   Message,
   SectionHead,
   LoadLine,
+  Hint,
+  Icon,
 } from '@/components/ui';
 import { inForce } from '@/domain/resolution/lifecycle';
 import {
@@ -494,7 +496,7 @@ function ClauseSelection({
                                         await reload();
                                       }}
                                     >
-                                      Use v{newer.newerVersion}
+                                      Use version {newer.newerVersion}
                                     </button>
                                   ) : null}
                                 </div>
@@ -502,37 +504,45 @@ function ClauseSelection({
                             </div>
                             {editable ? (
                               <div className="reorder-controls">
-                                <button
-                                  type="button"
-                                  className="quiet"
-                                  aria-label={`Move ${meta.name} up`}
-                                  data-control="up"
-                                  disabled={index === 0}
-                                  aria-disabled={busy || undefined}
-                                  onClick={() => void move(index, index - 1, 'up')}
+                                <Hint text={index === 0 ? 'Already first' : 'Move up'}>
+                                  <button
+                                    type="button"
+                                    className="quiet icon compact"
+                                    aria-label={`Move ${meta.name} up`}
+                                    data-control="up"
+                                    disabled={index === 0}
+                                    aria-disabled={busy || undefined}
+                                    onClick={() => void move(index, index - 1, 'up')}
+                                  >
+                                    <Icon kind="arrow-up" />
+                                  </button>
+                                </Hint>
+                                <Hint
+                                  text={index === entries.length - 1 ? 'Already last' : 'Move down'}
                                 >
-                                  ↑
-                                </button>
-                                <button
-                                  type="button"
-                                  className="quiet"
-                                  aria-label={`Move ${meta.name} down`}
-                                  data-control="down"
-                                  disabled={index === entries.length - 1}
-                                  aria-disabled={busy || undefined}
-                                  onClick={() => void move(index, index + 1, 'down')}
-                                >
-                                  ↓
-                                </button>
-                                <button
-                                  type="button"
-                                  className="quiet"
-                                  aria-label={`Remove ${meta.name}`}
-                                  aria-disabled={busy || undefined}
-                                  onClick={() => void remove(entry)}
-                                >
-                                  ×
-                                </button>
+                                  <button
+                                    type="button"
+                                    className="quiet icon compact"
+                                    aria-label={`Move ${meta.name} down`}
+                                    data-control="down"
+                                    disabled={index === entries.length - 1}
+                                    aria-disabled={busy || undefined}
+                                    onClick={() => void move(index, index + 1, 'down')}
+                                  >
+                                    <Icon kind="arrow-down" />
+                                  </button>
+                                </Hint>
+                                <Hint text="Remove">
+                                  <button
+                                    type="button"
+                                    className="quiet icon compact"
+                                    aria-label={`Remove ${meta.name}`}
+                                    aria-disabled={busy || undefined}
+                                    onClick={() => void remove(entry)}
+                                  >
+                                    <Icon kind="close" />
+                                  </button>
+                                </Hint>
                               </div>
                             ) : null}
                           </div>
@@ -620,7 +630,7 @@ function DocumentSet({
           <tbody>
             {items.map((doc) => (
               <tr key={doc.assemblyVersionId} aria-current={doc.current || undefined}>
-                <td className="cut">{doc.name}</td>
+                <td>{doc.name}</td>
                 <td>
                   {doc.current
                     ? 'Preparing now'

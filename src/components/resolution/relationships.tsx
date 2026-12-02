@@ -25,16 +25,9 @@ import { useLoad } from './use-load';
 import { ActionFeedback, useAction } from './use-action';
 import { Drawer } from './drawer';
 import { emptyPick, PersonField, resolvePick } from '@/components/person-field';
+import { ROLE_NAMES } from '@/domain/audit-labels';
 
 type RelationshipView = CompanyRelationship & { personName: string };
-const ROLE_NAMES: Record<RelationshipRole, string> = {
-  director: 'Director',
-  member: 'Member (shareholder)',
-  secretary: 'Secretary',
-  manager: 'Manager',
-  auditor: 'Auditor',
-  other: 'Other',
-};
 export const roleName = (role: RelationshipRole) => ROLE_NAMES[role] || role;
 
 type Cessation = 'resignation' | 'removal' | 'other_cessation';
