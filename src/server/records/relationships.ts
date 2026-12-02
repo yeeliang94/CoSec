@@ -646,6 +646,8 @@ async function postDirectorEvent(
     .from(s.people)
     .where(eq(s.people.id, personId));
   if (!person) throw personUnavailable();
+  // Only someone the actor may see (anyone linked to the company is) can be appointed.
+  if (route === 'appointment') await assertPersonVisible(actor, personId, tx);
   assertDirectorEventFits(
     directorIntervals(await listOfficerEvents(companyId, tx)).filter(
       (t) => t.personId === personId,

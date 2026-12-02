@@ -38,7 +38,7 @@ import {
 } from '../src/server/resolution/generation-records';
 import { readZip } from '../src/server/resolution/render-docx';
 import { canonical, sha256 } from '../src/server/resolution/templates';
-import { listCompanyRelationships } from '../src/server/records/relationships';
+import { changeRelationship, listCompanyRelationships } from '../src/server/records/relationships';
 import { applyCaseToRegister, caseRegisterStatus } from '../src/server/resolution/register';
 import { generationView, pruneSnapshot } from '../src/server/resolution/generation';
 import { loadResolutionContext } from '../src/server/records/context';
@@ -1561,6 +1561,204 @@ describe('resolution templates, selection and generation against SQLite', () => 
       .map((r) => r.data)
       .filter((e) => e.personId === newcomer);
     expect(officerEvent.basis).toBe(`Resolution: ${rc.title}`);
+  });
+
+  // Saves answers as `who`, mapping clause answers by library name to the case's entry keys.
+  const saveAs = (
+    who: Actor,
+    rc: ResolutionCase,
+    shared: Record<string, unknown>,
+    byClause: Record<string, Record<string, unknown>> = {},
+  ) => {
+    const clauses: Record<string, Record<string, unknown>> = {};
+    for (const entry of rc.selection!.clauses) {
+      const name = Object.entries(lib).find(([, v]) => v.templateId === entry.clauseId)?.[0];
+      if (name && byClause[name]) clauses[entry.key] = byClause[name];
+    }
+    return applyClauseAction(who, rc.id, {
+      action: 'save_answers',
+      expectedRevision: rc.revision,
+      requestId: rid(),
+      selectionRevision: rc.selection!.revision,
+      shared: { resolution_date: '2026-10-26', ...shared },
+      clauses,
+      signers: { directors: directors.map((d) => d.id), members: [], certifiers: [] },
+    });
+  };
+  const completeCase = (rc: ResolutionCase) =>
+    mutateCase(author, rc.id, rc.revision, rid(), 'complete', async (current) => ({
+      next: { ...current, state: 'Complete' },
+      detail: 'Completed (test)',
+    }));
+  const manager = (): Actor => ({
+    ...author,
+    capabilities: [...author.capabilities, 'manage_people'],
+  });
+
+  it('reads proposed people only from person questions and shows people reached through the case by name only', async () => {
+    await writerDb
+      .update(s.people)
+      .set({
+        data: {
+          id: yPersonId,
+          fullName: `Y-only person ${tag} (fictional)`,
+          nameHistory: [],
+          email: 'y-only@example.invalid',
+          notes: '',
+          customValues: {},
+          createdBy: author.id,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          revision: 1,
+        },
+      })
+      .where(eq(s.people.id, yPersonId));
+    let rc = await select(
+      await newCase('director_appointment'),
+      [],
+      lib.appointmentAssembly.versionId,
+    );
+    // Free text naming another company's person, in a question or an unknown answer, is never an id.
+    rc = await saveAs(
+      author,
+      rc,
+      { appointment_date: '2026-11-01', [`note_${tag}`]: yPersonId },
+      { authority: { authorised_director: directors[0].id, documents_to_sign: yPersonId } },
+    );
+    const ctx = await loadResolutionContext(author, rc.id, '2026-10-26');
+    expect(ctx.proposedPeople.some((p) => p.id === yPersonId)).toBe(false);
+    expect(JSON.stringify(ctx)).not.toContain('y-only@example.invalid');
+    // Nor can the id then be chosen: a save checks it against the saver's offered list.
+    const refused = await errorOf(saveAs(author, rc, { appointee: yPersonId }));
+    expect(refused.message).toMatch(/Choose a person from the list offered/);
+
+    // A participant who may see the person chooses them; others see the name and nothing else.
+    rc = await saveAs(both, rc, { appointee: yPersonId, appointment_date: '2026-11-01' });
+    const forBoth = (await loadResolutionContext(both, rc.id, '2026-10-26')).proposedPeople.find(
+      (p) => p.id === yPersonId,
+    );
+    expect(forBoth?.email).toBe('y-only@example.invalid');
+    const forAuthor = (
+      await loadResolutionContext(author, rc.id, '2026-10-26')
+    ).proposedPeople.find((p) => p.id === yPersonId);
+    expect(forAuthor).toEqual({
+      id: yPersonId,
+      name: `Y-only person ${tag} (fictional)`,
+      capacity: '',
+      appointedOn: null,
+      ceasedOn: null,
+    });
+    // The director list will not appoint someone the actor may not see.
+    rc = await completeCase(rc);
+    const blocked = await errorOf(applyCaseToRegister(manager(), rc.id, { requestId: rid() }));
+    expect(blocked.status).toBe(404);
+    const rows = (await listCompanyRelationships(manager(), X, '2026-12-01')).relationships;
+    expect(rows.some((r) => r.personId === yPersonId)).toBe(false);
+  });
+
+  it('records a resignation on a corrected date once, and accepts one the register already shows', async () => {
+    lib.resignation = await publish(
+      'clause',
+      clauseMeta('resignation', { displayOrder: 0 }),
+      starter('resignation').content,
+    );
+    lib.resignationAssembly = await publish(
+      'assembly',
+      {
+        name: `Resignation starter (${tag})`,
+        outputTypeId: 'directors_written',
+        usageContexts: ['director_resignation'],
+      },
+      assemblyContent('directors', [lib.resignation.templateId]),
+    );
+    const addDirector = async (name: string) => {
+      const id = `tt-r-${randomBytes(4).toString('hex')}`;
+      extraPeople.push(id);
+      const at = new Date().toISOString();
+      await writerDb.insert(s.people).values({
+        id,
+        fullName: name,
+        revision: 1,
+        data: {
+          id,
+          fullName: name,
+          nameHistory: [],
+          email: null,
+          notes: '',
+          customValues: {},
+          createdBy: author.id,
+          createdAt: at,
+          updatedAt: at,
+          revision: 1,
+        },
+      });
+      return changeRelationship(manager(), X, {
+        action: 'add',
+        requestId: rid(),
+        personId: id,
+        role: 'director',
+        capacity: '',
+        startDate: '2020-01-01',
+        evidenceIds: [],
+      });
+    };
+    const resignationCase = async (personId: string) => {
+      let rc = await select(
+        await newCase('director_resignation'),
+        [],
+        lib.resignationAssembly.versionId,
+      );
+      rc = await saveAs(
+        author,
+        rc,
+        {},
+        {
+          resignation: { resigning_director: personId, resignation_date: '2026-11-01' },
+        },
+      );
+      return completeCase(rc);
+    };
+    const cessations = async (personId: string) =>
+      (await db.select().from(s.officerEvents).where(eq(s.officerEvents.companyId, X)))
+        .map((r) => r.data)
+        .filter((e) => e.personId === personId && e.route !== 'appointment');
+
+    // Recorded on a corrected, later date: the warning clears and a second update adds nothing.
+    const leaving = await addDirector(`Leaving ${tag} (fictional)`);
+    let rc = await resignationCase(leaving.personId);
+    expect(await caseRegisterStatus(manager(), rc.id)).toMatchObject({
+      change: { kind: 'resignation', personId: leaving.personId, date: '2026-11-01' },
+      matches: false,
+    });
+    const applied = await applyCaseToRegister(manager(), rc.id, {
+      requestId: rid(),
+      date: '2026-11-15',
+    });
+    expect(applied.matches).toBe(true);
+    expect((await caseRegisterStatus(manager(), rc.id)).matches).toBe(true);
+    expect(
+      (await applyCaseToRegister(manager(), rc.id, { requestId: rid(), date: '2026-11-15' }))
+        .matches,
+    ).toBe(true);
+    expect((await applyCaseToRegister(manager(), rc.id, { requestId: rid() })).matches).toBe(true);
+    expect(await cessations(leaving.personId)).toHaveLength(1);
+    expect((await cessations(leaving.personId))[0].effectiveDate).toBe('2026-11-15');
+
+    // Already ended on the register on another date: it matches, and nothing more is recorded.
+    const ended = await addDirector(`Already ended ${tag} (fictional)`);
+    rc = await resignationCase(ended.personId);
+    await changeRelationship(manager(), X, {
+      action: 'end',
+      id: ended.id,
+      expectedRevision: ended.revision,
+      requestId: rid(),
+      endDate: '2026-10-30',
+      reason: 'Entered on the company record (test)',
+      cessation: 'resignation',
+    });
+    expect((await caseRegisterStatus(manager(), rc.id)).matches).toBe(true);
+    expect((await applyCaseToRegister(manager(), rc.id, { requestId: rid() })).matches).toBe(true);
+    expect(await cessations(ended.personId)).toHaveLength(1);
   });
 
   it('never stores or returns a People record email in a generation snapshot', async () => {

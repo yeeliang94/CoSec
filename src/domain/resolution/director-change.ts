@@ -202,9 +202,18 @@ export function directorRowsInForce<R extends RegisterRow>(
 
 /**
  * True when the company's director list already shows the change: an appointed person is a
- * director, and a resigning director's appointment has ended on or before the resignation date.
+ * director on the date, and a resigning director has no open-ended term that began by then. A
+ * resignation the register records on another date (a corrected date, or one already entered)
+ * still counts, so the change is never recorded twice.
  */
 export function registerMatches(change: DirectorChange, rows: RegisterRow[]) {
-  const inForce = directorRowsInForce(rows, change.personId, change.date).length > 0;
-  return change.kind === 'appointment' ? inForce : !inForce;
+  if (change.kind === 'appointment')
+    return directorRowsInForce(rows, change.personId, change.date).length > 0;
+  return !rows.some(
+    (row) =>
+      row.personId === change.personId &&
+      row.role === 'director' &&
+      !row.endDate &&
+      !(change.date !== null && row.startDate !== null && row.startDate > change.date),
+  );
 }
