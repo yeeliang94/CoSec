@@ -12,7 +12,7 @@ import type {
 import type { ConvertIssue } from '@/components/template-editor/convert';
 import { plainText } from '@/components/template-editor/convert';
 import { confirmAction } from '@/components/edit-guard';
-import { Empty, formatDate, Icon } from '@/components/workspace';
+import { formatDate, Icon } from '@/components/workspace';
 import {
   ApiError,
   download,
@@ -27,6 +27,7 @@ import {
   type Issue,
 } from './api';
 import { DocumentPreview } from './document-preview';
+import { Empty, ErrorList, type ErrorItem } from '@/components/ui';
 import { TabPanel, Tabs } from '@/components/tabs';
 
 type Kind = 'clause' | 'assembly';
@@ -430,29 +431,18 @@ export function goToVersionField(location: string) {
 }
 
 /**
- * Problem text in business words: "wording" for what the code calls a clause, "paragraph" for a
- * block, and a location read as a short trail ("Directors' written resolution wording, paragraph 3").
- * The domain still writes developer terms; this keeps them off the screen.
+ * A location read as a short trail ("Directors' written resolution wording, paragraph 3"). The
+ * first part names the wording or layout being edited, which is the page itself, so it is left out.
  */
-export function businessIssueText(text: string) {
-  return text
-    .replace(/\bthe clauses go\b/gi, 'the wording goes')
-    .replace(/\bclause slots?\b/gi, (m) => (m[0] === 'C' ? 'Wording slot' : 'wording slot'))
-    .replace(/\bclauses\b/gi, (m) => (m[0] === 'C' ? 'Wording' : 'wording'))
-    .replace(/\bclause\b/gi, (m) => (m[0] === 'C' ? 'Wording' : 'wording'))
-    .replace(/\bblock (\d+)/gi, 'paragraph $1');
-}
-
 export function issuePlace(location: string) {
   return location
     .split(' › ')
-    .flatMap((part) => {
-      const named = /^(\w+) "([^"]+)"$/.exec(part.trim());
-      if (!named) return [businessIssueText(part.trim())];
+    .flatMap((part, index) => {
+      const named = /^([a-z ]+?) "([^"]+)"$/.exec(part.trim());
+      if (!named) return [part.trim()];
       const [, kind, name] = named;
-      // The wording or layout being edited is the page itself; naming it again adds nothing.
-      if (kind === 'clause' || kind === 'assembly') return [];
-      if (kind === 'wording') return [`${name} wording`];
+      if (index === 0 && (kind === 'wording' || kind === 'layout')) return [];
+      if (kind === 'document type') return [`${name} wording`];
       if (kind === 'field') return [`question ${name}`];
       return [`${kind} ${name}`];
     })
@@ -496,14 +486,6 @@ export function IssueList({
   title?: string;
   openKey?: number;
 }) {
-  const ref = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    if (!openKey || !ref.current) return;
-    ref.current.open = true;
-    ref.current.scrollIntoView({ block: 'nearest' });
-    ref.current.querySelector('summary')?.focus();
-  }, [openKey]);
-  if (!issues.length && !converter.length) return null;
   const errors = issues.filter((i) => i.severity !== 'warning');
   const warnings = issues.filter((i) => i.severity === 'warning');
   const blocking = errors.length + converter.length;
@@ -511,65 +493,41 @@ export function IssueList({
     blocking ? `${blocking} to fix` : '',
     warnings.length ? `${warnings.length} to check` : '',
   ].filter(Boolean);
+  const items: ErrorItem[] = [
+    ...converter.map((item, i) => ({
+      key: 'c' + i,
+      text: item.issue.message.replace(/\.$/, ''),
+      place: `${item.name} wording, paragraph ${item.issue.blockIndex + 1}, not saved until removed`,
+      onSelect: () =>
+        onNavigate({ wording: item.wording, block: item.issue.blockIndex, location: item.name }),
+    })),
+    ...[...errors, ...warnings].map((issue, i) => {
+      const block = /paragraph (\d+)/.exec(issue.location);
+      const place = issuePlace(issue.location);
+      const check = issue.severity === 'warning' ? 'Check: ' : '';
+      return {
+        key: 'i' + i,
+        text: check + (place ? issue.message.replace(/\.$/, '') : issue.message),
+        place: place || undefined,
+        muted: issue.severity === 'warning',
+        onSelect: () =>
+          onNavigate({
+            block: block ? Number(block[1]) - 1 : undefined,
+            location: issue.location,
+          }),
+      };
+    }),
+  ];
   return (
-    <details
-      ref={ref}
-      className={'tb-issues' + (blocking ? ' blocking' : '')}
-      role="region"
-      aria-label={title}
+    <ErrorList
+      className="tb-issues"
+      items={items}
+      summary={counts.join(', ')}
+      blocking={blocking > 0}
+      label={title}
       open={converter.length > 0}
-    >
-      <summary>
-        <Icon kind="warning" />
-        {counts.join(', ')}
-      </summary>
-      <ul>
-        {converter.map((item, i) => (
-          <li key={'c' + i}>
-            <button
-              type="button"
-              className="text-button"
-              onClick={() =>
-                onNavigate({
-                  wording: item.wording,
-                  block: item.issue.blockIndex,
-                  location: item.name,
-                })
-              }
-            >
-              {businessIssueText(item.issue.message).replace(/\.$/, '')}
-            </button>
-            <span className="metadata">
-              , {item.name} wording, paragraph {item.issue.blockIndex + 1}, not saved until removed
-            </span>
-          </li>
-        ))}
-        {[...errors, ...warnings].map((issue, i) => {
-          const block = /block (\d+)/.exec(issue.location);
-          const place = issuePlace(issue.location);
-          return (
-            <li key={i} className={issue.severity === 'warning' ? 'muted' : undefined}>
-              <button
-                type="button"
-                className="text-button"
-                onClick={() =>
-                  onNavigate({
-                    block: block ? Number(block[1]) - 1 : undefined,
-                    location: issue.location,
-                  })
-                }
-              >
-                {issue.severity === 'warning' ? 'Check: ' : ''}
-                {place
-                  ? businessIssueText(issue.message).replace(/\.$/, '')
-                  : businessIssueText(issue.message)}
-              </button>
-              {place ? <span className="metadata">, {place}</span> : null}
-            </li>
-          );
-        })}
-      </ul>
-    </details>
+      openKey={openKey}
+    />
   );
 }
 

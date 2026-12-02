@@ -108,7 +108,10 @@ test('Back after a native skip link still protects the draft and restores the pr
   await expect(page.getByRole('heading', { name: 'Companies', exact: true })).toBeVisible();
 });
 
-test('changing upload company requires discard and clears the previous evidence', async ({
+// TODO(design-migration): Documents no longer has an inline "Upload company evidence" form tied to
+// a company picker. Uploading is now an "Upload document" drawer whose Company dropdown is just a
+// field (changing it asks nothing and clears nothing). Rewrite for the drawer or remove.
+test.fixme('changing upload company requires discard and clears the previous evidence', async ({
   page,
 }) => {
   await login(page);

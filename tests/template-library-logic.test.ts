@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   matchesSearch,
   needsFilter,
-  toFixText,
   validateNewDocumentType,
   validateNewLayout,
   validateNewWording,
 } from '@/components/template-library/library-logic';
+import { toFixText } from '@/components/ui/list-logic';
 
 describe('Templates lists', () => {
   it('shows search and filters only on lists longer than 10 rows', () => {
@@ -31,7 +31,7 @@ describe('New wording, layout and document type errors', () => {
       usageContexts: 'Choose where this wording is used.',
     });
     expect(Object.values(errors).join(' ')).not.toMatch(/clause/i);
-    expect(toFixText(errors)).toBe('2 to fix');
+    expect(toFixText(Object.keys(errors).length)).toBe('2 to fix');
     expect(validateNewWording({ name: 'Appointment', usageContexts: ['board'] })).toEqual({});
   });
 

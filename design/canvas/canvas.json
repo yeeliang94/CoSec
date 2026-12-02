@@ -30,7 +30,7 @@
       "y": 2300,
       "text": "Annual returns",
       "kind": "title1",
-      "maxW": 19760
+      "maxW": 21200
     },
     "co": {
       "x": 0,
@@ -100,8 +100,8 @@
     "CompanyDetails.dc.html": {
       "x": 288,
       "y": 270,
-      "w": 320,
-      "h": 420,
+      "w": 1176,
+      "h": 280,
       "title": "Company details panel (shared)"
     },
     "ResolutionPreview.dc.html": {
@@ -473,7 +473,7 @@
       "y": 7800,
       "w": 1440,
       "h": 900,
-      "title": "Settings: edit access"
+      "title": "Settings: edit user"
     },
     "AuditLog.dc.html": {
       "x": 3040,
@@ -951,6 +951,13 @@
       "w": 1440,
       "h": 900,
       "title": "Company particulars drawer, details from New company"
+    },
+    "AnnualReturnDesignation.dc.html": {
+      "x": 19760,
+      "y": 2600,
+      "w": 1440,
+      "h": 900,
+      "title": "Annual return: record designation drawer"
     }
   },
   "order": [
@@ -992,6 +999,7 @@
     "AnnualReturnCertificate.dc.html",
     "AnnualReturnCheck.dc.html",
     "AnnualReturnMemberFix.dc.html",
+    "AnnualReturnDesignation.dc.html",
     "Companies.dc.html",
     "NewCompany.dc.html",
     "NewCompanyBusiness.dc.html",

@@ -286,6 +286,8 @@ export const auditFilterInput = z.object({
   entityId: filterText,
   action: filterText,
   actorId: filterText,
+  /** Words searched across the whole visible log (action, person, company, reason). */
+  q: filterText,
   from: date.optional(),
   to: date.optional(),
 });

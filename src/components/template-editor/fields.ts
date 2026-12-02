@@ -59,7 +59,7 @@ export function findFieldUsages(
       const count = countInBlock(node, fieldId);
       if (count)
         usages.push({
-          place: `${wording.name}, block ${index + 1}${count > 1 ? ` (${count} times)` : ''}`,
+          place: `${wording.name}, paragraph ${index + 1}${count > 1 ? ` (${count} times)` : ''}`,
           wording: wording.key,
           blockIndex: index,
         });

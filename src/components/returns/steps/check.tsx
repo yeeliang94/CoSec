@@ -1,5 +1,5 @@
 'use client';
-import { useId, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { FILING_LABELS } from '@/domain/ar1/build';
 import { type ReturnDownload } from '@/domain/ar1/returns';
 import { formatDay, Icon, useWorkspace } from '@/components/workspace';
@@ -33,7 +33,6 @@ export function CheckStep({
   const make = useAction();
   const [fieldKey, setFieldKey] = useState(0);
   const replaceInput = useRef<HTMLInputElement>(null);
-  const blankLabelId = useId();
   const record = view.record;
   const differences = view.filingCheck ?? [];
   const userName = (id: string) => workspace?.users.find((u) => u.id === id)?.name ?? '';
@@ -124,59 +123,35 @@ export function CheckStep({
               onReload={() => void onChanged()}
             />
           ) : null}
-          {record.blank ? (
-            <div className="field">
-              <span id={blankLabelId}>Blank workbook from mTool</span>
-              <div className={upload.pending ? 'filefield off' : 'filefield'}>
-                <input
-                  ref={replaceInput}
-                  className="filefield-input"
-                  type="file"
-                  accept={XLSX}
-                  tabIndex={-1}
-                  aria-labelledby={blankLabelId}
-                  onChange={(e) => void send(e.currentTarget.files?.[0] ?? null)}
-                />
-                <span className="filefield-name">
-                  <span className="cut">{record.blank.fileName}</span>
-                  <span className="muted">
-                    {upload.pending
-                      ? 'Uploading…'
-                      : `${formatDay(record.blank.uploadedAt)}, ${userName(record.blank.uploadedBy)}`}
-                  </span>
-                </span>
-                {upload.pending ? null : (
-                  <button
-                    type="button"
-                    className="link"
-                    aria-describedby={blankLabelId}
-                    onClick={() => replaceInput.current?.click()}
-                  >
-                    Replace
-                  </button>
-                )}
-              </div>
-            </div>
-          ) : (
-            <>
-              <ol className="ar-numbered">
-                <li>Create an AR1 annual return in mTool</li>
-                <li>Enter the filing information above</li>
-                <li>Save it without filling anything else</li>
-                <li>Upload the saved workbook here</li>
-              </ol>
-              <FileField
-                key={fieldKey}
-                label="Blank workbook from mTool"
-                name="file"
-                accept={XLSX}
-                disabled={upload.pending}
-                typeError="Choose the .xlsx workbook saved from mTool"
-                onChange={(file) => void send(file)}
-              />
-              {upload.pending ? <p className="muted">Uploading…</p> : null}
-            </>
+          {record.blank ? null : (
+            <ol className="ar-numbered">
+              <li>Create an AR1 annual return in mTool</li>
+              <li>Enter the filing information above</li>
+              <li>Save it without filling anything else</li>
+              <li>Upload the saved workbook here</li>
+            </ol>
           )}
+          <FileField
+            key={fieldKey}
+            label="Blank workbook from mTool"
+            name="file"
+            accept={XLSX}
+            inputRef={replaceInput}
+            disabled={upload.pending}
+            typeError="Choose the .xlsx workbook saved from mTool"
+            uploaded={
+              record.blank
+                ? {
+                    name: record.blank.fileName,
+                    detail: upload.pending
+                      ? 'Uploading…'
+                      : `${formatDay(record.blank.uploadedAt)}, ${userName(record.blank.uploadedBy)}`,
+                  }
+                : undefined
+            }
+            onChange={(file) => void send(file)}
+          />
+          {upload.pending && !record.blank ? <p className="muted">Uploading…</p> : null}
           {record.blank && differences.length > 1 ? (
             <Disclosure summary={toFixText(differences.length)} open>
               {differenceTable}

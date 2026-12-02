@@ -58,8 +58,10 @@ type Filters = {
   actorId: string;
   from: string;
   to: string;
+  /** Search words, matched by the server across the whole log. */
+  q: string;
 };
-const NO_FILTERS: Filters = { companyId: '', entityType: '', actorId: '', from: '', to: '' };
+const NO_FILTERS: Filters = { companyId: '', entityType: '', actorId: '', from: '', to: '', q: '' };
 
 export default function AuditPage() {
   const { data } = useWorkspace();
@@ -110,18 +112,15 @@ export default function AuditPage() {
     if (allowed) void search(NO_FILTERS);
   }, [allowed]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Search runs on the server over the whole log, shortly after typing stops.
+  useEffect(() => {
+    if (!allowed || !loaded || query.trim() === applied.q) return;
+    const timer = window.setTimeout(() => void search({ ...applied, q: query.trim() }), 300);
+    return () => window.clearTimeout(timer);
+  }, [query]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const users = useMemo(() => data?.users ?? [], [data?.users]);
-  // Search reads the entries already loaded; "Show 50 more" loads further ones.
-  const shown = useMemo(() => {
-    const words = query.trim().toLowerCase();
-    if (!words) return entries;
-    return entries.filter((entry) =>
-      [auditActionLabel(entry.action), entry.companyName, entry.actorName, entry.reason]
-        .join(' ')
-        .toLowerCase()
-        .includes(words),
-    );
-  }, [entries, query]);
+  const shown = entries;
   if (!data) return null;
   const back = { href: '/settings', label: 'Settings' };
   if (!allowed)
@@ -209,7 +208,9 @@ export default function AuditPage() {
               <button
                 type="button"
                 className="link"
-                onClick={() => void search({ ...NO_FILTERS, companyId: applied.companyId })}
+                onClick={() =>
+                  void search({ ...NO_FILTERS, companyId: applied.companyId, q: applied.q })
+                }
               >
                 Clear filters
               </button>

@@ -65,7 +65,7 @@ export default function Companies() {
           }}
         />
       ) : null}
-      <div className="companies-list">
+      <div className="companies-list list">
         {noAccess ? (
           <NoCompanyAccess admin={roleOf(data.actor.capabilities) === 'admin'} />
         ) : !all.length ? (

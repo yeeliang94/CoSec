@@ -171,7 +171,7 @@ function ClauseWorkbench({ page }: { page: ReturnType<typeof useTemplateVersion<
   function navigate(target: { wording?: string; block?: number; location: string }) {
     let wording = target.wording;
     if (!wording) {
-      const named = /wording "([^"]+)"/.exec(target.location)?.[1];
+      const named = /document type "([^"]+)"/.exec(target.location)?.[1];
       wording = typeList.find((t) => t.name === named || t.id === named)?.id;
     }
     if (wording && wording !== tab) setTab(wording);

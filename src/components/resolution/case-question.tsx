@@ -1,18 +1,12 @@
 'use client';
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
-import type {
-  AnswerValue,
-  Answers,
-  Person,
-  PersonSnapshot,
-  SignerRole,
-} from '@/domain/resolution/model';
-import { formatDate, formatDay, useWorkspace } from '@/components/workspace';
+import type { AnswerValue, Answers, PersonSnapshot, SignerRole } from '@/domain/resolution/model';
+import { formatDate, useWorkspace } from '@/components/workspace';
 import { Dropdown, Hint, Icon, Message, type DropdownOption } from '@/components/ui';
-import { getJson, type FormField, type Issue } from './api';
-import { duplicateNameDetails, hasDuplicateNames, type PersonRecordFacts } from './director-change';
+import type { FormField, Issue } from './api';
+import { duplicateNameDetails } from './director-change';
 import { NewPersonDrawer } from './new-person';
 
 /** A field's label with its explanation, if any, in a hint beside it rather than under the field. */
@@ -243,37 +237,9 @@ function display(field: FormField, value: unknown): string {
   return String(value);
 }
 
-/**
- * The People records behind a list, loaded only when two people in it share a name: their email
- * or the day they were added tells them apart when no ID is recorded.
- */
-function usePersonRecords(pool: PersonSnapshot[]) {
-  const needed = hasDuplicateNames(pool);
-  const [records, setRecords] = useState<Map<string, PersonRecordFacts> | undefined>();
-  useEffect(() => {
-    if (!needed || records) return;
-    let live = true;
-    getJson<{ people: Person[] }>('/api/people')
-      .then(({ people }) => {
-        if (live)
-          setRecords(
-            new Map(people.map((p) => [p.id, { email: p.email, added: formatDay(p.createdAt) }])),
-          );
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [needed, records]);
-  return records;
-}
-
 /** One person as a dropdown choice: the name, and a muted detail when the name repeats. */
-function personOptions(
-  pool: PersonSnapshot[],
-  records?: Map<string, PersonRecordFacts>,
-): DropdownOption[] {
-  const details = duplicateNameDetails(pool, records);
+function personOptions(pool: PersonSnapshot[]): DropdownOption[] {
+  const details = duplicateNameDetails(pool);
   return pool.map((person) => ({
     value: person.id,
     label: person.name,
@@ -304,8 +270,7 @@ function PersonPicker({
   const [created, setCreated] = useState<PersonSnapshot[]>([]);
   const all = [...pool, ...created.filter((p) => !pool.some((q) => q.id === p.id))];
   const stale = Boolean(value) && !all.some((p) => p.id === value);
-  const records = usePersonRecords(all);
-  const options = personOptions(all, records);
+  const options = personOptions(all);
   if (stale) options.unshift({ value, label: 'Person no longer available' });
   // Only a proposed person can be someone new; directors and members come from the register.
   const canAdd =
@@ -390,11 +355,7 @@ function OrderedPeople({
     next.splice(to, 0, entry);
     onChange(next);
   };
-  const records = usePersonRecords(pool);
-  const remaining = personOptions(
-    pool.filter((p) => !value.includes(p.id)),
-    records,
-  );
+  const remaining = personOptions(pool.filter((p) => !value.includes(p.id)));
   return (
     <fieldset className="ordered-people">
       <legend>{label}</legend>

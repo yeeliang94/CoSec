@@ -8,15 +8,6 @@
 .tl .tl-table th.ctl {
   width: 52px;
 }
-/* The row menu's compact 28px button. An older globals.css rule (td > button.quiet) squashes it
-   to the text height; this restores the part's size until that rule is removed. */
-.tl td.ctl > button.quiet.icon.compact {
-  width: 28px;
-  min-height: 28px;
-  height: 28px;
-  margin: 0;
-  padding: 0;
-}
 .tl .tl-date {
   font-variant-numeric: tabular-nums;
 }
@@ -32,18 +23,6 @@
   color: var(--muted);
 }
 
-/* A long form's problems at the top: "2 to fix", opening the list of links to the fields */
-.tl-errors {
-  color: var(--danger);
-}
-.tl-errors ul {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
 .form [aria-invalid='true']:is(input, textarea) {
   border-color: var(--danger);
 }
@@ -79,11 +58,6 @@
 }
 .tb .editor-header > :first-child {
   min-width: 0;
-}
-.tb .editor-header .back-link {
-  margin: 0 0 4px;
-  font-size: var(--text-meta);
-  color: var(--muted);
 }
 .tb .editor-header h1 {
   font-size: var(--text-section);
@@ -133,8 +107,7 @@
   margin: 0;
 }
 .tb-notice svg,
-.tb-read-only svg,
-.tb-issues svg {
+.tb-read-only svg {
   flex: none;
 }
 .tb > .tb-notice {
@@ -152,30 +125,6 @@
   margin: 0;
   padding: 0 32px 16px;
   overflow-y: auto;
-}
-.tb-issues > summary {
-  gap: 8px;
-  color: var(--ink);
-  font-size: var(--text-body);
-  font-weight: 400;
-}
-.tb-issues > summary svg {
-  color: var(--muted);
-}
-.tb-issues.blocking > summary svg {
-  color: var(--danger);
-}
-.tb-issues ul {
-  margin: 8px 0 0;
-  padding-left: 24px;
-}
-.tb-issues .text-button {
-  display: inline;
-  min-height: 0;
-  padding: 0;
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 .tb-link {
   display: inline-flex;

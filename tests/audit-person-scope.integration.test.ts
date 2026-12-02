@@ -94,3 +94,24 @@ describe('audit rows about a person', () => {
     expect((await queryAudit(creator, ownCreated)).entries).toHaveLength(0);
   });
 });
+
+describe('searching the whole audit log', () => {
+  it('matches the action as read, who did it and the company, within what the actor may see', async () => {
+    const person = await changePerson(preparer, {
+      action: 'create',
+      requestId: randomUUID(),
+      fullName: `Searched Person ${tag} (fictional)`,
+    });
+    const own = { entityId: person.id };
+    expect((await queryAudit(preparer, { ...own, q: 'person created' })).entries).toHaveLength(1);
+    expect((await queryAudit(preparer, { ...own, q: 'PREPARER (test)' })).entries).toHaveLength(1);
+    expect((await queryAudit(preparer, { ...own, q: 'archived' })).entries).toHaveLength(0);
+
+    // A company name matches only on the actor's own companies, and visibility still applies.
+    const name = `Audit Scope ${companyId.slice(0, 8)}`;
+    const found = (await queryAudit(preparer, { q: name })).entries;
+    expect(found.length).toBeGreaterThan(0);
+    expect(found.every((entry) => entry.companyId === companyId)).toBe(true);
+    expect((await queryAudit(outsider, { q: name })).entries).toHaveLength(0);
+  });
+});

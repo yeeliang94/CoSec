@@ -29,8 +29,11 @@ export type DropdownProps = {
   'aria-labelledby'?: string;
   'aria-describedby'?: string;
   'aria-invalid'?: boolean;
-  /** "bare": no edge or padding, list as wide as its widest choice; used inside `ListFilter`. */
-  variant?: 'field' | 'bare';
+  /**
+   * "bare": no edge or padding, list as wide as its widest choice; used inside `ListFilter`.
+   * "compact": 28px high with 8px sides, filling its table cell (`td.ctl`).
+   */
+  variant?: 'field' | 'bare' | 'compact';
   className?: string;
   /** A row under the choices, split by a hairline (for example "Manage document types"). */
   footer?: ReactNode;
@@ -185,7 +188,13 @@ export function Dropdown({
   };
 
   const chosen = selected >= 0 ? options[selected] : null;
-  const classes = ['dd', bare ? 'bare' : '', open ? 'open' : '', className ?? '']
+  const classes = [
+    'dd',
+    bare ? 'bare' : '',
+    variant === 'compact' ? 'compact' : '',
+    open ? 'open' : '',
+    className ?? '',
+  ]
     .filter(Boolean)
     .join(' ');
 
@@ -248,6 +257,7 @@ export function Dropdown({
               id={`${listId}-${index}`}
               role="option"
               className="dd-opt"
+              data-value={option.value}
               aria-selected={index === selected}
               aria-disabled={option.disabled || undefined}
               data-active={index === active || undefined}

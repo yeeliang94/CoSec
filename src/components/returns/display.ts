@@ -35,8 +35,7 @@ export function overdueText(dueDate: string, today: string): string {
   return `${days} ${days === 1 ? 'day' : 'days'}`;
 }
 
-/** A list of problems starts as a count (DESIGN.md "Wording"): "1 to fix", "7 to fix". */
-export const toFixText = (count: number) => `${count} to fix`;
+export { toFixText } from '@/components/ui/list-logic';
 
 /**
  * Why Download Excel is off, for the hint on the disabled button, or null when it can be used:

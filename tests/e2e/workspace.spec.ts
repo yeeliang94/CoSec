@@ -54,6 +54,8 @@ test('real credential login, desktop navigation and preference persistence', asy
   await expect(
     page.getByRole('heading', { name: 'Aster Advisory Sdn. Bhd.', exact: true }),
   ).toBeVisible();
+  // TODO(design-migration): the company record no longer has a "View source evidence" link
+  // (company Overview tab, src/components/company/overview.tsx). Point this at its replacement.
   await expect(page.getByRole('link', { name: 'View source evidence', exact: true })).toBeVisible();
   await page.screenshot({ path: '.local/previews/company.png', fullPage: true });
   expect(errors).toEqual([]);

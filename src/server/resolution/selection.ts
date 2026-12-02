@@ -93,7 +93,7 @@ function clauseProblem(
   if (!template.usageContexts.includes(kind))
     return 'The clause is not offered for this kind of case.';
   if (outputTypeId && !wordingFor(version.wordings, outputTypeId)?.length)
-    return 'The clause has no wording for this output type.';
+    return 'This wording has no text for this document type.';
   return null;
 }
 function assemblyProblem(
@@ -589,7 +589,7 @@ async function setSelection(
     const problem = pinnedAlready
       ? wordingFor(version.wordings, action.outputTypeId)?.length
         ? null
-        : 'The clause has no wording for this output type.'
+        : 'This wording has no text for this document type.'
       : clauseProblem(lib, version, current.kind, action.outputTypeId, asAt);
     if (problem) throw new DomainError(`"${name}": ${problem}`);
     const key = existing?.key ?? `c${randomUUID().replaceAll('-', '').slice(0, 10)}`;

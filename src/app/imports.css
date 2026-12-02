@@ -1,7 +1,6 @@
 /* Bulk import: imports list, the import page, and the company review screen. See DESIGN.md. */
 
-/* Messages and the progress line sit 16px under the page header, 16px above the tabs. */
-.pagehead + .msg,
+/* The progress lines sit 16px under the page header, 16px above the tabs. */
 .import-lines {
   margin-top: 16px;
 }
@@ -14,10 +13,6 @@
 .import-progress {
   margin: 0;
   font-variant-numeric: tabular-nums;
-}
-.pagehead + .msg + .t,
-.pagehead + .t {
-  margin-top: 24px;
 }
 /* A blocked or failed row reads red, the one status colour. */
 .t td.danger {

@@ -147,6 +147,7 @@ async function readContext(
       ...p,
       ...(Object.keys(particulars).length ? { particulars } : {}),
       ...(lines.length ? { otherDirectorships: lines.join('\n') } : {}),
+      ...(person.email?.trim() ? { email: person.email.trim() } : {}),
     };
   };
 

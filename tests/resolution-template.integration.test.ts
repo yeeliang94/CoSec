@@ -462,7 +462,7 @@ describe('resolution templates, selection and generation against SQLite', () => 
       effectiveDate: null,
     });
     // A13: the draft is saved with its issues; submission is blocked with the location.
-    expect(saved.issues.some((i) => i.location.endsWith('block 1 › field "nope"'))).toBe(true);
+    expect(saved.issues.some((i) => i.location.endsWith('paragraph 1 › field "nope"'))).toBe(true);
     v = saved.version;
     const blocked = await errorOf(
       applyVersionAction(author, 'clause', created.id, v.id, {
@@ -474,9 +474,9 @@ describe('resolution templates, selection and generation against SQLite', () => 
     expect(blocked.code).toBe('INCOMPLETE');
     expect(blocked.issues!.map((i) => i.location)).toEqual(
       expect.arrayContaining([
-        `clause "Lifecycle ${tag}" › wording "Directors' written resolution" › block 1 › field "nope"`,
-        `clause "Lifecycle ${tag}" › source`,
-        `clause "Lifecycle ${tag}" › effective date`,
+        `wording "Lifecycle ${tag}" › document type "Directors' written resolution" › paragraph 1 › field "nope"`,
+        `wording "Lifecycle ${tag}" › source`,
+        `wording "Lifecycle ${tag}" › effective date`,
       ]),
     );
     v = (

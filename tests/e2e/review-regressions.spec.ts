@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import type { Workspace } from '../../src/domain/model';
 import { signIn } from './sign-in';
+import { choose } from './dropdown';
 
 async function login(page: Page) {
   const accounts: { key: string; email: string; password: string }[] = JSON.parse(
@@ -50,7 +51,7 @@ test('company opening requires an explicit namesake choice and sends the selecte
     .getByRole('textbox', { name: 'Registered address', exact: true })
     .fill('1 Fictional Street, Kuala Lumpur');
   await form.getByRole('button', { name: 'Continue', exact: true }).click();
-  await form.getByRole('combobox', { name: 'Industry', exact: true }).selectOption({ index: 1 });
+  await choose(form.getByRole('combobox', { name: 'Industry', exact: true }), { index: 0 });
   await form.getByRole('button', { name: 'Continue', exact: true }).click();
   await form.getByRole('combobox', { name: 'Name', exact: true }).fill('Tan Wei');
   const choice = form.getByRole('combobox', { name: 'Which Tan Wei', exact: true });
@@ -96,11 +97,11 @@ test('historical views cannot add or end people', async ({ page }) => {
       },
     }),
   );
-  await page.goto(`/companies/${companyId}`);
+  await page.goto(`/companies/${companyId}?tab=people`);
   await page.getByLabel('Record as at', { exact: true }).fill('2020-01-01');
   await expect(page.getByText('Historical view, read only', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add person', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /^End Director/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^More actions for / })).toHaveCount(0);
 });
 
 test('retrying a failed relationship link reuses the person already created', async ({ page }) => {
@@ -125,7 +126,7 @@ test('retrying a failed relationship link reuses the person already created', as
     }
     return route.fulfill({ json: { relationships: [], directorsAsAt: [] } });
   });
-  await page.goto(`/companies/${companyId}`);
+  await page.goto(`/companies/${companyId}?tab=people`);
   await page.getByRole('button', { name: 'Add person', exact: true }).click();
   await page.getByRole('combobox', { name: 'Name', exact: true }).fill(person.fullName);
   const save = page.getByRole('dialog').getByRole('button', { name: 'Add person', exact: true });

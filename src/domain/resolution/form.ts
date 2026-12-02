@@ -357,7 +357,7 @@ export function validateAnswers(
       const where =
         found.ns === 'case'
           ? `shared questions › field "${def.label}"`
-          : `clause "${unit.name}" › field "${def.label}"`;
+          : `wording "${unit.name}" › field "${def.label}"`;
       const base = { unit: found.ns, fieldId: def.id };
       const isActive = active.has(name);
       if (def.source.kind !== 'question') {

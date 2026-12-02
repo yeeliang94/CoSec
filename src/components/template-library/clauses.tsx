@@ -20,6 +20,7 @@ import {
   useShowMore,
   SectionHead,
   type RowMenuItem,
+  ErrorList,
 } from '@/components/ui';
 import {
   newRequestId,
@@ -29,7 +30,14 @@ import {
   statusOf,
 } from '@/components/resolution/api';
 import { useAction } from '@/components/resolution/use-action';
-import { ErrorList, ListFeedback, NoMatches, fieldId, updatedText, versionText } from './versions';
+import {
+  formErrorItems,
+  ListFeedback,
+  NoMatches,
+  fieldId,
+  updatedText,
+  versionText,
+} from './versions';
 import { matchesSearch, needsFilter, validateNewWording, type FormErrors } from './library-logic';
 
 const STATUS_OPTIONS = [
@@ -376,7 +384,7 @@ function CreateClause({
         }}
       >
         <ListFeedback error={action.error} status="" />
-        <ErrorList errors={errors} formId={NEW_WORDING_FORM} />
+        <ErrorList items={formErrorItems(errors, NEW_WORDING_FORM)} open alert />
         <Field label="Name" error={errors.name}>
           <input
             id={id('name')}

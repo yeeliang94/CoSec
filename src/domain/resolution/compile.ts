@@ -132,7 +132,7 @@ export function compileDocument(input: CaseInput, mode: CompileMode): CompileRes
                 : def.source.kind === 'derived'
                   ? `${def.label} cannot be calculated yet.`
                   : 'Answer this question.',
-            location: `${found.ns === 'case' ? 'shared questions' : `clause "${unitName(unitKey)}"`} › field "${def.label}"`,
+            location: `${found.ns === 'case' ? 'shared questions' : `wording "${unitName(unitKey)}"`} › field "${def.label}"`,
             unit: found.ns,
             fieldId: def.id,
             // A per-person gap names its person, matching the form's own row issues.
@@ -329,8 +329,8 @@ export function compileDocument(input: CaseInput, mode: CompileMode): CompileRes
           const wording = wordingFor(clause.version.wordings, input.outputType.id);
           if (!wording?.length) {
             issues.push({
-              message: `This clause has no wording for ${input.outputType.name}.`,
-              location: `clause "${clause.name}"`,
+              message: `This wording has no text for ${input.outputType.name}.`,
+              location: `wording "${clause.name}"`,
             });
             return [];
           }

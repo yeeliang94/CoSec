@@ -9,6 +9,7 @@ import type {
 } from '../../src/domain/resolution/model';
 import type { ClausesResponse } from '../../src/components/resolution/api';
 import { answerPrompt } from './prompt';
+import { choose, chosen } from './dropdown';
 
 const origin = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4300';
 const today = new Intl.DateTimeFormat('en-CA', {
@@ -40,7 +41,7 @@ test('closing a company person drawer preserves an unsaved draft until discard i
 }) => {
   await login(page);
   const workspace: Workspace = await (await page.request.get('/api/workspace')).json();
-  await page.goto('/companies/' + workspace.companies[0].id);
+  await page.goto('/companies/' + workspace.companies[0].id + '?tab=people');
   await page.getByRole('button', { name: 'Add person', exact: true }).click();
   const drawer = page.getByRole('dialog', { name: 'Add a person', exact: true });
   await page.getByLabel('Capacity', { exact: true }).fill('Unsaved relationship draft');
@@ -189,21 +190,29 @@ test('per-person multi-choice answers save and generate, then record a signed co
     clauses: { [item.selection!.clauses[0].key]: { people_list: [person.id] } },
     signers: { directors: [person.id], members: [], certifiers: [] },
   });
-  await page.goto(`/resolutions/${item.id}#questions`);
+  await page.goto(`/resolutions/${item.id}?step=answers`);
   const choices = page.getByRole('group', { name: `Selected options for ${person.name}` });
   const include = page.getByRole('combobox', { name: `Include options for ${person.name}` });
   await expect(choices).toHaveCount(0);
-  await include.selectOption('true');
+  await choose(include, 'true');
   await expect(choices).toHaveCount(1, { timeout: 1000 });
   await choices.getByRole('checkbox', { name: 'First option', exact: true }).check();
   await choices.getByRole('checkbox', { name: 'Second option', exact: true }).check();
   await choices.getByRole('checkbox', { name: 'First option', exact: true }).uncheck();
-  await include.selectOption('false');
+  await choose(include, 'false');
   await expect(choices).toHaveCount(0);
-  await include.selectOption('true');
+  await choose(include, 'true');
   await expect(choices.getByRole('checkbox', { name: 'Second option', exact: true })).toBeChecked();
-  await page.getByRole('button', { name: 'Save answers', exact: true }).first().click();
-  await expect(page.locator('.question-save [aria-live]')).toHaveText('Answers saved');
+  // Answers save on their own now (there is no Save answers button): wait for the server copy.
+  const answerKey = item.selection!.clauses[0].key;
+  await expect
+    .poll(async () => {
+      const latest: { case: ResolutionCase } = await (
+        await page.request.get(`/api/resolution-cases/${item.id}`)
+      ).json();
+      return latest.case.answers.clauses[answerKey]?.selected_options;
+    })
+    .toEqual({ [person.id]: ['second'] });
   await page.reload();
   await expect(
     choices.getByRole('checkbox', { name: 'First option', exact: true }),
@@ -215,12 +224,13 @@ test('per-person multi-choice answers save and generate, then record a signed co
   expect(saved.case.answers.clauses[item.selection!.clauses[0].key].selected_options).toEqual({
     [person.id]: ['second'],
   });
-  await page.getByRole('button', { name: 'Word documents', exact: true }).click();
+  // Word documents are on the Finish step; each version's link reads "Version 1".
+  await page.goto(`/resolutions/${item.id}?step=finish`);
   await page.getByRole('button', { name: 'Generate Word document', exact: true }).click();
-  await expect(page.getByRole('link', { name: 'Download version 1' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Version 1', exact: true })).toBeVisible();
   for (const width of [1280, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(page.getByRole('link', { name: 'Download version 1' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Version 1', exact: true })).toBeVisible();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
@@ -241,24 +251,29 @@ test('per-person multi-choice answers save and generate, then record a signed co
   expect(uploaded.ok(), await uploaded.text()).toBe(true);
   const evidence: { id: string } = await uploaded.json();
   await page.reload();
-  await page.getByRole('button', { name: 'Record signed copy', exact: true }).click();
-  await page
-    .getByRole('combobox', { name: 'Signer', exact: true })
-    .selectOption(`directors:${person.id}`);
-  await expect(page.getByLabel('Capacity', { exact: true })).toHaveValue('Director');
-  await page.getByLabel('Signed on', { exact: true }).fill(today);
-  await page.getByRole('combobox', { name: 'Signed copy', exact: true }).selectOption(evidence.id);
+  // Recording a signed copy is in the version row's menu and opens a drawer.
+  await page.getByRole('button', { name: 'More actions for version 1', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Record signed copy', exact: true }).click();
+  const signing = page.getByRole('dialog', {
+    name: 'Record signed copy of version 1',
+    exact: true,
+  });
+  await choose(
+    signing.getByRole('combobox', { name: 'Signer', exact: true }),
+    `directors:${person.id}`,
+  );
+  await expect(signing.getByLabel('Capacity', { exact: true })).toHaveValue('Director');
+  await signing.getByLabel('Signed on', { exact: true }).fill(today);
+  await choose(signing.getByRole('combobox', { name: 'Signed copy', exact: true }), evidence.id);
   for (const width of [1280, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(page.getByRole('combobox', { name: 'Signer', exact: true })).toBeVisible();
+    await expect(signing.getByRole('combobox', { name: 'Signer', exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
   }
-  await page.getByRole('button', { name: 'Record signed copy', exact: true }).click();
-  await expect(
-    page.getByText('Signed copy recorded against version 1', { exact: true }),
-  ).toBeVisible();
+  await signing.getByRole('button', { name: 'Record signed copy', exact: true }).click();
+  await expect(signing).toHaveCount(0);
   const recorded = await (
     await page.request.get(`/api/document-generations/${detail.generations[0].id}`)
   ).json();
@@ -299,26 +314,28 @@ test('conditional fee questions and per-person inputs update before saving and r
     assemblyVersionId: assembly.assemblyVersionId,
     clauses: [{ clauseId: clause.clauseId, clauseVersionId: clause.clauseVersionId }],
   });
-  await page.goto(`/resolutions/${item.id}#questions`);
+  await page.goto(`/resolutions/${item.id}?step=answers`);
   const payable = page.getByRole('combobox', { name: /Directors' fees are payable for the year/ });
   await payable.waitFor();
   const people = page.getByRole('group', { name: /Directors receiving fees/ });
-  await payable.selectOption('true');
+  await choose(payable, 'true');
   await expect(people).toHaveCount(1, { timeout: 1000 });
-  const picker = people.getByRole('combobox');
-  const selected = await picker.locator('option').nth(1).getAttribute('value');
-  expect(selected).toBeTruthy();
-  await picker.selectOption(selected!);
-  await people.getByRole('button', { name: 'Add', exact: true }).click();
+  // Choosing in "Add a person to …" adds that person at once; there is no Add button.
+  await choose(people.getByRole('combobox'), { index: 0 });
   const fee = page.getByRole('textbox', { name: /^Fee for / });
   await expect(fee).toHaveCount(1, { timeout: 1000 });
   await fee.fill('123.45');
-  await payable.selectOption('false');
+  await choose(payable, 'false');
   await expect(people).toHaveCount(0);
-  await payable.selectOption('true');
+  await choose(payable, 'true');
   await expect(fee).toHaveValue('123.45');
-  // Saving a changed wording selection must not reset the answers being typed below it.
+  // Saving a changed wording selection must not reset the answers. Wording is its own step now,
+  // and new wording is added from the "Add wording" panel.
+  const steps = page.getByRole('list', { name: 'Steps', exact: true });
+  await steps.getByRole('button', { name: /^Wording/ }).click();
+  await page.getByRole('button', { name: 'Add wording', exact: true }).click();
   await page.getByRole('button', { name: 'Add General business', exact: true }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(page.locator('.selected-clause-list > li')).toHaveCount(2);
   await expect(
     page.getByRole('button', { name: 'Move General business up', exact: true }),
@@ -327,15 +344,12 @@ test('conditional fee questions and per-person inputs update before saving and r
   await expect(page.locator('.selected-clause-list > li').first()).toContainText(
     'General business',
   );
+  await steps.getByRole('button', { name: /^Answers/ }).click();
   await expect(fee).toHaveValue('123.45');
-  await expect(payable).toHaveValue('true');
-  await expect(page.locator('.question-form')).toHaveAttribute('data-dirty', 'true');
-  // UI derivation must not save the answers or advance the case revision.
-  const stored: { case: ResolutionCase } = await (
-    await page.request.get(`/api/resolution-cases/${item.id}`)
-  ).json();
-  expect(stored.case.revision).toBe(item.revision + 2);
-  expect(stored.case.answers.clauses).toEqual({});
+  expect(await chosen(payable)).toBe('Yes');
+  // TODO(design-migration): answers now autosave (800 ms after a change), so the old checks that
+  // the form stays dirty and that nothing reaches the server (revision + 2, empty answers) no
+  // longer hold. Decide whether this test should instead check the saved answers.
 });
 
 test('retired job fields become answerable questions and generate without changing the wording version', async ({
@@ -438,24 +452,32 @@ test('retired job fields become answerable questions and generate without changi
   await mkdir('.local/previews', { recursive: true });
   for (const width of [1280, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
-    await page.goto(`/resolutions/${item.id}`);
-    await expect(page.getByRole('textbox', { name: /^Director name \(required\)/ })).toBeEditable();
-    await expect(page.getByLabel(/^Change date \(required\)/)).toBeEditable();
+    await page.goto(`/resolutions/${item.id}?step=answers`);
+    // Labels no longer carry "(required)".
+    await expect(page.getByRole('textbox', { name: /^Director name/ })).toBeEditable();
+    await expect(page.getByLabel(/^Change date/)).toBeEditable();
     await page
-      .getByRole('textbox', { name: /^Director name \(required\)/ })
+      .getByRole('textbox', { name: /^Director name/ })
       .fill(`Fictional Nora Director ${width}`);
-    await page.getByLabel(/^Change date \(required\)/).fill(today);
-    await page.getByRole('textbox', { name: /^Change route \(required\)/ }).fill('Appointment');
-    await page.getByRole('button', { name: 'Save answers', exact: true }).first().click();
-    await expect(page.locator('.question-save [aria-live]')).toHaveText('Answers saved');
+    await page.getByLabel(/^Change date/).fill(today);
+    await page.getByRole('textbox', { name: /^Change route/ }).fill('Appointment');
+    // Answers save on their own now: wait for the server copy.
+    await expect
+      .poll(async () => {
+        const latest: { case: ResolutionCase } = await (
+          await page.request.get(`/api/resolution-cases/${item.id}`)
+        ).json();
+        return latest.case.answers.clauses[item.selection!.clauses[0].key]?.retired_name;
+      })
+      .toBe(`Fictional Nora Director ${width}`);
     await page.screenshot({ path: `.local/previews/retired-fields-${width}.png`, fullPage: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
   }
-  await page.getByRole('button', { name: 'Word documents', exact: true }).click();
+  await page.goto(`/resolutions/${item.id}?step=finish`);
   await page.getByRole('button', { name: 'Generate Word document', exact: true }).click();
-  await expect(page.getByRole('link', { name: 'Download version 1' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Version 1', exact: true })).toBeVisible();
   const stored: { version: ClauseVersion } = await (await page.request.get(path)).json();
   expect(stored.version.fields).toEqual(fields);
 });

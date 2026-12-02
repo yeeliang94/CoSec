@@ -23,9 +23,6 @@
 .records-table td button:focus-visible {
   outline-offset: -2px;
 }
-.records-table .cell-action {
-  text-align: right;
-}
 .records-table td > button.quiet {
   height: auto;
   min-height: 0;
@@ -35,71 +32,10 @@
   font-weight: 500;
   color: var(--primary);
 }
-.records-table .col-person,
-.records-table .col-role {
-  width: 26%;
-}
-.records-table .col-company {
-  width: 40%;
-}
-.records-table .col-capacity,
-.records-table .col-source {
-  width: 16%;
-}
-.records-table .col-date {
-  width: 19%;
-}
 .records-table .col-action {
   width: 10%;
 }
-.person-companies-table .col-role {
-  width: 24%;
-}
-.person-companies-table .col-date {
-  width: 18%;
-}
-
-.record-toolbar {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-lg);
-  margin-bottom: var(--space-md);
-}
-.record-toolbar-date {
-  display: flex;
-  align-items: center;
-  gap: var(--space-md);
-}
-.record-toolbar-date label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-sm);
-  margin: 0;
-  font-size: var(--text-small);
-  font-weight: 500;
-  white-space: nowrap;
-}
-.record-toolbar-date input {
-  width: 160px;
-  height: 35px;
-  min-height: 35px;
-  padding-top: 0;
-  padding-bottom: 0;
-  font-weight: 400;
-}
-.record-toolbar-date .text-button {
-  min-height: 0;
-  font-size: var(--text-small);
-  font-weight: 500;
-}
 /* Company list and company record (DESIGN.md Layout, "Record pages"; prototype sections 1 to 4) */
-.pagehead + .companies-list {
-  margin-top: 16px;
-}
-.company-record > .pagehead + .tabs {
-  margin-top: 24px;
-}
 .company-record .tabpanel > .msg + .sec {
   margin-top: 24px;
 }
@@ -171,26 +107,6 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-lg);
 }
-
-/* People: a list and the selected person side by side, each scrolling on its own */
-main#main:has(> .people-page) {
-  display: flex;
-  flex-direction: column;
-  height: 100vh;
-  max-width: none;
-  padding: 30px 0 0;
-}
-.people-page {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-.people-page > .page-header {
-  flex: none;
-  margin-bottom: var(--space-lg);
-  padding: 0 var(--space-page);
-}
 .people-layout {
   flex: 1;
   min-height: 0;
@@ -218,8 +134,7 @@ main#main:has(> .people-page) {
 .people-filters select {
   width: 100%;
 }
-.people-list-scroll,
-.person-panel {
+.people-list-scroll {
   position: relative;
 }
 .people-list-scroll {
@@ -232,96 +147,6 @@ main#main:has(> .people-page) {
   list-style: none;
   margin: 0;
   padding: 0;
-}
-.person-row {
-  display: block;
-  width: 100%;
-  height: auto;
-  padding: 11px var(--space-md);
-  border: 0;
-  border-bottom: 1px solid var(--row-border);
-  border-radius: 0;
-  background: transparent;
-  color: var(--ink);
-  font-weight: 400;
-  text-align: left;
-  white-space: normal;
-}
-.person-row:hover {
-  background: var(--row-hover);
-}
-.person-row[aria-current='true'] {
-  background: var(--selection);
-}
-.person-row:focus-visible {
-  outline-offset: -2px;
-}
-.person-row-name {
-  display: block;
-  color: var(--primary);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-.person-row-summary {
-  display: block;
-  color: var(--muted);
-  font-size: var(--text-meta);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.person-panel {
-  min-height: 0;
-  overflow-y: auto;
-  padding: var(--space-section) var(--space-page) 48px;
-}
-.person-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-section);
-}
-.person-heading h2 {
-  margin: 0;
-  font-size: var(--text-record-title);
-}
-.person-status {
-  margin-top: var(--space-sm);
-}
-.person-facts {
-  margin-top: var(--space-lg);
-}
-.person-notes {
-  margin-top: var(--space-lg);
-}
-.person-panel .section,
-.person-panel .section + .section {
-  margin-top: 40px;
-  padding-top: 0;
-  border-top: 0;
-}
-.person-panel .section h3 {
-  margin: 0 0 6px;
-  font-size: var(--text-section);
-}
-.person-panel .person-resolutions > li {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-lg);
-  padding: 11px 0;
-}
-.person-section-heading {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-lg);
-  margin-bottom: var(--space-md);
-}
-.person-section-heading h3 {
-  margin: 0;
-}
-.person-panel > .disclosure {
-  margin-top: 40px;
 }
 
 /* One warning line (components/warning-line.tsx): outlined icon, text, optional section link at
@@ -348,18 +173,28 @@ main#main:has(> .people-page) {
 .warning-line > .warning-action {
   margin-left: auto;
 }
-.person-particulars-table .col-particular {
-  width: 38%;
+
+/* Company People tab: the record date on the left, Add person at the right end of its line */
+.relationships {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
-.person-particulars-table .col-date {
-  width: 18%;
+.rel-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
 }
-.other-directorships-edit td input {
-  width: 100%;
+.rel-head > .rel-date {
+  width: 200px;
 }
-.other-directorships-edit .col-company {
-  width: 46%;
+.relationship-table th.rel-ctl {
+  width: 52px;
 }
-.other-directorships-edit .col-action {
-  width: 14%;
+/* Centred on the date field's 36px line, not on the label above it. */
+.rel-head > button.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
 }

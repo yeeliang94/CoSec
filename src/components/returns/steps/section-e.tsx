@@ -58,7 +58,7 @@ export function SectionE({ view, onSaved }: { view: ReturnView; onSaved: () => P
                   {m.holderKey ? (
                     <td className="ctl">
                       <Dropdown
-                        className="ar-compact"
+                        variant="compact"
                         aria-label={`Analysis for joint holding ${m.reference}`}
                         options={ANALYSIS_OPTIONS}
                         placeholder="Select analysis"

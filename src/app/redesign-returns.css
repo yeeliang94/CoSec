@@ -1,25 +1,3 @@
-/* Annual return (MBRS AR1) screens and the records they read: company particulars, shares,
-   charges. Loaded last. Tokens only; see DESIGN.md "Refresh rules (30 October 2026)". */
-
-/* Details panel heading with its Edit section link */
-.aside-heading {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-md);
-}
-.facts .fact-line {
-  display: block;
-}
-
-/* A quiet note under a field, such as an MSIC code's description */
-.field-note {
-  display: block;
-  margin-top: var(--space-xs);
-  color: var(--muted);
-  font-size: var(--text-meta);
-}
-
 /* A required value mTool will reject when empty: the control's outline only, no fill */
 input.missing,
 select.missing,
@@ -36,21 +14,9 @@ textarea.missing {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.share-register-table .col-action {
-  width: 48px;
-}
-.form-stack.dependent {
-  padding-left: var(--space-section);
-}
 
 /* Annual returns list and the return workspace (DESIGN.md "Annual return", prototype section 8).
    Steps 4, 8, 16, 24, 32 only; colours are tokens. */
-
-/* The list page: 24px from the title to the tabs, as in the approved prototype */
-.ar-listpage > .pagehead + .tabs,
-.ar-listpage > .pagehead + .empty {
-  margin-top: 24px;
-}
 
 /* Lists: groups by due date, 32px apart; figures in tabular digits; overdue in red */
 .ar-groups {
@@ -185,15 +151,6 @@ input.ar-amount {
 }
 .t tbody tr.ar-grouprow:hover td {
   background: none;
-}
-.t td.ctl .ar-compact {
-  width: 100%;
-}
-.t td.ctl .ar-compact .dd-btn {
-  width: 100%;
-  min-height: 28px;
-  height: 28px;
-  padding: 0 8px;
 }
 
 /* A value that is shown, not edited, inside a form */

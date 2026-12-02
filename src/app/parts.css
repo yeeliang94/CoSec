@@ -27,6 +27,18 @@
   align-items: center;
   gap: 16px;
 }
+/* After the page header: 24px to the tabs, the first section or an empty state; 16px to a
+   message or a list (`.list` wraps a list page's filter and table). Content after a message
+   under the header starts 24px below it. */
+.pagehead + :is(.tabs, .sec, .empty) {
+  margin-top: 24px;
+}
+.pagehead + :is(.msg, .status-line, .lf, .t, .days, .list) {
+  margin-top: 16px;
+}
+.pagehead + :is(.msg, .status-line) + :is(.tabs, .sec, .lf, .t, .days, .list) {
+  margin-top: 24px;
+}
 .regno {
   margin-top: 4px;
   font-size: var(--text-meta);
@@ -306,6 +318,7 @@
   grid-template-columns: 2fr 1fr 1fr;
   column-gap: 0;
   row-gap: 16px;
+  margin: 0;
 }
 .facts.two {
   grid-template-columns: 1fr 1fr;
@@ -497,6 +510,17 @@ label.check {
   color: var(--ink);
   font-weight: 400;
   text-align: left;
+}
+/* Compact: 28px for a table cell, filling the cell. */
+.dd.compact {
+  display: block;
+  width: 100%;
+}
+.dd.compact .dd-btn {
+  min-height: 28px;
+  height: 28px;
+  padding: 0 8px;
+  gap: 8px;
 }
 .dd-btn:hover,
 .dd-btn:active {
@@ -827,6 +851,31 @@ button.hint-icon:active {
   padding-top: 16px;
 }
 
+/* ---------- Error list: "N to fix" opening the problems ---------- */
+.errlist-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.errlist-count > svg {
+  color: var(--muted);
+}
+.errlist.blocking .errlist-count > svg {
+  color: var(--danger);
+}
+.errlist-items {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 0 0 24px;
+  list-style: none;
+}
+.errlist-items > li.muted,
+.errlist-place {
+  color: var(--muted);
+}
+
 /* ---------- StepList ---------- */
 .steplist {
   display: flex;
@@ -1005,13 +1054,10 @@ dialog.confirm-dialog > p {
 .preview {
   scrollbar-gutter: stable;
 }
-.sidebar,
-.sidebar *,
 .rail,
 .rail * {
   scrollbar-color: var(--rail-selected) transparent;
 }
-.sidebar :focus-visible,
 .rail :focus-visible {
   outline-color: var(--rail-text);
 }

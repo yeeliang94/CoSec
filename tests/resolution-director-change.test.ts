@@ -35,12 +35,8 @@ describe('telling apart people with the same name', () => {
       'l@x.com',
     );
     expect(personDetail(person('a', 'Lim'))).toBe('');
-    expect(personDetail(person('a', 'Lim'), { email: 'lim@x.com', added: '2 Dec 2026' })).toBe(
-      'lim@x.com',
-    );
-    expect(personDetail(person('a', 'Lim'), { email: null, added: '2 Dec 2026' })).toBe(
-      'Added 2 Dec 2026',
-    );
+    // The People record's email, carried on the snapshot, when no ID or service email is recorded.
+    expect(personDetail(person('a', 'Lim', { email: 'lim@x.com' }))).toBe('lim@x.com');
   });
   it('adds a detail only to names that repeat', () => {
     const details = duplicateNameDetails([

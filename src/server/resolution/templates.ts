@@ -22,6 +22,7 @@ import {
 import {
   errorsOnly,
   IssuesError,
+  unitWord,
   validateAssembly,
   validateClause,
   type Issue,
@@ -176,8 +177,8 @@ export async function versionIssues(
     for (const id of version.starterClauseIds)
       if (!found.some((r) => r.id === id))
         issues.push({
-          message: 'A starter clause no longer exists.',
-          location: `assembly "${template.name}" › starter clauses`,
+          message: 'A starter wording no longer exists.',
+          location: `layout "${template.name}" › starter wording`,
         });
   }
   void kind;
@@ -539,7 +540,7 @@ export async function applyVersionAction<K extends Kind>(
         409,
       );
     const now = new Date().toISOString();
-    const prefix = `${kind} "${template.name}"`;
+    const prefix = `${unitWord(kind)} "${template.name}"`;
     let next: AnyVersion = structuredClone(current);
     let issues: Issue[] = [];
     let reason: string | null = null;

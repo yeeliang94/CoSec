@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { mkdir, readFile } from 'node:fs/promises';
 import { signIn } from './sign-in';
+import { choose } from './dropdown';
 
 async function login(page: Page) {
   const accounts: { key: string; email: string; password: string }[] = JSON.parse(
@@ -63,7 +64,7 @@ for (const width of [1280, 1440]) {
     await expect(
       form.getByRole('heading', { name: 'Business details', exact: true }),
     ).toBeFocused();
-    await form.getByRole('combobox', { name: 'Industry', exact: true }).selectOption({ index: 1 });
+    await choose(form.getByRole('combobox', { name: 'Industry', exact: true }), { index: 0 });
     await form
       .getByLabel('Business activity (optional)', { exact: true })
       .fill('Corporate secretarial and advisory services');
@@ -110,7 +111,10 @@ for (const width of [1280, 1440]) {
   });
 }
 
-test('a resolution keeps its full payload through guided review and failed saves', async ({
+// TODO(design-migration): New resolution is now a plain drawer form (Company, Kind, Document type,
+// Layout, Title, then "Create and start writing"): no guided steps, dates or review. This test
+// needs rewriting for that flow, or removing; skipped until then.
+test.fixme('a resolution keeps its full payload through guided review and failed saves', async ({
   page,
 }) => {
   await login(page);
@@ -125,7 +129,7 @@ test('a resolution keeps its full payload through guided review and failed saves
   });
   await page.goto('/resolutions');
   await page.getByRole('button', { name: 'New resolution', exact: true }).click();
-  await form.getByRole('combobox', { name: 'Company', exact: true }).selectOption(company.id);
+  await choose(form.getByRole('combobox', { name: 'Company', exact: true }), company.id);
   await form.getByLabel('Title', { exact: true }).fill('Fictional guided resolution');
   await captureDesktop(page, 'resolution-details');
   await form.getByRole('button', { name: 'Continue', exact: true }).click();

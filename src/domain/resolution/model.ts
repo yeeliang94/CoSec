@@ -583,6 +583,8 @@ export type PersonSnapshot = {
   particulars?: Partial<Record<TemplateParticular, string>>;
   /** Other directorships, one per line, for printing. */
   otherDirectorships?: string;
+  /** The People record's email, which tells apart two people with the same name. */
+  email?: string;
 };
 export type ResolutionContext = {
   /** Historical generation snapshots only. Live resolutions never load retired jobs. */

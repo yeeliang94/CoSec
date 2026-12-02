@@ -39,8 +39,3 @@ export function validateNewDocumentType(form: { name: string }) {
   if (!form.name.trim()) errors.name = 'Enter a name for this document type.';
   return errors;
 }
-
-/** The count that opens a long form's error list: "1 to fix", "3 to fix". */
-export function toFixText(errors: FormErrors) {
-  return `${Object.keys(errors).length} to fix`;
-}

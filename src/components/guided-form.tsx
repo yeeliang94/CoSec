@@ -8,25 +8,49 @@ type SummaryRow = { label: string; value: string };
 type Summary = { title: string; rows: SummaryRow[] }[];
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
+function controlValue(control: Control) {
+  let value = control.value;
+  if (control instanceof HTMLSelectElement)
+    value = control.value
+      ? Array.from(control.selectedOptions, (option) => option.text).join(', ')
+      : '';
+  if (control instanceof HTMLInputElement && control.type === 'checkbox')
+    value = control.checked ? 'Selected' : 'Not selected';
+  if (control.type === 'date' && value) value = formatDate(value);
+  return value || control.dataset.reviewEmpty || 'Not provided';
+}
+
+/**
+ * The review rows of one step: each shared `Field` (its label and its input, textarea or
+ * Dropdown) and each older label that wraps its control (person fields, tick boxes).
+ */
 function readSummary(panel: HTMLElement): SummaryRow[] {
-  return Array.from(panel.querySelectorAll('label')).flatMap((label) => {
-    const control = label.querySelector<Control>('input, select, textarea');
+  const legendOf = (el: Element) =>
+    el.closest('fieldset')?.querySelector('legend')?.textContent?.trim();
+  return Array.from(panel.querySelectorAll<HTMLElement>('.field, label')).flatMap((el) => {
+    if (el.matches('.field')) {
+      const caption = el.querySelector(':scope > label')?.textContent?.trim() ?? '';
+      const label = [legendOf(el), caption].filter(Boolean).join(', ');
+      const control = el.querySelector<Control>(
+        'select.dd-native, input:not(.filefield-input), select, textarea',
+      );
+      if (control) {
+        if (control.disabled || control.type === 'hidden') return [];
+        return [{ label, value: controlValue(control) }];
+      }
+      // A Dropdown without a name has no hidden select; its button shows the choice.
+      const chosen = el.querySelector('.dd-label:not(.dd-placeholder)')?.textContent?.trim();
+      return el.querySelector('.dd') ? [{ label, value: chosen || 'Not provided' }] : [];
+    }
+    if (el.closest('.field')) return [];
+    const control = el.querySelector<Control>('input, select, textarea');
     if (!control || control.disabled || control.type === 'hidden') return [];
-    const caption = label.cloneNode(true) as HTMLElement;
-    caption.querySelectorAll('input, select, textarea, datalist').forEach((el) => el.remove());
-    const legend = label.closest('fieldset')?.querySelector('legend')?.textContent?.trim();
-    const text = [legend, caption.textContent?.trim() || control.getAttribute('aria-label')]
+    const caption = el.cloneNode(true) as HTMLElement;
+    caption.querySelectorAll('input, select, textarea, datalist').forEach((c) => c.remove());
+    const text = [legendOf(el), caption.textContent?.trim() || control.getAttribute('aria-label')]
       .filter(Boolean)
       .join(', ');
-    let value = control.value;
-    if (control instanceof HTMLSelectElement)
-      value = control.value
-        ? Array.from(control.selectedOptions, (option) => option.text).join(', ')
-        : '';
-    if (control instanceof HTMLInputElement && control.type === 'checkbox')
-      value = control.checked ? 'Selected' : 'Not selected';
-    if (control.type === 'date' && value) value = formatDate(value);
-    return [{ label: text, value: value || control.dataset.reviewEmpty || 'Not provided' }];
+    return [{ label: text, value: controlValue(control) }];
   });
 }
 
@@ -130,7 +154,7 @@ export function GuidedForm({
             <h2 id={`${id}-heading-${index}`} tabIndex={-1}>
               {step.title}
             </h2>
-            <div className="form-stack">{step.content}</div>
+            <div className="form">{step.content}</div>
           </section>
         ))}
         <section hidden={active !== review} aria-labelledby={`${id}-heading-${review}`}>
@@ -140,11 +164,11 @@ export function GuidedForm({
           <div className="guided-review">
             {summary.map(({ title, rows }, index) => (
               <section key={title}>
-                <div className="section-header">
+                <div className="sechead">
                   <h3>{title}</h3>
                   <button
                     type="button"
-                    className="section-link"
+                    className="link"
                     onClick={() => move(index)}
                     aria-label={`Change ${title.toLowerCase()}`}
                   >
@@ -152,11 +176,11 @@ export function GuidedForm({
                   </button>
                 </div>
                 {rows.length ? (
-                  <dl>
+                  <dl className="facts one">
                     {rows.map((row, rowIndex) => (
-                      <div key={rowIndex}>
-                        <dt>{row.label}</dt>
-                        <dd>{row.value}</dd>
+                      <div className="fact-i" key={rowIndex}>
+                        <dt className="fl">{row.label}</dt>
+                        <dd className="fv wrap">{row.value}</dd>
                       </div>
                     ))}
                   </dl>

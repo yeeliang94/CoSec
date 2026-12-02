@@ -4,6 +4,7 @@ import { auditChange } from '../resolution/shared';
 import { assertCapability, assertCompany, DomainError } from '../../domain/access';
 import type { Actor } from '../../domain/model';
 import { csvCell, isCalendarDate, type AuditEntryView } from '../../domain/resolution/records';
+import { auditActionLabel } from '../../domain/audit-labels';
 
 export type AuditFilters = {
   companyId?: string;
@@ -11,6 +12,8 @@ export type AuditFilters = {
   entityId?: string;
   action?: string;
   actorId?: string;
+  /** Words searched across the whole visible log: the action as read, who, company, reason. */
+  q?: string;
   /** Inclusive calendar dates in Asia/Kuala_Lumpur. */
   from?: string;
   to?: string;
@@ -103,7 +106,30 @@ function visibility(actor: Actor): SQL {
       AND json_extract(d.data, '$.classification') = 'BO')`;
 }
 
-function where(actor: Actor, f: AuditFilters): SQL {
+/**
+ * The search words as a condition. They match the action as the page reads it ("Company
+ * archived"), who did it, the reason, and the company's name for the actor's own companies only,
+ * so a search never reveals another company's name on a row shared through its scope.
+ */
+async function searchCondition(actor: Actor, q: string): Promise<SQL> {
+  const words = q.trim().toLowerCase();
+  const actions = (await db.all<{ action: string }>(sql`SELECT DISTINCT action FROM audit_events`))
+    .map((r) => r.action)
+    .filter((action) => auditActionLabel(action).toLowerCase().includes(words));
+  const parts = [
+    sql`instr(lower(coalesce(a.reason, '')), ${words}) > 0`,
+    sql`EXISTS (SELECT 1 FROM "user" su WHERE su.id = a.actor_id
+      AND instr(lower(su.name), ${words}) > 0)`,
+  ];
+  if ('system'.includes(words)) parts.push(sql`a.actor_id = 'system'`);
+  if (actions.length) parts.push(sql`a.action IN (${list(actions)})`);
+  if (actor.companyIds.length)
+    parts.push(sql`(a.company_id IN (${list(actor.companyIds)}) AND EXISTS (SELECT 1 FROM companies sc
+      WHERE sc.id = a.company_id AND instr(lower(json_extract(sc.data, '$.name')), ${words}) > 0))`);
+  return sql`(${sql.join(parts, sql` OR `)})`;
+}
+
+async function where(actor: Actor, f: AuditFilters): Promise<SQL> {
   const parts: SQL[] = [visibility(actor)];
   if (f.companyId) {
     assertCompany(actor, f.companyId);
@@ -119,6 +145,7 @@ function where(actor: Actor, f: AuditFilters): SQL {
     if (date !== undefined && !isCalendarDate(date)) throw new DomainError('Choose valid dates.');
   if (f.from) parts.push(sql`a.created_at >= ${klDayStart(f.from)}`);
   if (f.to) parts.push(sql`a.created_at < ${klDayStart(f.to, 1)}`);
+  if (f.q?.trim()) parts.push(await searchCondition(actor, f.q));
   return sql.join(parts, sql` AND `);
 }
 
@@ -203,7 +230,7 @@ function decodeCursor(cursor: string): [number, string] {
 }
 
 async function select(actor: Actor, filters: AuditFilters, limit: number, cursor?: string) {
-  const conditions = [where(actor, filters)];
+  const conditions = [await where(actor, filters)];
   if (cursor) {
     const [ms, id] = decodeCursor(cursor);
     conditions.push(sql`(a.created_at < ${ms} OR (a.created_at = ${ms} AND a.id < ${id}))`);
@@ -225,7 +252,7 @@ async function select(actor: Actor, filters: AuditFilters, limit: number, cursor
 
 async function countAudit(actor: Actor, filters: AuditFilters) {
   const row = db.get<{ total: number }>(
-    sql`SELECT COUNT(*) AS total FROM audit_events a WHERE ${where(actor, filters)}`,
+    sql`SELECT COUNT(*) AS total FROM audit_events a WHERE ${await where(actor, filters)}`,
   );
   return row.total;
 }

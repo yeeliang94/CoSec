@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { signIn } from './sign-in';
 import { answerPrompt } from './prompt';
+import { choose, chosen } from './dropdown';
 import type { Document, Workspace } from '../../src/domain/model';
 
 async function login(page: Page) {
@@ -48,7 +49,9 @@ test('document type drafts survive cancelled closes and reset after accepted dis
     const drawer = page.getByRole('dialog', { name: 'New document type', exact: true });
     const name = closeMethod === 'Escape' ? '' : 'Fictional unsaved document type';
     await drawer.getByLabel('Name', { exact: true }).fill(name);
-    await drawer.getByRole('combobox', { name: 'Body', exact: true }).selectOption('members');
+    await choose(drawer.getByRole('combobox', { name: 'Body', exact: true }), 'members');
+    // Body is the shared Dropdown; its value lives in the hidden form select it keeps in step.
+    const body = drawer.locator('select.dd-native[name="body"]');
     const close = () =>
       closeMethod === 'Escape'
         ? drawer.press('Escape')
@@ -56,17 +59,13 @@ test('document type drafts survive cancelled closes and reset after accepted dis
     await close();
     await answerPrompt(page, false);
     await expect(drawer.getByLabel('Name', { exact: true })).toHaveValue(name);
-    await expect(drawer.getByRole('combobox', { name: 'Body', exact: true })).toHaveValue(
-      'members',
-    );
+    await expect(body).toHaveValue('members');
     await close();
     await answerPrompt(page, true);
     await expect(drawer).toHaveCount(0);
     await page.getByRole('button', { name: 'New document type', exact: true }).click();
     await expect(drawer.getByLabel('Name', { exact: true })).toHaveValue('');
-    await expect(drawer.getByRole('combobox', { name: 'Body', exact: true })).toHaveValue(
-      'directors',
-    );
+    await expect(body).toHaveValue('directors');
     await drawer.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(drawer).toHaveCount(0);
     await expect(page.getByRole('alertdialog')).toHaveCount(0);
@@ -121,12 +120,18 @@ test('relationship drawers protect date-only, role-only and evidence-only edits'
       },
     }),
   );
-  await page.goto(`/companies/${companyId}`);
-  const end = page.getByRole('button', {
-    name: 'End Director relationship for Fictional drawer director',
-    exact: true,
-  });
-  await end.click();
+  await page.goto(`/companies/${companyId}?tab=people`);
+  // Ending a relationship is the row menu's "End relationship".
+  const end = async () => {
+    await page
+      .getByRole('button', {
+        name: 'More actions for Fictional drawer director as director',
+        exact: true,
+      })
+      .click();
+    await page.getByRole('menuitem', { name: 'End relationship', exact: true }).click();
+  };
+  await end();
   const ending = page.getByRole('dialog', {
     name: 'End Fictional drawer director as director',
     exact: true,
@@ -141,7 +146,7 @@ test('relationship drawers protect date-only, role-only and evidence-only edits'
   await ending.press('Escape');
   await answerPrompt(page, true);
   await expect(ending).toHaveCount(0);
-  await end.click();
+  await end();
   await expect(ending.getByLabel('End date', { exact: true })).toHaveValue(originalDate);
   await ending.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(ending).toHaveCount(0);
@@ -150,13 +155,13 @@ test('relationship drawers protect date-only, role-only and evidence-only edits'
     await page.getByRole('button', { name: 'Add person', exact: true }).click();
     const adding = page.getByRole('dialog', { name: 'Add a person', exact: true });
     if (field === 'role')
-      await adding.getByRole('combobox', { name: 'Role', exact: true }).selectOption('secretary');
+      await choose(adding.getByRole('combobox', { name: 'Role', exact: true }), 'secretary');
     else await adding.getByRole('checkbox', { name: evidence.title, exact: true }).check();
     await adding.getByRole('button', { name: 'Cancel', exact: true }).click();
     await answerPrompt(page, false);
     if (field === 'role')
-      await expect(adding.getByRole('combobox', { name: 'Role', exact: true })).toHaveValue(
-        'secretary',
+      expect(await chosen(adding.getByRole('combobox', { name: 'Role', exact: true }))).toBe(
+        'Secretary',
       );
     else
       await expect(
@@ -166,8 +171,8 @@ test('relationship drawers protect date-only, role-only and evidence-only edits'
     await answerPrompt(page, true);
     await expect(adding).toHaveCount(0);
     await page.getByRole('button', { name: 'Add person', exact: true }).click();
-    await expect(adding.getByRole('combobox', { name: 'Role', exact: true })).toHaveValue(
-      'director',
+    expect(await chosen(adding.getByRole('combobox', { name: 'Role', exact: true }))).toBe(
+      'Director',
     );
     await expect(
       adding.getByRole('checkbox', { name: evidence.title, exact: true }),
@@ -216,21 +221,23 @@ test('relationship conflict reload preserves entries and retries with the latest
       } else await route.fulfill({ json: { saved: true } });
     }
   });
-  await page.goto(`/companies/${companyId}`);
+  await page.goto(`/companies/${companyId}?tab=people`);
   await page
     .getByRole('button', {
-      name: 'End Director relationship for Fictional test director',
+      name: 'More actions for Fictional test director as director',
       exact: true,
     })
     .click();
+  await page.getByRole('menuitem', { name: 'End relationship', exact: true }).click();
   const drawer = page.getByRole('dialog', {
     name: 'End Fictional test director as director',
     exact: true,
   });
   await drawer.getByLabel('End date', { exact: true }).fill('2026-10-01');
-  await drawer
-    .getByRole('combobox', { name: 'How the appointment ended', exact: true })
-    .selectOption('resignation');
+  await choose(
+    drawer.getByRole('combobox', { name: 'How the appointment ended', exact: true }),
+    'resignation',
+  );
   await drawer.getByLabel('Reason', { exact: true }).fill('Fictional cessation evidence');
   await drawer.getByRole('button', { name: 'End relationship', exact: true }).click();
   await expect(drawer.getByRole('alert')).toContainText('This relationship changed.');

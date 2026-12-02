@@ -4,7 +4,11 @@ import type { BlockNode, FieldDefinition, InlineNode, Predicate } from './model'
 import { DECIMAL } from './schema';
 import { isDate } from './values';
 
-/** `location` is human readable, e.g. `clause "Appointment" › wording "Directors' written resolution" › block 3`. */
+/**
+ * `location` is human readable, e.g. `wording "Appointment" › document type "Directors' written
+ * resolution" › paragraph 3`. Messages and locations say "wording", "layout" and "paragraph",
+ * never the code's "clause", "assembly" or "block".
+ */
 export type Issue = {
   message: string;
   location: string;
@@ -37,6 +41,8 @@ export class IssuesError extends DomainError {
 
 const at = (...parts: string[]) => parts.filter(Boolean).join(' › ');
 const q = (s: string) => `"${s}"`;
+/** A unit's name in messages: a clause is "wording", an assembly a "layout". */
+export const unitWord = (kind: string | undefined) => (kind === 'assembly' ? 'layout' : 'wording');
 
 type Fragment = { label: string; blocks: BlockNode[] };
 export type ContentToCheck = {
@@ -106,7 +112,7 @@ function fieldIssues(prefix: string, fields: FieldDefinition[], assembly: boolea
       for (const id of inputs) {
         const input = id ? target(id) : undefined;
         if (input && scopeOf(input) !== 'case')
-          err(`A shared field cannot depend on ${q(input.id)}, which belongs to one clause.`);
+          err(`A shared field cannot depend on ${q(input.id)}, which belongs to one wording.`);
       }
     }
     if (source.kind === 'derived') {
@@ -303,7 +309,7 @@ export function validateContent(input: ContentToCheck): Issue[] {
     nested: string | null,
   ) =>
     blocks.forEach((block, index) => {
-      const here = at(loc, `block ${index + 1}`);
+      const here = at(loc, `paragraph ${index + 1}`);
       switch (block.type) {
         case 'paragraph':
         case 'heading':
@@ -354,7 +360,7 @@ export function validateContent(input: ContentToCheck): Issue[] {
         case 'clauseSlot':
           slots++;
           if (!topLevel || repeating.length)
-            issues.push({ message: 'Place the clause slot at the top level.', location: here });
+            issues.push({ message: 'Place the wording slot at the top level.', location: here });
           break;
         case 'signatureBlock':
           if (nested)
@@ -381,7 +387,9 @@ export function validateContent(input: ContentToCheck): Issue[] {
   for (const part of input.inline ?? []) inline(part.content, at(prefix, part.label), []);
   if (assembly && slots !== 1)
     issues.push({
-      message: slots ? 'Use exactly one clause slot.' : 'Add a clause slot where the clauses go.',
+      message: slots
+        ? 'Use exactly one wording slot.'
+        : 'Add a wording slot where the wording goes.',
       location: prefix,
     });
   // Dependencies of used fields count as used.
@@ -420,8 +428,9 @@ export function validateClause(
   content: { wordings: Record<string, BlockNode[]>; fields: FieldDefinition[] },
   outputTypes: { id: string; name: string }[] = [],
 ): Issue[] {
-  const prefix = `clause ${q(name)}`;
-  const label = (id: string) => `wording ${q(outputTypes.find((t) => t.id === id)?.name ?? id)}`;
+  const prefix = `wording ${q(name)}`;
+  const label = (id: string) =>
+    `document type ${q(outputTypes.find((t) => t.id === id)?.name ?? id)}`;
   const issues = validateContent({
     prefix,
     fields: content.fields,
@@ -450,7 +459,7 @@ export function validateAssembly(
   },
 ): Issue[] {
   return validateContent({
-    prefix: `assembly ${q(name)}`,
+    prefix: `layout ${q(name)}`,
     fields: content.fields,
     assembly: true,
     fragments: [
@@ -498,8 +507,8 @@ export function sharedFieldConflicts(
       }
       if (signature(seen.def) !== signature(def))
         issues.push({
-          message: `The shared field ${q(def.id)} is defined differently in ${seen.kind} ${q(seen.name)} and ${unit.kind ?? 'clause'} ${q(unit.name)}. Align its type, options, source, format and answer rules before generating.`,
-          location: `${seen.kind} ${q(seen.name)} › field ${q(def.id)}; ${unit.kind ?? 'clause'} ${q(unit.name)} › field ${q(def.id)}`,
+          message: `The shared field ${q(def.id)} is defined differently in ${unitWord(seen.kind)} ${q(seen.name)} and ${unitWord(unit.kind)} ${q(unit.name)}. Align its type, options, source, format and answer rules before generating.`,
+          location: `${unitWord(seen.kind)} ${q(seen.name)} › field ${q(def.id)}; ${unitWord(unit.kind)} ${q(unit.name)} › field ${q(def.id)}`,
           unit: 'case',
           fieldId: def.id,
         });

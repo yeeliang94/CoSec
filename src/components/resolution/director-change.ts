@@ -7,13 +7,11 @@ import type { AnswerValue, PersonSnapshot, ResolutionCase } from '@/domain/resol
 import type { FormField, FormModel } from '@/domain/resolution/form';
 
 /** What the People records add when a snapshot carries no identity or email particulars. */
-export type PersonRecordFacts = { email?: string | null; added?: string };
-
 /**
- * A short muted detail that tells one person from another: the end of their ID, else an email,
- * else when the record was added (`added` already formatted for reading).
+ * A short muted detail that tells one person from another: the end of their ID, else an email
+ * (their service email, else their People record's).
  */
-export function personDetail(person: PersonSnapshot, record?: PersonRecordFacts): string {
+export function personDetail(person: PersonSnapshot): string {
   const id = person.particulars?.identityNumber?.trim();
   if (id) {
     // A masked number (for staff without identity access) is shown as it is, never guessed at.
@@ -21,19 +19,14 @@ export function personDetail(person: PersonSnapshot, record?: PersonRecordFacts)
     const tail = id.replace(/[^A-Za-z0-9]/g, '').slice(-4);
     if (tail) return `ID ending ${tail}`;
   }
-  const email = person.particulars?.serviceEmail?.trim() || record?.email?.trim();
-  if (email) return email;
-  return record?.added ? `Added ${record.added}` : '';
+  return person.particulars?.serviceEmail?.trim() || person.email?.trim() || '';
 }
 
 /**
  * The detail to show beside each person whose name appears more than once in a list. People with
  * a unique name get none, so a short list stays plain.
  */
-export function duplicateNameDetails(
-  pool: PersonSnapshot[],
-  records?: Map<string, PersonRecordFacts>,
-): Map<string, string> {
+export function duplicateNameDetails(pool: PersonSnapshot[]): Map<string, string> {
   const counts = new Map<string, number>();
   for (const person of pool) {
     const key = person.name.trim().toLowerCase();
@@ -42,16 +35,10 @@ export function duplicateNameDetails(
   const details = new Map<string, string>();
   for (const person of pool)
     if ((counts.get(person.name.trim().toLowerCase()) ?? 0) > 1) {
-      const detail = personDetail(person, records?.get(person.id));
+      const detail = personDetail(person);
       if (detail) details.set(person.id, detail);
     }
   return details;
-}
-
-/** True when two people in the list share a name. */
-export function hasDuplicateNames(pool: PersonSnapshot[]) {
-  const names = pool.map((person) => person.name.trim().toLowerCase());
-  return new Set(names).size < names.length;
 }
 
 /** A date answer in a group that falls before the appointment of the director chosen there. */

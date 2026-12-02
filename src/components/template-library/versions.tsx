@@ -1,9 +1,9 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { formatDay } from '@/components/workspace';
-import { Disclosure, Empty, Message, StatusLine } from '@/components/ui';
+import { Empty, Message, StatusLine, type ErrorItem } from '@/components/ui';
 import { statusOf } from '@/components/resolution/api';
-import { toFixText, type FormErrors } from './library-logic';
+import type { FormErrors } from './library-logic';
 
 /** One version value for a list cell: "v2 draft (v1 published)". */
 export function versionText<T extends { id: string; version: number; status: string }>(
@@ -74,27 +74,15 @@ export function ListFeedback({
 }
 
 /**
- * A long form's problems, listed at the top as a count that opens the list ("2 to fix"). Each
- * problem is a link that moves focus to its field. The same sentences sit under the fields.
+ * A long form's problems for the shared "N to fix" list. Each problem moves focus to its field;
+ * the same sentences sit under the fields.
  */
-export function ErrorList({ errors, formId }: { errors: FormErrors; formId: string }) {
-  const entries = Object.entries(errors);
-  if (!entries.length) return null;
-  return (
-    <div role="alert" className="tl-errors">
-      <Disclosure open summary={toFixText(errors)}>
-        <ul>
-          {entries.map(([name, text]) => (
-            <li key={name}>
-              <button type="button" className="link" onClick={() => focusField(formId, name)}>
-                {text}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </Disclosure>
-    </div>
-  );
+export function formErrorItems(errors: FormErrors, formId: string): ErrorItem[] {
+  return Object.entries(errors).map(([name, text]) => ({
+    key: name,
+    text,
+    onSelect: () => focusField(formId, name),
+  }));
 }
 
 /** The id of a form's control for one field, so an error in the list can move focus to it. */

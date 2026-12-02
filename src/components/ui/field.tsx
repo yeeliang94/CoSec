@@ -7,6 +7,7 @@ import {
   useState,
   type ReactElement,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { acceptsFile, fileSize } from './list-logic';
 
@@ -79,6 +80,8 @@ export function FileField({
   typeError = 'Choose a file of the right type',
   onChange,
   form,
+  uploaded,
+  inputRef,
 }: {
   label: ReactNode;
   name: string;
@@ -91,12 +94,20 @@ export function FileField({
   typeError?: string;
   onChange?: (file: File | null) => void;
   form?: string;
+  /**
+   * A file already saved: its name, then a muted detail ("5 Nov 2026, Tan Wei Ming"), with
+   * Replace at the right end. Choosing or dropping a file replaces it.
+   */
+  uploaded?: { name: string; detail?: ReactNode };
+  /** The hidden file input, so another control (a message's fix link) can open the chooser. */
+  inputRef?: RefObject<HTMLInputElement | null>;
 }) {
   const reactId = useId();
   const inputId = `${reactId}-file`;
   const errorId = `${reactId}-error`;
   const labelId = `${reactId}-label`;
-  const input = useRef<HTMLInputElement>(null);
+  const ownInput = useRef<HTMLInputElement>(null);
+  const input = inputRef ?? ownInput;
   const [file, setFile] = useState<File | null>(null);
   const [over, setOver] = useState(false);
   const [wrongType, setWrongType] = useState(false);
@@ -179,6 +190,11 @@ export function FileField({
               <span className="cut">{file.name}</span>
               <span className="muted">{fileSize(file.size)}</span>
             </>
+          ) : uploaded ? (
+            <>
+              <span className="cut">{uploaded.name}</span>
+              {uploaded.detail ? <span className="muted">{uploaded.detail}</span> : null}
+            </>
           ) : null}
         </span>
         {disabled ? null : file ? (
@@ -192,7 +208,7 @@ export function FileField({
             aria-describedby={labelId}
             onClick={() => input.current?.click()}
           >
-            Choose file
+            {uploaded ? 'Replace' : 'Choose file'}
           </button>
         )}
       </div>

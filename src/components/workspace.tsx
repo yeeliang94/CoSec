@@ -453,90 +453,7 @@ export function formatDate(value: string | null | undefined, options?: { seconds
 export function formatDay(value: string | null | undefined) {
   return formatDate(value).split(',')[0];
 }
-const AUDIT_ENTITY_LABELS: Record<string, string> = Object.fromEntries([
-  ['person', 'Person'],
-  ['company_relationship', 'Company relationship'],
-  ['company_profile', 'Company profile'],
-  ['record_field', 'Custom field definition'],
-  ['resolution_case', 'Resolution'],
-  ['clause_template', 'Wording'],
-  ['clause_version', 'Wording version'],
-  ['assembly', 'Layout'],
-  ['assembly_version', 'Layout version'],
-  ['output_type', 'Document type'],
-  ['document_generation', 'Generated document'],
-  ['user', 'User'],
-  ['relationship', 'Company relationship'],
-  ['director', 'Director'],
-  ['document', 'Document'],
-  ['company', 'Company'],
-  ['job', 'Job'],
-  ['record', 'Record'],
-  ['settings', 'Settings'],
-  ['preferences', 'Preferences'],
-]);
-
-const AUDIT_ACTION_LABELS: Record<string, string> = {
-  'person.projected': 'Person added from officer register',
-  'relationship.projected': 'Directorship updated from officer register',
-  'relationship.projection_skipped': 'Directorship not updated from officer register',
-  'resolution_case.family_created': 'Resolution document started',
-  'document_generation.execution_recorded': 'Signed document recorded',
-  'document.stored': 'Document uploaded',
-  'record.posted': 'Record entry posted',
-  'audit.exported': 'Audit log exported',
-  'bo.register.read': 'Beneficial ownership register viewed',
-  'document.download': 'Document downloaded',
-  'person.particulars_upgraded': 'Particulars converted to mTool wording',
-  'relationship.appointment_set': 'Director designation recorded',
-};
-/** Past-tense wording for imperative action names such as "save_answers". */
-const AUDIT_VERBS: Record<string, string> = {
-  save_answers: 'answers saved',
-  set_selection: 'wording selection changed',
-  set_citation: 'citation changed',
-  set_capacity: 'capacity changed',
-  set_custom: 'custom value recorded',
-  link_job: 'linked to job',
-  record_decision: 'decision recorded',
-  send_for_review: 'sent for review',
-  review: 'reviewed',
-  reopen: 'reopened',
-  cancel: 'cancelled',
-  complete: 'completed',
-  archive: 'archived',
-  create: 'created',
-  update: 'updated',
-  update_details: 'details updated',
-  add: 'added',
-  end: 'ended',
-  add_step: 'step added',
-  update_step: 'step updated',
-  resolution_attached: 'resolution attached',
-  document_generated: 'document generated',
-  read: 'viewed',
-};
-
-/** Turns an identifier such as "draft_saved" or "fullName" into sentence case. */
-export function sentenceCase(text: string) {
-  const words = text
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replaceAll(/[._]+/g, ' ')
-    .trim()
-    .toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
-/** A readable, sentence-case label for a stored audit action such as "assembly_version.draft_saved". */
-export function auditActionLabel(action: string) {
-  if (AUDIT_ACTION_LABELS[action]) return AUDIT_ACTION_LABELS[action];
-  const dot = action.indexOf('.');
-  if (dot < 0) return sentenceCase(action);
-  const entity = AUDIT_ENTITY_LABELS[action.slice(0, dot)];
-  const rest = action.slice(dot + 1);
-  const verb = AUDIT_VERBS[rest] || sentenceCase(rest).toLowerCase();
-  return entity ? `${entity} ${verb}` : sentenceCase(action);
-}
+export { auditActionLabel, sentenceCase } from '@/domain/audit-labels';
 
 export function currentDate() {
   return new Intl.DateTimeFormat('en-CA', {
@@ -546,35 +463,8 @@ export function currentDate() {
     day: '2-digit',
   }).format(new Date());
 }
-export function PageHeader({ title, children }: { title: string; children?: React.ReactNode }) {
-  return (
-    <div className="page-header">
-      <h1>{title}</h1>
-      {children}
-    </div>
-  );
-}
-export function Empty({ children }: { children: React.ReactNode }) {
-  return <div className="empty">{children}</div>;
-}
-
-/** A system event name ("assembly_version.draft_saved") as a readable label ("Assembly version draft saved"). */
-export function humanize(value: string) {
-  const text = value.replace(/[._]+/g, ' ').trim();
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
 
 /** Formats ISO dates written inside system messages ("on or after 2026-11-15") like every other date. */
 export function formatDatesIn(text: string) {
   return text.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (value) => formatDate(value));
-}
-
-/** The one back link above a page title. */
-export function BackLink({ href, label }: { href: string; label: string }) {
-  return (
-    <Link href={href} className="back-link">
-      <Icon kind="back" />
-      {label}
-    </Link>
-  );
 }

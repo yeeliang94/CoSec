@@ -12,6 +12,9 @@ export function showMoreText(shown: number, total: number, noun: string, step = 
   };
 }
 
+/** A list of problems starts as a count (DESIGN.md "Wording"): "1 to fix", "7 to fix". */
+export const toFixText = (count: number) => `${count} to fix`;
+
 /** A file's size in the muted form FileField shows: "820 KB", "2.4 MB". */
 export function fileSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;

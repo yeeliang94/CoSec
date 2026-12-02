@@ -10,6 +10,7 @@ export { Drawer } from './drawer';
 export { Dialog, confirmAction } from './dialog';
 export { Field, Pair, FileField } from './field';
 export { Disclosure } from './disclosure';
+export { ErrorList, type ErrorItem } from './error-list';
 export { RowMenu, type RowMenuItem } from '@/components/menu';
 export { Facts, type Fact } from './facts';
 export {
@@ -22,4 +23,4 @@ export {
 } from './access';
 export { Icon } from '@/components/workspace';
 export { groupByDay, dayHeading, dayKey, timeOfDay, type DayGroup } from './day-groups';
-export { showMoreText, fileSize, acceptsFile, PAGE_STEP } from './list-logic';
+export { showMoreText, toFixText, fileSize, acceptsFile, PAGE_STEP } from './list-logic';
