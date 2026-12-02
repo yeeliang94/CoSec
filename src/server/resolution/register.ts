@@ -15,7 +15,7 @@ import { prior, remember, requestKey } from '../repository';
 import * as s from '../schema';
 import { loadResolutionContext } from '../records/context';
 import { companyRelationships, recordDirectorChange } from '../records/relationships';
-import { lockCompany } from '../records/scope';
+import { lockCompany, visiblePersonIds } from '../records/scope';
 import { caseAsAt, loadCaseTemplate } from './selection';
 import { readCase, requestId } from './shared';
 
@@ -85,7 +85,16 @@ export async function applyCaseToRegister(
     const date = input.date ?? change.date;
     if (!date) throw new DomainError('Enter the date of the change.');
     const dated = { ...change, date };
-    if (!registerMatches(dated, await companyRelationships(rc.companyId, tx)))
+    const matches = registerMatches(dated, await companyRelationships(rc.companyId, tx));
+    if (
+      !matches &&
+      change.kind === 'appointment' &&
+      !(await visiblePersonIds(actor, { ids: [change.personId] }, tx)).length
+    )
+      throw new DomainError(
+        'Only someone who can open this person can add them to the director list.',
+      );
+    if (!matches)
       await recordDirectorChange(
         actor,
         rc.companyId,

@@ -1651,7 +1651,7 @@ describe('resolution templates, selection and generation against SQLite', () => 
     // The director list will not appoint someone the actor may not see.
     rc = await completeCase(rc);
     const blocked = await errorOf(applyCaseToRegister(manager(), rc.id, { requestId: rid() }));
-    expect(blocked.status).toBe(404);
+    expect(blocked.message).toMatch(/Only someone who can open this person/);
     const rows = (await listCompanyRelationships(manager(), X, '2026-12-01')).relationships;
     expect(rows.some((r) => r.personId === yPersonId)).toBe(false);
   });
