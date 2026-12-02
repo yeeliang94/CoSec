@@ -12,7 +12,7 @@ import type {
 import type { ConvertIssue } from '@/components/template-editor/convert';
 import { plainText } from '@/components/template-editor/convert';
 import { confirmAction } from '@/components/edit-guard';
-import { formatDate, Icon } from '@/components/workspace';
+import { formatDate } from '@/components/workspace';
 import {
   ApiError,
   download,
@@ -27,8 +27,7 @@ import {
   type Issue,
 } from './api';
 import { DocumentPreview } from './document-preview';
-import { Empty, ErrorList, type ErrorItem } from '@/components/ui';
-import { TabPanel, Tabs } from '@/components/tabs';
+import { Empty, ErrorList, type ErrorItem, Icon, TabPanel, Tabs } from '@/components/ui';
 
 type Kind = 'clause' | 'assembly';
 type Template<K extends Kind> = K extends 'clause' ? ClauseWithVersions : AssemblyWithVersions;

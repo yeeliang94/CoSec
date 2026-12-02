@@ -4,7 +4,6 @@ import type { AuditEntryView } from '@/domain/resolution/records';
 import {
   auditActionLabel,
   formatDate,
-  Icon,
   PageLoading,
   sentenceCase,
   useWorkspace,
@@ -25,6 +24,7 @@ import {
   StatusLine,
   timeOfDay,
   type Fact,
+  Icon,
 } from '@/components/ui';
 import { canLeaveEditing } from '@/components/edit-guard';
 import { download, errorText, getJson } from '@/components/resolution/api';

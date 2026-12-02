@@ -199,9 +199,6 @@
 }
 
 /* ---------- Audit log (prototype 5): grouped by day, an opened entry steps its parts ---------- */
-.audit-body > .lf + .days {
-  margin-top: 24px;
-}
 .audit-table .audit-row {
   cursor: pointer;
 }

@@ -25,9 +25,11 @@ import {
   Field,
   Message,
   SectionHead,
+  DrawerActions,
+  LoadLine,
+  SaveError,
 } from '@/components/ui';
 import { BranchesEdit, CompanyParticularsEdit, useMsicDescription } from './particulars';
-import { DrawerActions, LoadLine, SaveError } from './feedback';
 
 type RelationshipView = CompanyRelationship & { personName: string };
 

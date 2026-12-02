@@ -5,8 +5,8 @@ import type { CaseKind, OutputType, ResolutionCase } from '@/domain/resolution/m
 import { currentDate, useWorkspace } from '@/components/workspace';
 import { canLeaveEditing } from '@/components/edit-guard';
 import { inForce } from '@/domain/resolution/lifecycle';
-import { Drawer, Dropdown, Field, Hint, Message } from '@/components/ui';
-import { LoadState, useLoad } from './use-load';
+import { Drawer, Dropdown, Field, Hint, Message, LoadLine } from '@/components/ui';
+import { useLoad } from './use-load';
 import { useAction } from './use-action';
 import { CASE_KINDS, getJson, newRequestId, postJson, type AssemblyWithVersions } from './api';
 
@@ -129,7 +129,7 @@ export function NewResolution({
           if (created) router.push('/resolutions/' + created.id);
         }}
       >
-        <LoadState
+        <LoadLine
           loading={choices.loading && !choices.data}
           error={choices.error}
           reload={() => void choices.reload()}

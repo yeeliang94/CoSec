@@ -1,8 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CANDIDATE_KEY, type ResolvedDocument } from '@/domain/resolution/model';
-import { Icon } from '@/components/workspace';
-import { Empty, Message } from '@/components/ui';
+import { Empty, Message, Icon, LoadLine } from '@/components/ui';
 import {
   getJson,
   issueFields,
@@ -13,7 +12,7 @@ import {
 } from './api';
 import type { CaseApi } from './case-workspace';
 import { DocumentPreview } from './document-preview';
-import { LoadState, useLoad } from './use-load';
+import { useLoad } from './use-load';
 
 type Preview = {
   resolved: ResolvedDocument | null;
@@ -176,7 +175,7 @@ export function CasePreview({ api }: { api: CaseApi }) {
         ) : load.data ? (
           <DocumentPreview document={shown ?? null} links={links} plain />
         ) : (
-          <LoadState
+          <LoadLine
             loading={load.loading}
             error={load.error}
             reload={() => void load.reload()}

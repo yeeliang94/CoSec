@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Icon } from '@/components/workspace';
+import { Icon } from './icon';
 
 /**
  * Secondary detail (DESIGN.md "Disclosure"): a native `details` whose label reads as a link with a

@@ -3,8 +3,7 @@ import { useId, useState } from 'react';
 import { SHARE_KINDS, type ShareClass } from '@/domain/ar1/shares';
 import { newRequestId, postJson } from '@/components/resolution/api';
 import { useAction } from '@/components/resolution/use-action';
-import { Drawer, Dropdown, Field, SectionHead } from '@/components/ui';
-import { DrawerActions, SaveError } from '../feedback';
+import { Drawer, Dropdown, Field, SectionHead, DrawerActions, SaveError } from '@/components/ui';
 
 const KIND_OPTIONS = SHARE_KINDS.map((k) => ({
   value: k,

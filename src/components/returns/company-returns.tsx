@@ -2,9 +2,8 @@
 import type { ReturnRow } from '@/server/ar1/returns';
 import { getJson } from '@/components/resolution/api';
 import { useLoad } from '@/components/resolution/use-load';
-import { Empty, SectionHead } from '@/components/ui';
+import { Empty, SectionHead, LoadLine } from '@/components/ui';
 import { ReturnTable } from './return-list';
-import { LoadLine } from './step-parts';
 
 /** A company's annual returns: the next one due and started ones, then downloaded ones. */
 export function CompanyReturns({ companyId }: { companyId: string }) {
@@ -18,6 +17,7 @@ export function CompanyReturns({ companyId }: { companyId: string }) {
   return (
     <>
       <LoadLine
+        className="ar-loading"
         loading={load.loading && !load.data}
         error={load.error}
         reload={() => void load.reload()}

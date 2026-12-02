@@ -17,9 +17,9 @@ import {
 } from './api';
 import type { CaseApi } from './case-workspace';
 import { useCaseAutosave } from './use-case-autosave';
-import { LoadState, useLoad } from './use-load';
+import { useLoad } from './use-load';
 import { currentDate, formatDate } from '@/components/workspace';
-import { Disclosure, Empty, Message, SectionHead } from '@/components/ui';
+import { Disclosure, Empty, Message, SectionHead, LoadLine } from '@/components/ui';
 import { datesBeforeAppointment, shortDateLabel } from './director-change';
 import { PerRowTable, Question, SignerList } from './case-question';
 
@@ -43,7 +43,7 @@ export function CaseQuestions({ api, step }: { api: CaseApi; step: QuestionStep 
   );
   if (!load.data)
     return (
-      <LoadState
+      <LoadLine
         loading={load.loading}
         error={load.error}
         reload={() => void load.reload()}

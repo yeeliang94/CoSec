@@ -23,6 +23,7 @@ import {
   Pair,
   RowMenu,
   StepList,
+  LoadLine,
 } from '@/components/ui';
 import {
   ApiError,
@@ -38,7 +39,7 @@ import {
   type Issue,
   type IssueField,
 } from './api';
-import { LoadState, useLoad } from './use-load';
+import { useLoad } from './use-load';
 import { CaseClauses } from './case-clauses';
 import { CaseQuestions } from './case-questions';
 import { CasePreview } from './case-preview';
@@ -362,7 +363,7 @@ export function CaseWorkspace({ id }: { id: string }) {
     return (
       <div className="case-loading">
         <BackLink href="/resolutions">Resolutions</BackLink>
-        <LoadState
+        <LoadLine
           loading={load.loading}
           error={load.error}
           reload={() => void load.reload()}

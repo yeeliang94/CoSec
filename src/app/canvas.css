@@ -189,11 +189,6 @@ td:first-child > a {
   gap: 8px;
   margin: 0;
 }
-.field-pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
 .lifecycle-state {
   margin: 0 0 16px;
 }

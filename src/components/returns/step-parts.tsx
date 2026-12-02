@@ -1,6 +1,5 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
 import type { getReturn } from '@/server/ar1/returns';
 import type { ReturnIssue } from '@/domain/ar1/build';
 import { newRequestId, postJson } from '@/components/resolution/api';
@@ -124,50 +123,4 @@ export function SaveButton({ action, dirty }: { action: Action; dirty: boolean }
       </Hint>
     );
   return <button>Save</button>;
-}
-
-/**
- * Waiting for the page (DESIGN.md "Behaviour"): nothing for 300ms, then one muted line where the
- * content will be. A failed load says what happened, with Retry.
- */
-export function LoadLine({
-  loading,
-  error,
-  reload,
-  label,
-}: {
-  loading: boolean;
-  error: string;
-  reload: () => void;
-  label: string;
-}) {
-  const [late, setLate] = useState(false);
-  useEffect(() => {
-    if (!loading) {
-      setLate(false);
-      return;
-    }
-    const timer = window.setTimeout(() => setLate(true), 300);
-    return () => window.clearTimeout(timer);
-  }, [loading]);
-  if (error)
-    return (
-      <Message
-        kind="failure"
-        action={
-          <button type="button" className="link" onClick={reload}>
-            Retry
-          </button>
-        }
-      >
-        {error}
-      </Message>
-    );
-  if (loading && late)
-    return (
-      <p className="muted ar-loading" role="status">
-        Loading {label}…
-      </p>
-    );
-  return null;
 }

@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Icon } from '@/components/workspace';
+import { Icon } from './icon';
 
 /**
  * Something needs attention (DESIGN.md "Message"): one line with the outlined warning icon and a

@@ -18,8 +18,8 @@ import {
   ShowMore,
   timeOfDay,
   useShowMore,
+  LoadLine,
 } from '@/components/ui';
-import { LoadLine } from './feedback';
 
 /** The Resolutions tab of a company record. */
 export function CompanyResolutions({

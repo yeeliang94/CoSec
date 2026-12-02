@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Icon } from '@/components/workspace';
+import { Icon } from './icon';
 import { anchorName, anchorStyle, anchoredStyle, hidePopover, showPopover } from './anchor';
 
 /** True where the browser opens hints itself from `interestfor` (newer Chrome and Edge). */
@@ -27,6 +27,7 @@ export function Hint({
   block = false,
   disabled = false,
   align = 'start',
+  onActivate,
 }: {
   text: ReactNode;
   children?: ReactNode;
@@ -40,6 +41,11 @@ export function Hint({
   disabled?: boolean;
   /** Which edge of the trigger the hint lines up with. */
   align?: 'start' | 'end';
+  /**
+   * What a click, Enter or Space on the wrapped content does while it is off: for a disabled
+   * Save, go to the first problem.
+   */
+  onActivate?: () => void;
 }) {
   const reactId = useId();
   const hintId = `hint-${reactId}`;
@@ -47,6 +53,18 @@ export function Hint({
   const host = useRef<HTMLElement>(null);
   const pop = useRef<HTMLSpanElement>(null);
   const icon = !children;
+
+  // Wrapped content a keyboard cannot reach on its own (a disabled button, plain text) puts the
+  // wrapper in the tab order, so its hint shows on keyboard focus too.
+  useLayoutEffect(() => {
+    const element = host.current;
+    if (!element || icon) return;
+    const reachable = element.querySelector(
+      'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+    );
+    if (!disabled && (focusable || !reachable)) element.tabIndex = 0;
+    else element.removeAttribute('tabindex');
+  });
 
   useEffect(() => {
     const trigger = host.current;
@@ -110,9 +128,20 @@ export function Hint({
     <span
       ref={host as React.RefObject<HTMLSpanElement>}
       className={block ? 'hint-host block' : 'hint-host'}
-      tabIndex={focusable && !disabled ? 0 : undefined}
       aria-describedby={disabled ? undefined : hintId}
+      data-jump={onActivate ? '' : undefined}
       style={anchorStyle(anchor)}
+      onClick={onActivate}
+      onKeyDown={
+        onActivate
+          ? (event) => {
+              if (event.target !== event.currentTarget) return;
+              if (event.key !== 'Enter' && event.key !== ' ') return;
+              event.preventDefault();
+              onActivate();
+            }
+          : undefined
+      }
     >
       {children}
       {popover}
@@ -128,20 +157,32 @@ export function Hint({
 export function CutText({ text, className }: { text: string; className?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [cut, setCut] = useState(false);
+  const figure = isFigure(text);
   useLayoutEffect(() => {
     const element = ref.current;
-    if (!element) return;
+    if (!element || figure) return;
     const measure = () => setCut(element.scrollWidth > element.clientWidth + 1);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [text]);
+  }, [text, figure]);
+  // A date, number, amount or registration number is never cut: its column is made wide enough.
+  if (figure) return <span className={className}>{text}</span>;
   return (
     <Hint text={text} block focusable={cut} disabled={!cut}>
       <span ref={ref} className={className ? `cut ${className}` : 'cut'}>
         {text}
       </span>
     </Hint>
+  );
+}
+
+/** A date ("5 Nov 2026"), number, amount or registration number: never cut short. */
+export function isFigure(text: string) {
+  const value = text.trim();
+  return (
+    /^\d{1,2} [A-Z][a-z]{2} \d{4}(, \d{1,2}:\d{2})?$/.test(value) ||
+    /^[-+(]?[\d][\d.,\s/%-]*\)?$/.test(value)
   );
 }

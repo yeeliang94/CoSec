@@ -6,13 +6,8 @@ import { formatDate, useDocumentTitle, useWorkspace } from '@/components/workspa
 import { ApiError, getJson } from '@/components/resolution/api';
 import { useLoad } from '@/components/resolution/use-load';
 import { canLeaveEditing } from '@/components/edit-guard';
-import { PageHeader, RecordUnavailable, StepList } from '@/components/ui';
-import {
-  LoadLine,
-  StepIssues,
-  type FixTarget,
-  type ReturnView,
-} from '@/components/returns/step-parts';
+import { PageHeader, RecordUnavailable, StepList, LoadLine } from '@/components/ui';
+import { StepIssues, type FixTarget, type ReturnView } from '@/components/returns/step-parts';
 import { FixPanel } from '@/components/returns/fix-panel';
 import { FilingStep } from '@/components/returns/steps/filing';
 import { SectionA } from '@/components/returns/steps/section-a';
@@ -184,6 +179,7 @@ function ReturnWorkspace({ id }: { id: string }) {
         <div className="ar-head">
           <PageHeader back={back} title="Annual return" />
           <LoadLine
+            className="ar-loading"
             loading={load.loading}
             error={load.error}
             reload={() => void load.reload()}

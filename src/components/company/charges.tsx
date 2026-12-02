@@ -6,8 +6,17 @@ import { formatDate, useWorkspace } from '@/components/workspace';
 import { getJson, newRequestId, postJson } from '@/components/resolution/api';
 import { useLoad } from '@/components/resolution/use-load';
 import { useAction } from '@/components/resolution/use-action';
-import { CutText, Drawer, Empty, Field, RowMenu, SectionHead } from '@/components/ui';
-import { DrawerActions, LoadLine, SaveError } from './feedback';
+import {
+  CutText,
+  Drawer,
+  Empty,
+  Field,
+  RowMenu,
+  SectionHead,
+  DrawerActions,
+  LoadLine,
+  SaveError,
+} from '@/components/ui';
 
 /** Registered charges, outstanding or discharged, for AR1 section C. */
 export function CompanyCharges({ companyId }: { companyId: string }) {

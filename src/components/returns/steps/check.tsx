@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react';
 import { FILING_LABELS } from '@/domain/ar1/build';
 import { type ReturnDownload } from '@/domain/ar1/returns';
-import { formatDay, Icon, useWorkspace } from '@/components/workspace';
+import { formatDay, useWorkspace } from '@/components/workspace';
 import { newRequestId, postForm, postJson } from '@/components/resolution/api';
 import { useAction } from '@/components/resolution/use-action';
 import {
@@ -13,6 +13,7 @@ import {
   Message,
   SectionHead,
   acceptsFile,
+  Icon,
 } from '@/components/ui';
 import { downloadBlockedReason, readableDate, toFixText } from '../display';
 import { ActionResult, StepIssues, type OnFix, type ReturnView } from '../step-parts';

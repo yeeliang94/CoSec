@@ -20,8 +20,16 @@ import { currentDate, formatDate } from '@/components/workspace';
 import { getJson, newRequestId, postJson } from '@/components/resolution/api';
 import { useAction } from '@/components/resolution/use-action';
 import { AddressFields } from '@/components/address-fields';
-import { Drawer, Dropdown, Field, Message, Pair, SectionHead } from '@/components/ui';
-import { DrawerActions, SaveError } from './feedback';
+import {
+  Drawer,
+  Dropdown,
+  Field,
+  Message,
+  Pair,
+  SectionHead,
+  DrawerActions,
+  SaveError,
+} from '@/components/ui';
 
 type Values = Record<CompanyParticularKey, string>;
 const emptyValues = () => Object.fromEntries(COMPANY_PARTICULAR_KEYS.map((k) => [k, ''])) as Values;

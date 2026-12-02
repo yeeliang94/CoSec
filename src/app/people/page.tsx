@@ -33,11 +33,13 @@ import {
   Tabs,
   hasNoCompanyAccess,
   type Fact,
+  LoadLine,
+  DrawerActions,
 } from '@/components/ui';
 import { getJson, newRequestId, postJson } from '@/components/resolution/api';
 import { roleName } from '@/components/resolution/relationships';
 import { AddToCompany } from '@/components/company/add-to-company';
-import { LoadState, useLoad } from '@/components/resolution/use-load';
+import { useLoad } from '@/components/resolution/use-load';
 import { ActionFeedback, useAction } from '@/components/resolution/use-action';
 import { CustomValueInput } from '@/components/resolution/custom-value';
 import { canLeaveEditing } from '@/components/edit-guard';
@@ -181,7 +183,7 @@ function PeopleDirectory() {
                 }}
               />
             ) : null}
-            <LoadState
+            <LoadLine
               loading={people.loading && !people.data}
               error={people.error}
               reload={() => void people.reload()}
@@ -390,7 +392,7 @@ function PersonDetail({
   ];
   return (
     <>
-      <LoadState
+      <LoadLine
         loading={load.loading && !load.data}
         error={load.error}
         reload={() => void load.reload()}
@@ -669,34 +671,6 @@ function PersonDetail({
 }
 
 /** Cancel, then the primary: the fixed action bar of every drawer on this page. */
-function DrawerActions({
-  form,
-  label,
-  pending,
-  onClose,
-}: {
-  form: string;
-  label: string;
-  pending: boolean;
-  onClose: () => void;
-}) {
-  return (
-    <>
-      <button
-        type="button"
-        onClick={async () => {
-          if (await canLeaveEditing()) onClose();
-        }}
-      >
-        Cancel
-      </button>
-      <button className="primary" form={form} disabled={pending}>
-        {label}
-      </button>
-    </>
-  );
-}
-
 function PersonEdit({
   person,
   onSaved,

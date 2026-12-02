@@ -9,7 +9,7 @@ import {
   type UsageContext,
 } from '@/domain/resolution/model';
 import { useDocumentTitle, useWorkspace } from '@/components/workspace';
-import { BackLink, Dropdown, Field, Pair } from '@/components/ui';
+import { BackLink, Dropdown, Field, Pair, LoadLine } from '@/components/ui';
 import {
   TemplateEditor,
   type SelectionContext,
@@ -35,7 +35,6 @@ import {
   useTemplateVersion,
   versionStatusText,
 } from './template-page';
-import { LoadState } from './use-load';
 import { ActionFeedback, useAction } from './use-action';
 import { confirmAction } from '@/components/edit-guard';
 
@@ -58,7 +57,7 @@ export function ClauseEditor({ id }: { id: string }) {
     return (
       <div className="tb-loading">
         <BackLink href="/templates">Templates</BackLink>
-        <LoadState
+        <LoadLine
           loading={page.loading}
           error={page.error}
           reload={() => void page.reload()}

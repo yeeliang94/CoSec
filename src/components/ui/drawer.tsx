@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { canLeaveEditing } from '@/components/edit-guard';
-import { Icon } from '@/components/workspace';
+import { Icon } from './icon';
+import { firstField, focusBack } from './focus';
 
 /**
  * Create or edit beside a page (DESIGN.md "Drawer"): a 650px native modal `dialog.drawer` from the
@@ -10,8 +11,11 @@ import { Icon } from '@/components/workspace';
  * attribute when the form sits in the body.
  *
  * Escape and the close button ask before discarding unsaved changes (the shared edit guard). A
- * click outside closes it only when nothing in it is unsaved (`data-dirty="true"`). Focus returns
- * to the control that opened it.
+ * click outside closes it only when nothing in it is unsaved (`data-dirty="true"`).
+ *
+ * Focus starts on the first field in the body (or the close button when there is none) and
+ * returns to the control that opened it. When that control has gone (a row in a dropdown list
+ * that has closed), it returns to the list's own button, or to `returnFocus`.
  */
 export function Drawer({
   title,
@@ -19,6 +23,7 @@ export function Drawer({
   children,
   footer,
   className,
+  returnFocus,
 }: {
   title: ReactNode;
   onClose: () => void;
@@ -26,18 +31,25 @@ export function Drawer({
   /** The fixed action bar: Cancel first, the primary last. */
   footer?: ReactNode;
   className?: string;
+  /** Where focus goes when the control that opened the drawer can no longer take it. */
+  returnFocus?: () => HTMLElement | null | undefined;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const opener = useRef<Element | null>(null);
   const titleId = `drawer-title-${useId()}`;
+  const fallback = useRef(returnFocus);
+  fallback.current = returnFocus;
   useEffect(() => {
     opener.current = document.activeElement;
     const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+      firstField(dialog.querySelector('.drawer-body'))?.focus();
+    }
     return () => {
       // Close first: while the modal is open the rest of the page is inert and cannot take focus.
       if (dialog?.open) dialog.close();
-      if (opener.current instanceof HTMLElement) opener.current.focus({ preventScroll: true });
+      focusBack(opener.current, fallback.current?.());
     };
   }, []);
   const dirty = () => Boolean(ref.current?.querySelector('[data-dirty="true"]'));

@@ -12,10 +12,11 @@ import {
   TabPanel,
   Tabs,
   type DropdownOption,
+  LoadLine,
 } from '@/components/ui';
 import { SetupMessage } from '@/components/imports/setup-message';
 import { errorText, getJson, postJson } from '@/components/resolution/api';
-import { LoadState, useLoad } from '@/components/resolution/use-load';
+import { useLoad } from '@/components/resolution/use-load';
 import { StrayFiles } from '@/components/imports/stray-files';
 import type { ImportView, RowSummary } from '@/components/imports/types';
 import type { FileResult } from '@/domain/imports';
@@ -136,7 +137,7 @@ function ImportPage() {
           ) : null
         }
       />
-      <LoadState
+      <LoadLine
         loading={view.loading && !v}
         error={view.error}
         reload={() => void view.reload()}

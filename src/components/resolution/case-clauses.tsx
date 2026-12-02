@@ -10,6 +10,7 @@ import {
   ListFilter,
   Message,
   SectionHead,
+  LoadLine,
 } from '@/components/ui';
 import { inForce } from '@/domain/resolution/lifecycle';
 import {
@@ -24,7 +25,7 @@ import {
   type DocumentSetItem,
 } from './api';
 import type { CaseApi } from './case-workspace';
-import { LoadState, useLoad } from './use-load';
+import { useLoad } from './use-load';
 import { ActionFeedback, useAction } from './use-action';
 
 type Entry = { key?: string; clauseId: string; clauseVersionId: string };
@@ -69,7 +70,7 @@ export function CaseClauses({ api }: { api: CaseApi }) {
   }, [id]);
   if (!load.data)
     return (
-      <LoadState
+      <LoadLine
         loading={load.loading}
         error={load.error}
         reload={() => void load.reload()}

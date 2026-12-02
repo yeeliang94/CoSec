@@ -530,10 +530,14 @@ tbody tr:hover {
   font-size: var(--text-body);
   min-height: 100vh;
 }
-.text-large {
+/* The reader's text size. Set on the root too, so drawers, dialogs and anything else placed
+   outside the app's own element (a portal on the body) follow it. */
+.text-large,
+:root:has(.application.text-large) {
   --scale: 1.14;
 }
-.text-larger {
+.text-larger,
+:root:has(.application.text-larger) {
   --scale: 1.28;
 }
 .workspace-main {
@@ -639,7 +643,6 @@ td .state {
 /* Notices: one shape, three tones (info, warning, error). */
 .feedback,
 .warning,
-.notice,
 .confirmation {
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -905,13 +908,16 @@ td .state {
   width: 160px;
   margin-bottom: 45px;
 }
-.density-compact td {
-  padding-top: 10px;
-  padding-bottom: 10px;
+/* List density "Compact": table rows 36px instead of 44px. */
+.density-compact td,
+.density-compact .t td {
+  height: 36px;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 .density-compact .list-plain > li {
-  padding-top: 10px;
-  padding-bottom: 10px;
+  padding-top: 8px;
+  padding-bottom: 8px;
 }
 .caption {
   font-size: var(--text-meta);

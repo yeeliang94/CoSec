@@ -65,9 +65,6 @@
 .case-pane-body [hidden] {
   display: none;
 }
-.case-pane-body > .msg + .msg {
-  margin-top: 8px;
-}
 .case-pane-body > .msg + div {
   margin-top: 16px;
 }
@@ -462,9 +459,6 @@
 /* Resolutions list: grouped tables sharing one column grid, one line per cell.
    Five columns at 1280px leave too little room under the usual half-width first column for a
    status ("With Daniel Tan for review") and an owner's full name, so the title gives way. */
-.resolution-list .lf + .resolution-groups {
-  margin-top: 24px;
-}
 .resolution-table th:nth-child(1) {
   width: 34%;
 }

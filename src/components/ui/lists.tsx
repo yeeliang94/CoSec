@@ -1,6 +1,6 @@
 'use client';
 import { useMemo, useState, type ReactNode } from 'react';
-import { Icon } from '@/components/workspace';
+import { Icon } from './icon';
 import { Dropdown, type DropdownOption } from './dropdown';
 import { groupByDay, type DayGroup } from './day-groups';
 import { PAGE_STEP, showMoreText } from './list-logic';

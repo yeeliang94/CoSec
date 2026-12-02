@@ -2,10 +2,10 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { formatDay, Icon, useWorkspace } from '@/components/workspace';
-import { CutText, Empty, PageHeader } from '@/components/ui';
+import { formatDay, useWorkspace } from '@/components/workspace';
+import { CutText, Empty, PageHeader, Icon, LoadLine } from '@/components/ui';
 import { getJson } from '@/components/resolution/api';
-import { LoadState, useLoad } from '@/components/resolution/use-load';
+import { useLoad } from '@/components/resolution/use-load';
 import { NewImport } from '@/components/imports/new-import';
 import { SetupMessage } from '@/components/imports/setup-message';
 import type { ImportList, ImportListItem } from '@/components/imports/types';
@@ -48,7 +48,7 @@ export default function Imports() {
           onStarted={(id) => router.push(`/companies/imports/${id}`)}
         />
       ) : null}
-      <LoadState
+      <LoadLine
         loading={list.loading}
         error={list.error}
         reload={() => void list.reload()}

@@ -18,9 +18,10 @@ import {
   Message,
   Pair,
   RowMenu,
+  LoadLine,
 } from '@/components/ui';
 import { getJson, newRequestId, postJson } from './api';
-import { LoadState, useLoad } from './use-load';
+import { useLoad } from './use-load';
 import { ActionFeedback, useAction } from './use-action';
 import { Drawer } from './drawer';
 import { emptyPick, PersonField, resolvePick } from '@/components/person-field';
@@ -119,7 +120,7 @@ export function CompanyRelationships({
           Historical view, read only
         </Message>
       ) : null}
-      <LoadState
+      <LoadLine
         loading={load.loading && !load.data}
         error={load.error}
         reload={() => void load.reload()}

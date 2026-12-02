@@ -27,10 +27,6 @@ textarea.missing {
 .ar-groups > .sec + .sec {
   margin-top: 0;
 }
-.lf + .ar-groups,
-.lf + .t {
-  margin-top: 16px;
-}
 .ar-fig {
   font-variant-numeric: tabular-nums;
 }

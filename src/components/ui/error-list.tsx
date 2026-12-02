@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Icon } from '@/components/workspace';
+import { Icon } from './icon';
 import { toFixText } from './list-logic';
 
 export type ErrorItem = {

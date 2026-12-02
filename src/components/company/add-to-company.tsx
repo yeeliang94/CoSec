@@ -5,8 +5,7 @@ import { useWorkspace } from '@/components/workspace';
 import { newRequestId, postJson } from '@/components/resolution/api';
 import { roleName, ROLE_ORDER } from '@/components/resolution/relationships';
 import { useAction } from '@/components/resolution/use-action';
-import { Drawer, Dropdown, Field, Pair } from '@/components/ui';
-import { DrawerActions, SaveError } from './feedback';
+import { Drawer, Dropdown, Field, Pair, DrawerActions, SaveError } from '@/components/ui';
 
 /** Links a person to a company the actor can see, through the company page's relationship API. */
 export function AddToCompany({

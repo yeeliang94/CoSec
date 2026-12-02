@@ -121,6 +121,18 @@
 .t th:first-child {
   width: 50%;
 }
+/* At a larger text size the first column gives way, so dates, numbers and amounts in the other
+   columns are never cut (DESIGN.md "Text too long for its space"). Every table shrinks it the
+   same, so stacked tables still share their columns. */
+.text-large .t th:first-child {
+  width: 40%;
+}
+.text-larger .t th:first-child {
+  width: 30%;
+}
+:is(.text-large, .text-larger) .t th:not(:first-child) {
+  width: auto;
+}
 .t th {
   height: 36px;
   padding: 8px 16px;
@@ -250,6 +262,11 @@
 .lf + .t {
   margin-top: 0;
 }
+/* Anything else under a list filter (tables grouped under headings, a day-grouped log) starts
+   24px below it. Set here once; screens do not override it. */
+.lf + :not(table, .t) {
+  margin-top: 24px;
+}
 
 /* ---------- Message and status line ---------- */
 .msg,
@@ -297,6 +314,33 @@
 }
 .status-line.fading {
   opacity: 0;
+}
+/* In a section whose heading line has no link, the status line sits at the right end of that
+   line instead of above the content, so a save-on-change never moves the fields under the
+   pointer, neither when the line appears nor when it fades. */
+.sec:has(> .sechead > :only-child) {
+  position: relative;
+}
+.sec:has(> .sechead > :only-child) > .sechead + .status-line,
+.sec:has(> .sechead > :only-child) > .sechead + * > .status-line:first-child {
+  position: absolute;
+  top: 0;
+  right: 0;
+  max-width: 50%;
+  min-height: 24px;
+  margin: 0;
+}
+.sec:has(> .sechead > :only-child) > .sechead + .status-line + * {
+  margin-top: 16px;
+}
+
+/* ---------- Waiting for a page: one muted line where the rows will be (LoadLine) ---------- */
+.loading-line {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0;
+  color: var(--muted);
 }
 
 /* ---------- Empty ---------- */
@@ -348,7 +392,7 @@
 .facts.two > :nth-child(even) {
   padding-right: 0;
 }
-.facts:is(.one, .stacked) > * {
+.facts.one > * {
   padding: 0;
 }
 .facts dt,
@@ -383,13 +427,13 @@
 :is(.drawer-body, .panel) .form {
   max-width: none;
 }
-.field:not(.warning-line) {
+.field {
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
 }
-.field:not(.warning-line) > label {
+.field > label {
   font-size: var(--text-body);
 }
 .field > :is(input:not([type='checkbox'], [type='radio']), select, textarea, .dd, .filefield) {
@@ -412,6 +456,27 @@
   font-size: var(--text-meta);
   color: var(--danger);
   text-wrap: pretty;
+}
+/* A field the app does not draw with Field: its sentence comes from installFieldErrors. */
+[data-error]::after {
+  content: attr(data-error);
+  display: block;
+  flex-basis: 100%;
+  margin-top: 4px;
+  font-size: var(--text-meta);
+  font-weight: 400;
+  color: var(--danger);
+  text-wrap: pretty;
+}
+.field[data-error]::after {
+  margin-top: 0;
+}
+/* After a refused submit, every field still wrong shows its red edge (not only the ones left). */
+form[data-checked] :is(input, select, textarea):invalid {
+  border-color: var(--danger);
+}
+form[data-checked] .dd:has(.dd-native:invalid) .dd-btn {
+  border-color: var(--danger);
 }
 fieldset.choices {
   display: flex;
@@ -472,6 +537,7 @@ label.check {
   border-color: var(--line);
   color: var(--muted);
 }
+form[data-checked] .filefield:has(.filefield-input:invalid),
 .filefield:has(.filefield-input:user-invalid) {
   border-color: var(--danger);
 }
@@ -673,10 +739,9 @@ label.check {
   justify-content: space-between;
   gap: 8px;
   min-height: 36px;
-  padding: 0 8px;
+  padding: 8px;
   border-radius: 4px;
   cursor: pointer;
-  white-space: nowrap;
 }
 .dd-opt[data-active] {
   background: var(--fill);
@@ -688,10 +753,13 @@ label.check {
   color: var(--muted);
   cursor: not-allowed;
 }
+/* A long choice wraps onto a second line rather than being cut (the list is the button's width). */
 .dd-opt-label {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+}
+.dd.bare .dd-opt-label {
+  white-space: nowrap;
 }
 .dd-opt-end {
   display: flex;
@@ -718,7 +786,10 @@ label.check {
 .menu {
   position-area: bottom span-left;
   margin-top: 4px;
-  width: 240px;
+  /* As wide as its longest action (never cut), within reason. */
+  width: max-content;
+  min-width: 240px;
+  max-width: 400px;
   padding: 8px;
   transform-origin: top right;
 }
@@ -782,6 +853,18 @@ label.check {
 .hint-host {
   display: inline-flex;
   max-width: 100%;
+}
+/* A disabled Save whose click goes to the first problem: the wrapper takes the click. */
+.hint-host[data-jump] {
+  cursor: pointer;
+}
+.hint-host[data-jump] > :disabled {
+  pointer-events: none;
+}
+.hint-host:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 .hint-host.block {
   display: block;
@@ -981,7 +1064,6 @@ dialog.drawer:not([open]) {
 }
 
 /* ---------- Dialog (a question that blocks) ---------- */
-dialog.dialog,
 dialog.confirm-dialog {
   margin: auto;
   width: min(420px, calc(100% - 32px));
@@ -1000,23 +1082,19 @@ dialog.confirm-dialog {
     display var(--t-exit) allow-discrete,
     overlay var(--t-exit) allow-discrete;
 }
-dialog.dialog[open],
 dialog.confirm-dialog[open] {
   transition-duration: var(--t-panel);
 }
-dialog.dialog:not([open]),
 dialog.confirm-dialog:not([open]) {
   opacity: 0;
   transform: scale(0.98);
 }
 @starting-style {
-  dialog.dialog[open],
   dialog.confirm-dialog[open] {
     opacity: 0;
     transform: scale(0.98);
   }
 }
-dialog.dialog > h2,
 dialog.confirm-dialog > p {
   margin: 0;
   font-size: var(--text-section);
@@ -1024,7 +1102,7 @@ dialog.confirm-dialog > p {
   line-height: 1.3;
   text-wrap: balance;
 }
-:is(dialog.dialog, dialog.confirm-dialog) > .actions {
+dialog.confirm-dialog > .actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
@@ -1032,7 +1110,7 @@ dialog.confirm-dialog > p {
 }
 
 /* The one dimmed backdrop, fading with its drawer or dialog. */
-:is(dialog.drawer, dialog.dialog, dialog.confirm-dialog)::backdrop {
+:is(dialog.drawer, dialog.confirm-dialog)::backdrop {
   background: var(--overlay-backdrop);
   opacity: 1;
   transition:
@@ -1041,7 +1119,7 @@ dialog.confirm-dialog > p {
     overlay var(--t-panel) allow-discrete;
 }
 @starting-style {
-  :is(dialog.drawer, dialog.dialog, dialog.confirm-dialog)[open]::backdrop {
+  :is(dialog.drawer, dialog.confirm-dialog)[open]::backdrop {
     opacity: 0;
   }
 }

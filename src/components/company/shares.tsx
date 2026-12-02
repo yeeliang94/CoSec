@@ -1,19 +1,32 @@
 'use client';
 import { useMemo, useState } from 'react';
 import type { Person } from '@/domain/resolution/model';
-import { replay, type ShareClass, type ShareEntry, type ShareEntryKind } from '@/domain/ar1/shares';
+import {
+  replay,
+  SHARE_ENTRY_KINDS,
+  SHARE_ENTRY_LABELS,
+  type ShareClass,
+  type ShareEntry,
+  type ShareEntryKind,
+} from '@/domain/ar1/shares';
 import { formatMyr } from '@/domain/ar1/money';
 import { currentDate, useWorkspace } from '@/components/workspace';
 import { getJson, newRequestId, postJson } from '@/components/resolution/api';
 import { useLoad } from '@/components/resolution/use-load';
 import { useAction } from '@/components/resolution/use-action';
-import { CutText, Empty, SectionHead, StatusLine } from '@/components/ui';
+import {
+  CutText,
+  Empty,
+  RowMenu,
+  SectionHead,
+  StatusLine,
+  LoadLine,
+  SaveError,
+} from '@/components/ui';
 import { holderName, peopleByIdUrls, registerPartyIds, shortClassName } from './shares/names';
 import { RegisterTable } from './shares/register-table';
-import { RecordEntryMenu } from './shares/record-entry-menu';
 import { ShareEntryEdit } from './shares/entry-form';
 import { ShareClassesEdit } from './shares/classes-form';
-import { LoadLine, SaveError } from './feedback';
 
 type SharesData = { classes: ShareClass[]; profileRevision: number; entries: ShareEntry[] };
 const count = (n: bigint) => n.toLocaleString('en');
@@ -193,8 +206,13 @@ export function CompanyShares({ companyId }: { companyId: string }) {
               title="Share register"
               action={
                 canEdit && shares.classes.length ? (
-                  <RecordEntryMenu
-                    onChoose={(entryKind) => setPanel({ kind: 'entry', entryKind })}
+                  <RowMenu
+                    name="Record entry"
+                    trigger="Record entry"
+                    items={SHARE_ENTRY_KINDS.map((entryKind) => ({
+                      label: SHARE_ENTRY_LABELS[entryKind],
+                      onSelect: () => setPanel({ kind: 'entry', entryKind }),
+                    }))}
                   />
                 ) : undefined
               }

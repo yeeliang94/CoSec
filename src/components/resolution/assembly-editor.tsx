@@ -8,7 +8,7 @@ import type {
   SignatureSettings,
 } from '@/domain/resolution/model';
 import { useDocumentTitle, useWorkspace } from '@/components/workspace';
-import { BackLink, Dropdown, Field } from '@/components/ui';
+import { BackLink, Dropdown, Field, LoadLine } from '@/components/ui';
 import {
   TemplateEditor,
   type SelectionContext,
@@ -34,7 +34,6 @@ import {
   useTemplateVersion,
   versionStatusText,
 } from './template-page';
-import { LoadState } from './use-load';
 import { AssemblyDetails } from './assembly-details';
 
 type Part = 'header' | 'closing';
@@ -64,7 +63,7 @@ export function AssemblyEditor({ id }: { id: string }) {
     return (
       <div className="tb-loading">
         <BackLink href="/templates?tab=layouts">Templates</BackLink>
-        <LoadState
+        <LoadLine
           loading={page.loading}
           error={page.error}
           reload={() => void page.reload()}
@@ -587,7 +586,7 @@ function AssemblyWorkbench({ page }: { page: ReturnType<typeof useTemplateVersio
                 <section className="section" aria-labelledby="layout-settings">
                   <h2 id="layout-settings">Page layout</h2>
                   <div className="form-grid">
-                    <div className="field-pair full">
+                    <div className="pair full">
                       <Field label="Page size">
                         <Dropdown
                           value={draft.layout.pageSize}

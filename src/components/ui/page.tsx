@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { Icon } from '@/components/workspace';
+import { Icon } from './icon';
 
 /** Back to the list (DESIGN.md "BackLink"): 12px, muted, arrow first, no underline. One per page. */
 export function BackLink({ href, children }: { href: string; children: ReactNode }) {

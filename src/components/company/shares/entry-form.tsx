@@ -15,8 +15,15 @@ import { useWorkspace } from '@/components/workspace';
 import { getJson, newRequestId, postJson } from '@/components/resolution/api';
 import { useLoad } from '@/components/resolution/use-load';
 import { useAction } from '@/components/resolution/use-action';
-import { Drawer, Dropdown, Field, Pair, SectionHead } from '@/components/ui';
-import { DrawerActions, SaveError } from '../feedback';
+import {
+  Drawer,
+  Dropdown,
+  Field,
+  Pair,
+  SectionHead,
+  DrawerActions,
+  SaveError,
+} from '@/components/ui';
 import { HolderPicker } from './holder-picker';
 
 type HolderForm = {

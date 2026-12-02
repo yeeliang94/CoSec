@@ -1,8 +1,8 @@
 'use client';
-import { useEffect, useId, useRef, useState } from 'react';
-import { Icon } from '@/components/workspace';
-import { anchorName, anchorStyle, anchoredStyle, hidePopover, showPopover } from './ui/anchor';
-import { chooseSide } from './ui/listbox';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Icon } from './icon';
+import { anchorName, anchorStyle, anchoredStyle, hidePopover, showPopover } from './anchor';
+import { chooseSide } from './listbox';
 
 export type RowMenuItem = {
   label: string;
@@ -18,7 +18,8 @@ const MENU_PADDING = 18;
 
 /**
  * A row's other actions (DESIGN.md "RowMenu"): one compact "More actions" button per row that
- * opens a menu. The menu is a `popover` placed by the browser against its button (CSS anchor
+ * opens a menu. With `trigger`, the button is a link with those words instead (a section
+ * heading's "Record entry" link that offers several kinds of entry). The menu is a `popover` placed by the browser against its button (CSS anchor
  * positioning), so a table's own scrolling cannot clip it and it follows the row as the page
  * scrolls. It opens upwards when there is no room below. Arrow keys, Home and End move; Escape
  * closes and returns focus to the button; a click outside closes it.
@@ -27,10 +28,14 @@ export function RowMenu({
   name,
   items,
   disabled,
+  trigger,
 }: {
+  /** What the menu acts on ("Aster Advisory"), or the menu's own name when `trigger` is given. */
   name: string;
   items: RowMenuItem[];
   disabled?: boolean;
+  /** The words of a link-style trigger, in place of the "More actions" icon button. */
+  trigger?: ReactNode;
 }) {
   const reactId = useId();
   const menuId = `row-menu-${reactId}`;
@@ -77,8 +82,8 @@ export function RowMenu({
       <button
         ref={button}
         type="button"
-        className="quiet icon compact tl-more"
-        aria-label={`More actions for ${name}`}
+        className={trigger ? 'link' : 'quiet icon compact tl-more'}
+        aria-label={trigger ? undefined : `More actions for ${name}`}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}
@@ -97,8 +102,14 @@ export function RowMenu({
           setSide(chooseSide(rect, shown * ITEM + MENU_PADDING, window.innerHeight));
           showPopover(menu.current);
         }}
+        onKeyDown={(event) => {
+          // Down on the closed button opens the menu, as on a dropdown.
+          if (event.key !== 'ArrowDown' || open) return;
+          event.preventDefault();
+          button.current?.click();
+        }}
       >
-        <Icon kind="more" />
+        {trigger ?? <Icon kind="more" />}
       </button>
       <div
         ref={menu}
@@ -107,7 +118,7 @@ export function RowMenu({
         className="menu"
         data-side={side}
         role="menu"
-        aria-label={`Actions for ${name}`}
+        aria-label={trigger ? name : `Actions for ${name}`}
         style={anchoredStyle(anchor)}
         onKeyDown={(event) => {
           const list = entries();

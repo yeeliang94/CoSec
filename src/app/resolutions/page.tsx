@@ -17,9 +17,10 @@ import {
   Tabs,
   hasNoCompanyAccess,
   useShowMore,
+  LoadLine,
 } from '@/components/ui';
 import { CASE_KINDS, getJson } from '@/components/resolution/api';
-import { LoadState, useLoad } from '@/components/resolution/use-load';
+import { useLoad } from '@/components/resolution/use-load';
 import { NewResolution } from '@/components/resolution/new-resolution';
 
 const STATE_TABS = ['Open', 'Complete', 'Cancelled', 'All'] as const;
@@ -119,7 +120,7 @@ export default function ResolutionsPage() {
             id="resolutions-panel"
             className="tabpanel"
           >
-            <LoadState
+            <LoadLine
               loading={cases.loading && !cases.data}
               error={cases.error}
               reload={() => void cases.reload()}

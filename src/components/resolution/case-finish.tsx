@@ -1,6 +1,6 @@
 'use client';
 import { useId, useState } from 'react';
-import { formatDate, formatDay, Icon, useWorkspace } from '@/components/workspace';
+import { formatDate, formatDay, useWorkspace } from '@/components/workspace';
 import {
   Disclosure,
   Drawer,
@@ -11,6 +11,7 @@ import {
   Message,
   SectionHead,
   confirmAction,
+  Icon,
 } from '@/components/ui';
 import { canLeaveEditing } from '@/components/edit-guard';
 import { plainIssue } from './api';

@@ -1,7 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { CutLink } from '@/components/people/cut-link';
-import { useWorkspace, formatDay, request, Icon } from '@/components/workspace';
+import { useWorkspace, formatDay, request } from '@/components/workspace';
 import {
   CutText,
   Drawer,
@@ -17,6 +17,7 @@ import {
   StatusLine,
   hasNoCompanyAccess,
   useShowMore,
+  Icon,
 } from '@/components/ui';
 import { roleOf } from '@/domain/model';
 import { canLeaveEditing } from '@/components/edit-guard';

@@ -1,5 +1,5 @@
 'use client';
-import { Icon } from '@/components/workspace';
+import { Icon } from './icon';
 import { Hint } from './hint';
 
 export type Step = {

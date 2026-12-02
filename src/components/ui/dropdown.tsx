@@ -1,6 +1,6 @@
 'use client';
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Icon } from '@/components/workspace';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Icon } from './icon';
 import { anchorName, anchorStyle, anchoredStyle, hidePopover, showPopover } from './anchor';
 import { chooseSide, listboxKey, typeaheadMatch, type ListboxOption } from './listbox';
 
@@ -15,7 +15,10 @@ export type DropdownProps = {
   value?: string;
   defaultValue?: string;
   onChange?: (value: string) => void;
-  /** Field name: the value is sent with the form, and form `onChange`/`onInput` see changes. */
+  /**
+   * Field name: the value is sent with the form. Without one the hidden select is still there, so
+   * `required`, form reset and the form's `onChange`/`onInput` (unsaved-changes marking) all work.
+   */
   name?: string;
   /** Ties the hidden value to a form elsewhere on the page (a drawer's fixed action bar). */
   form?: string;
@@ -40,6 +43,8 @@ export type DropdownProps = {
 };
 
 const TYPEAHEAD_MS = 500;
+/** How many of the longest labels size the button (all of them would be thousands of nodes). */
+const SIZERS = 6;
 const ROW = 36;
 const LIST_PADDING = 18; // 8px padding top and bottom plus the 1px see-through edge.
 const LIST_MAX = 320;
@@ -48,8 +53,11 @@ const LIST_MAX = 320;
  * Our own dropdown (DESIGN.md "Pick from a list"): a 36px button in the field look and a floating
  * list built on `popover`, placed by CSS anchor positioning. Focus stays on the button; the row
  * under the arrow keys is announced with aria-activedescendant. Enter and Space choose without
- * ever submitting a form. Inside a form, a hidden `select` mirrors the value so FormData, native
+ * ever submitting a form. A hidden `select` always mirrors the value so FormData (with `name`),
  * `required` checks, form reset and React's form `onChange`/`onInput` all keep working.
+ *
+ * Long lists stay quick: the row under the arrow keys is marked straight on the DOM, so moving
+ * through the list does not draw every row again.
  */
 export function Dropdown({
   options,
@@ -75,7 +83,7 @@ export function Dropdown({
   const current = value !== undefined ? value : inner;
   const selected = options.findIndex((option) => option.value === current);
   const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(-1);
+  const activeRef = useRef(-1);
   const [side, setSide] = useState<'bottom' | 'top'>('bottom');
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -85,6 +93,23 @@ export function Dropdown({
   const announce = useRef(false);
   const bare = variant === 'bare';
 
+  /** Marks the row under the arrow keys or pointer, without drawing the list again. */
+  const setActiveRow = useCallback(
+    (index: number) => {
+      const previous = activeRef.current;
+      activeRef.current = index;
+      if (previous === index) return;
+      if (previous >= 0)
+        document.getElementById(`${listId}-${previous}`)?.removeAttribute('data-active');
+      const row = index >= 0 ? document.getElementById(`${listId}-${index}`) : null;
+      row?.setAttribute('data-active', '');
+      row?.scrollIntoView({ block: 'nearest' });
+      if (row) button.current?.setAttribute('aria-activedescendant', row.id);
+      else button.current?.removeAttribute('aria-activedescendant');
+    },
+    [listId],
+  );
+
   // The popover can close on its own (a click outside, Escape): follow it.
   useEffect(() => {
     const element = list.current;
@@ -92,7 +117,7 @@ export function Dropdown({
     const onToggle = (event: Event) => {
       const next = (event as ToggleEvent).newState === 'open';
       setOpen(next);
-      if (!next) setActive(-1);
+      if (!next) setActiveRow(-1);
     };
     element.addEventListener('toggle', onToggle);
     return () => element.removeEventListener('toggle', onToggle);
@@ -102,23 +127,15 @@ export function Dropdown({
   useEffect(() => {
     if (!announce.current) return;
     announce.current = false;
-    native.current?.dispatchEvent(new Event('input', { bubbles: true }));
-    native.current?.dispatchEvent(new Event('change', { bubbles: true }));
+    if (native.current) announceChoice(native.current);
   }, [current]);
 
   // Form reset returns an uncontrolled dropdown to its first value.
   useEffect(() => {
     const owner = native.current?.form;
     if (!owner || value !== undefined) return;
-    const onReset = () => setInner(defaultValue);
-    owner.addEventListener('reset', onReset);
-    return () => owner.removeEventListener('reset', onReset);
+    return onFormReset(owner, () => setInner(defaultValue));
   }, [defaultValue, value]);
-
-  useEffect(() => {
-    if (!open || active < 0) return;
-    document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: 'nearest' });
-  }, [open, active, listId]);
 
   const show = useCallback(
     (activeIndex: number) => {
@@ -128,10 +145,10 @@ export function Dropdown({
         options.length * ROW + LIST_PADDING + (footer ? ROW + 17 : 0),
       );
       setSide(chooseSide(button.current.getBoundingClientRect(), height, window.innerHeight));
-      setActive(activeIndex);
       showPopover(list.current);
+      setActiveRow(activeIndex);
     },
-    [options.length, footer],
+    [options.length, footer, setActiveRow],
   );
   const hide = useCallback(() => hidePopover(list.current), []);
 
@@ -146,7 +163,12 @@ export function Dropdown({
     onChange?.(option.value);
   };
 
+  // The rows call the latest `choose` without being drawn again for every render.
+  const chooseRef = useRef(choose);
+  chooseRef.current = choose;
+
   const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    const active = activeRef.current;
     const { action, preventDefault } = listboxKey(event.key, { open, active, selected }, options, {
       alt: event.altKey,
       ctrl: event.ctrlKey,
@@ -158,7 +180,7 @@ export function Dropdown({
         show(action.active);
         break;
       case 'move':
-        setActive(action.active);
+        setActiveRow(action.active);
         break;
       case 'choose':
         choose(action.index);
@@ -180,12 +202,58 @@ export function Dropdown({
         const from = open ? active : selected;
         const match = typeaheadMatch(options, typed.current.buffer, from);
         if (match < 0) break;
-        if (open) setActive(match);
+        if (open) setActiveRow(match);
         else show(match);
         break;
       }
     }
   };
+
+  // Drawn again only when the choices or the chosen one change, never for the active row.
+  const rows = useMemo(
+    () =>
+      options.map((option, index) => (
+        <div
+          key={option.value}
+          id={`${listId}-${index}`}
+          role="option"
+          className="dd-opt"
+          data-value={option.value}
+          aria-selected={index === selected}
+          aria-disabled={option.disabled || undefined}
+          onPointerMove={() => {
+            if (!option.disabled) setActiveRow(index);
+          }}
+          onClick={() => chooseRef.current(index)}
+        >
+          <span className="dd-opt-label">{option.label}</span>
+          <span className="dd-opt-end">
+            {option.note ? <span className="muted">{option.note}</span> : null}
+            {index === selected ? <Icon kind="tick" className="dd-tick" /> : null}
+          </span>
+        </div>
+      )),
+    [options, selected, listId, setActiveRow],
+  );
+  const mirror = useMemo(
+    () => (
+      <>
+        {options.some((option) => option.value === '') ? null : <option value="" />}
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </>
+    ),
+    [options],
+  );
+  // The field look is as wide as its widest choice: the longest labels sit invisibly under the
+  // value. A bare or compact dropdown takes its width from its place, so it needs none.
+  const sizers = useMemo(
+    () => (variant === 'field' ? widestLabels([placeholder, ...options.map((o) => o.label)]) : []),
+    [variant, placeholder, options],
+  );
 
   const chosen = selected >= 0 ? options[selected] : null;
   const classes = [
@@ -209,7 +277,6 @@ export function Dropdown({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listId}
-        aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
         aria-required={required || undefined}
         disabled={disabled}
         style={anchorStyle(anchor)}
@@ -232,13 +299,11 @@ export function Dropdown({
           <span className={chosen ? 'dd-label' : 'dd-label dd-placeholder'}>
             {chosen ? chosen.label : placeholder}
           </span>
-          {bare
-            ? null
-            : [placeholder, ...options.map((option) => option.label)].map((label, index) => (
-                <span className="dd-size" aria-hidden="true" key={index}>
-                  {label}
-                </span>
-              ))}
+          {sizers.map((label, index) => (
+            <span className="dd-size" aria-hidden="true" key={index}>
+              {label}
+            </span>
+          ))}
         </span>
         <Icon kind="chevron" className="dd-chev" />
       </button>
@@ -251,57 +316,49 @@ export function Dropdown({
         style={anchoredStyle(anchor)}
       >
         <div className="dd-opts" role="listbox" aria-labelledby={buttonId}>
-          {options.map((option, index) => (
-            <div
-              key={option.value}
-              id={`${listId}-${index}`}
-              role="option"
-              className="dd-opt"
-              data-value={option.value}
-              aria-selected={index === selected}
-              aria-disabled={option.disabled || undefined}
-              data-active={index === active || undefined}
-              onPointerMove={() => {
-                if (!option.disabled && index !== active) setActive(index);
-              }}
-              onClick={() => choose(index)}
-            >
-              <span className="dd-opt-label">{option.label}</span>
-              <span className="dd-opt-end">
-                {option.note ? <span className="muted">{option.note}</span> : null}
-                {index === selected ? <Icon kind="tick" className="dd-tick" /> : null}
-              </span>
-            </div>
-          ))}
+          {rows}
         </div>
         {footer ? <div className="dd-foot">{footer}</div> : null}
       </div>
-      {name ? (
-        <select
-          ref={native}
-          className="dd-native"
-          name={name}
-          form={form}
-          value={current}
-          required={required}
-          disabled={disabled}
-          tabIndex={-1}
-          aria-hidden="true"
-          onChange={() => {}}
-          onFocus={() => button.current?.focus()}
-          onInvalid={() => {
-            // The browser focuses the first invalid control; send focus on to the button.
-            window.setTimeout(() => button.current?.focus());
-          }}
-        >
-          {options.some((option) => option.value === '') ? null : <option value="" />}
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      ) : null}
+      <select
+        ref={native}
+        className="dd-native"
+        name={name}
+        form={form}
+        value={current}
+        required={required}
+        disabled={disabled}
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={() => {}}
+        onFocus={() => button.current?.focus()}
+      >
+        {mirror}
+      </select>
     </div>
   );
+}
+
+/** The few longest labels, which between them decide the widest (by characters, then kept all). */
+export function widestLabels(labels: readonly string[], keep = SIZERS): string[] {
+  if (labels.length <= keep) return labels.filter(Boolean);
+  return [...labels]
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length)
+    .slice(0, keep);
+}
+
+/**
+ * Tells the form a choice was made, as a native select would: `input` then `change`, both
+ * bubbling, so a form's `onChange`/`onInput` (unsaved-changes marking) and field errors see it.
+ */
+export function announceChoice(select: EventTarget) {
+  select.dispatchEvent(new Event('input', { bubbles: true }));
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+/** Calls `reset` when the form is reset; returns the clean-up. */
+export function onFormReset(form: EventTarget, reset: () => void) {
+  form.addEventListener('reset', reset);
+  return () => form.removeEventListener('reset', reset);
 }

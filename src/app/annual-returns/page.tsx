@@ -13,9 +13,9 @@ import {
   PageHeader,
   TabPanel,
   Tabs,
+  LoadLine,
 } from '@/components/ui';
 import { ReturnTable } from '@/components/returns/return-list';
-import { LoadLine } from '@/components/returns/step-parts';
 
 const TABS = ['Open', 'Downloaded'] as const;
 /** Search appears only on a list longer than this (DESIGN.md Grouping 4). */
@@ -58,6 +58,7 @@ export default function AnnualReturnsPage() {
       />
       <TabPanel idPrefix="returns" tabKey={tab} id="returns-panel" className="tabpanel">
         <LoadLine
+          className="ar-loading"
           loading={load.loading && !load.data}
           error={load.error}
           reload={() => void load.reload()}

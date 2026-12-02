@@ -2,6 +2,7 @@
 import {
   cloneElement,
   isValidElement,
+  useEffect,
   useId,
   useRef,
   useState,
@@ -10,10 +11,47 @@ import {
   type RefObject,
 } from 'react';
 import { acceptsFile, fileSize } from './list-logic';
+import { isControl, messageFor } from '@/components/form-validation';
+
+/**
+ * The field's own sentence when the browser refuses its control (a refused submit, or
+ * `checkForm`): "Enter company name", "Choose the state". It goes once the control is put right
+ * or the form is reset. `installFieldErrors` cancels the browser's bubble.
+ */
+function useOwnError() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [own, setOwn] = useState('');
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const onInvalid = (event: Event) => {
+      if (isControl(event.target)) setOwn(messageFor(event.target));
+    };
+    const onEdit = (event: Event) => {
+      const control = event.target;
+      if (!isControl(control)) return;
+      setOwn((current) => (!current || control.validity.valid ? '' : messageFor(control)));
+    };
+    const form = element.closest('form');
+    const onReset = () => setOwn('');
+    element.addEventListener('invalid', onInvalid, true);
+    element.addEventListener('input', onEdit, true);
+    element.addEventListener('change', onEdit, true);
+    form?.addEventListener('reset', onReset);
+    return () => {
+      element.removeEventListener('invalid', onInvalid, true);
+      element.removeEventListener('input', onEdit, true);
+      element.removeEventListener('change', onEdit, true);
+      form?.removeEventListener('reset', onReset);
+    };
+  }, []);
+  return [ref, own] as const;
+}
 
 /**
  * One field (DESIGN.md "Fields"): the label above (14px, regular), the control, and an error
- * sentence under it. With a single element child and no `htmlFor`, the child gets an id (and the
+ * sentence under it: `error`, or else the field's own sentence when the browser refuses the
+ * control ("Enter company name"). With a single element child and no `htmlFor`, the child gets an id (and the
  * error's id in aria-describedby) so the label names it. Every field fills its column; put two side
  * by side only through `Pair`.
  */
@@ -32,27 +70,29 @@ export function Field({
 }) {
   const reactId = useId();
   const errorId = `${reactId}-error`;
+  const [ref, own] = useOwnError();
+  const shown = error || own || null;
   let control = children;
   let target = htmlFor;
   if (isValidElement(children)) {
     const child = children as ReactElement<Record<string, unknown>>;
     target = htmlFor ?? (child.props.id as string | undefined) ?? `${reactId}-control`;
-    const describedBy = [child.props['aria-describedby'], error ? errorId : '']
+    const describedBy = [child.props['aria-describedby'], shown ? errorId : '']
       .filter(Boolean)
       .join(' ');
     control = cloneElement(child, {
       id: target,
       'aria-describedby': describedBy || undefined,
-      'aria-invalid': error ? true : child.props['aria-invalid'],
+      'aria-invalid': shown ? true : child.props['aria-invalid'],
     });
   }
   return (
-    <div className={className ? `field ${className}` : 'field'}>
+    <div ref={ref} className={className ? `field ${className}` : 'field'} data-own-errors="">
       <label htmlFor={target}>{label}</label>
       {control}
-      {error ? (
+      {shown ? (
         <p className="err-text" id={errorId}>
-          {error}
+          {shown}
         </p>
       ) : null}
     </div>
@@ -111,7 +151,8 @@ export function FileField({
   const [file, setFile] = useState<File | null>(null);
   const [over, setOver] = useState(false);
   const [wrongType, setWrongType] = useState(false);
-  const shownError = wrongType ? typeError : error;
+  const [ref, own] = useOwnError();
+  const shownError = wrongType ? typeError : error || own || null;
 
   const take = (next: File | null) => {
     setWrongType(false);
@@ -126,7 +167,7 @@ export function FileField({
   };
 
   return (
-    <div className="field">
+    <div ref={ref} className="field" data-own-errors="">
       <label htmlFor={inputId} id={labelId}>
         {label}
       </label>

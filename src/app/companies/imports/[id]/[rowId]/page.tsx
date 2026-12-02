@@ -3,9 +3,18 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { formatDay, useDocumentTitle, useWorkspace } from '@/components/workspace';
-import { BackLink, Drawer, Dropdown, Field, Hint, Message, StepList } from '@/components/ui';
+import {
+  BackLink,
+  Drawer,
+  Dropdown,
+  Field,
+  Hint,
+  Message,
+  StepList,
+  LoadLine,
+} from '@/components/ui';
 import { errorText, getJson, postJson } from '@/components/resolution/api';
-import { LoadState, useLoad } from '@/components/resolution/use-load';
+import { useLoad } from '@/components/resolution/use-load';
 import type { CompanyDetail } from '@/components/imports/types';
 import {
   COMPANY_ADDRESS_GROUPS,
@@ -232,7 +241,7 @@ function Review() {
         ) : null}
         {error ? <Message kind="failure">{error}</Message> : null}
       </header>
-      <LoadState
+      <LoadLine
         loading={detail.loading && !d}
         error={detail.error}
         reload={() => void detail.reload()}

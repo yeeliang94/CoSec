@@ -39,9 +39,6 @@
 .company-record .tabpanel > .msg + .sec {
   margin-top: 24px;
 }
-.company-record .tabpanel > .lf + .days {
-  margin-top: 24px;
-}
 .company-record .tabular,
 .companies-list .tabular {
   font-variant-numeric: tabular-nums;
@@ -49,13 +46,6 @@
 /* An empty section inside a record stands in for its table: two rows high, not a whole page. */
 .company-record .sec .empty {
   min-height: 88px;
-}
-.loading-line {
-  margin: 0;
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  color: var(--muted);
 }
 /* A status cell that ends in the row's menu: the words cut short, the menu at the right end. */
 .t td .cellrow {
@@ -99,79 +89,6 @@
 }
 .dd.missing .dd-btn {
   border-color: var(--danger);
-}
-
-/* Paired short fields in a drawer form */
-.field-pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-lg);
-}
-.people-layout {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 380px minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  border-top: 1px solid var(--border);
-}
-.people-list-panel {
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  border-right: 1px solid var(--border);
-}
-.toolbar.people-filters {
-  flex: none;
-  display: grid;
-  gap: var(--space-sm);
-  margin: 0;
-  padding: var(--space-lg) var(--space-xl) var(--space-md) var(--space-page);
-}
-.people-filters .search {
-  max-width: none;
-}
-.people-filters select {
-  width: 100%;
-}
-.people-list-scroll {
-  position: relative;
-}
-.people-list-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 0 var(--space-sm) var(--space-lg) var(--space-xl);
-}
-.people-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-/* One warning line (components/warning-line.tsx): outlined icon, text, optional section link at
-   the end; red icon only for a true blocker. `.field` sits under a form control. */
-.warning-line {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  margin: 0 0 var(--space-md);
-  color: var(--ink);
-  font-weight: 400;
-}
-.warning-line.field {
-  margin: 4px 0 0;
-  font-size: var(--text-meta);
-}
-.warning-line > svg {
-  flex: none;
-  color: var(--warning-text);
-}
-.warning-line.blocking > svg {
-  color: var(--danger);
-}
-.warning-line > .warning-action {
-  margin-left: auto;
 }
 
 /* Company People tab: the record date on the left, Add person at the right end of its line */

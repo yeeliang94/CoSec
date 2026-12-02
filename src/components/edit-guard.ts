@@ -1,3 +1,6 @@
+import { installFieldErrors } from './form-validation';
+import { focusBack } from './ui/focus';
+
 export function hasUnsavedEdits() {
   return Boolean(document.querySelector('[data-dirty="true"]'));
 }
@@ -45,8 +48,7 @@ export function confirmAction({
       pending = null;
       if (dialog.open) dialog.close();
       dialog.remove();
-      if (opener instanceof HTMLElement && opener.isConnected)
-        opener.focus({ preventScroll: true });
+      focusBack(opener);
       resolve(answer);
     };
     cancel.addEventListener('click', () => finish(false));
@@ -57,7 +59,8 @@ export function confirmAction({
     });
     dialog.addEventListener('close', () => finish(false));
   });
-  document.body.append(dialog);
+  // Inside the app's root, so the reader's text size applies to it too.
+  (document.querySelector('.application') ?? document.body).append(dialog);
   dialog.showModal();
   cancel.focus();
   return pending;
@@ -69,8 +72,12 @@ export async function canLeaveEditing() {
   return !hasUnsavedEdits() || discard();
 }
 
-/** Keep cancelled history traversals on the same entry without remounting the edited page. */
+/**
+ * Keep cancelled history traversals on the same entry without remounting the edited page. Also
+ * installs the app's own field errors (no browser bubbles), which every form shares.
+ */
 export function installEditGuards() {
+  const removeFieldErrors = installFieldErrors();
   const indexKey = '__cosecHistoryIndex';
   const history = window.history;
   const pushState = history.pushState;
@@ -159,6 +166,7 @@ export function installEditGuards() {
   window.addEventListener('beforeunload', unload);
   document.addEventListener('click', click, true);
   return () => {
+    removeFieldErrors();
     window.removeEventListener('popstate', pop, true);
     window.removeEventListener('beforeunload', unload);
     document.removeEventListener('click', click, true);
