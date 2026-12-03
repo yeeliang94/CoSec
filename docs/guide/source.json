@@ -1,0 +1,9 @@
+{
+  "edition": "3 Dec 2026",
+  "pullRequest": "https://github.com/yeeliang94/CoSec/pull/2",
+  "revision": "027dea1d9cbb5cccee208e64e324481257137f38",
+  "chapters": 16,
+  "sourceScreens": 122,
+  "canvasTree": "e1303fcc7393ff901e022c1a3cfa5c4c2228a3fd",
+  "notes": "Original PR canvas markup, evaluated imports and props. Missing canvas chevron blob replaced by an embedded chevron. Navigation is simulated; data actions do not run."
+}

@@ -1,0 +1,462 @@
+[
+  {
+    "id": "start",
+    "title": "Start here",
+    "purpose": "CoSec Workspace helps a Malaysian company secretarial team keep company records and prepare documents. A company secretary helps maintain the company's formal records and decisions.",
+    "before": "You only need a browser and a staff account supplied by your administrator.",
+    "steps": [
+      [
+        "Sign in with your assigned account. Ask your administrator if you cannot sign in.",
+        "SignInClean"
+      ],
+      [
+        "Use the left menu to move between Resolutions, Annual returns, Companies, People and Documents.",
+        "Main"
+      ],
+      [
+        "For a first practice, open Companies, choose a fictional company, then read its Overview.",
+        "CompanyOverview"
+      ]
+    ],
+    "result": "Follow this guide in order once. Later, choose the chapter for the task you need.",
+    "note": "This is a learning copy of the prototype from PR #2. Screen links work; example fields do not save, upload, generate or file anything. It uses fictional data. The application is an evaluation build, with no SSM connection or approved legal precedents."
+  },
+  {
+    "id": "map",
+    "title": "Choose the right place",
+    "purpose": "Company records supply facts to resolutions and annual returns. Keeping those facts correct first reduces repeated corrections later.",
+    "before": "Know the company name or its registration number, which is its identifying reference.",
+    "steps": [
+      [
+        "Companies: maintain the company's details, people, shares, charges and history.",
+        "Companies"
+      ],
+      [
+        "People: maintain a person or organisation once, then link it to companies.",
+        "People"
+      ],
+      [
+        "Resolutions: prepare formal decisions and related Word documents.",
+        "Main"
+      ],
+      [
+        "Annual returns: prepare a yearly company-information workbook.",
+        "AnnualReturns"
+      ],
+      [
+        "Documents: find evidence and generated files. Templates are reached from here when you have permission.",
+        "Documents"
+      ]
+    ],
+    "result": "A useful order is: company details, people, shares and charges, then documents or annual returns.",
+    "note": "An annual return is a yearly summary of company information. It is different from financial statements or a tax return."
+  },
+  {
+    "id": "company",
+    "title": "Add and check a company",
+    "purpose": "The company record is the starting point for work on that company. Use information from reliable company documents.",
+    "before": "Have the legal name, registration number, incorporation date, registered address, business details and people ready. Incorporation means the company was formally created.",
+    "steps": [
+      [
+        "Open Companies and choose New company.",
+        "NewCompany"
+      ],
+      [
+        "Enter Company details, including the financial year end, which is the end of its accounting year.",
+        "NewCompany"
+      ],
+      [
+        "Enter Business details, then add people and their roles. Select an existing person when possible.",
+        "NewCompanyPeople"
+      ],
+      [
+        "Review the information and choose Create company. This creates an app record; it does not register a company with SSM.",
+        "NewCompanyReview"
+      ],
+      [
+        "Open the Overview. Complete missing particulars and arrange an opening-record review by another authorised person.",
+        "CompanyOpeningReview"
+      ]
+    ],
+    "result": "The company appears in Companies. The opening review confirms its starting records against evidence.",
+    "note": "An Unverified label means the opening record still needs review. Adding a company and approving its opening record are separate actions."
+  },
+  {
+    "id": "details",
+    "title": "Maintain company details",
+    "purpose": "Overview holds the company's main facts. Particulars are the more detailed facts needed for documents and returns.",
+    "before": "Have the source document and the date the information became true.",
+    "steps": [
+      [
+        "Open Companies, choose the company and read Overview.",
+        "CompanyOverview"
+      ],
+      [
+        "Use Edit details for the company's main information.",
+        "CompanyEditDetails"
+      ],
+      [
+        "Complete the relevant particulars and addresses. Record the date the change applies from where requested.",
+        "CompanyEditDetails"
+      ],
+      [
+        "Maintain branch addresses when applicable.",
+        "CompanyBranches"
+      ],
+      [
+        "Check History after saving to confirm the recorded change.",
+        "CompanyHistory"
+      ]
+    ],
+    "result": "The company record contains the facts used by later work.",
+    "note": "An effective date is when a change takes effect. It may differ from the day you enter it. Do not replace an unknown date with today's date just to fill a field."
+  },
+  {
+    "id": "people",
+    "title": "People and their roles",
+    "purpose": "A person record describes who someone is. A company relationship describes their role and the dates they hold it. An organisation can also be recorded, for example as a shareholder.",
+    "before": "Have the person's correct name, identity particulars and appointment or departure evidence.",
+    "steps": [
+      [
+        "Open People and find the person before creating a new record.",
+        "People"
+      ],
+      [
+        "Use New person if needed, then complete their particulars.",
+        "PeopleNewPerson"
+      ],
+      [
+        "Open the company's People tab and add the person with the correct role and start date.",
+        "CompanyAddPerson"
+      ],
+      [
+        "When a role ends, record the end date and reason rather than deleting the person's identity.",
+        "CompanyEndRelationship"
+      ],
+      [
+        "Check the company's People tab for the resulting relationship.",
+        "CompanyPeople"
+      ]
+    ],
+    "result": "The person is linked to the company for the correct period.",
+    "note": "A director helps manage the company. A member is a shareholder. A secretary handles formal company administration. One person may hold more than one role. Masked identity numbers or missing actions may reflect your access permissions."
+  },
+  {
+    "id": "shares",
+    "title": "Shares and ownership",
+    "purpose": "Shares represent units of ownership. The share register records changes in who holds them; share capital records the shares and related amounts.",
+    "before": "Have the share class, holder, quantity, date, amounts and supporting evidence. A share class is a group of shares with the same rights. Amount paid is money received for the shares; amount payable is still owed.",
+    "steps": [
+      [
+        "Open the company's Shares tab and check the existing classes and register.",
+        "CompanyShares"
+      ],
+      [
+        "Add or check share classes before entering transactions.",
+        "CompanyShareClasses"
+      ],
+      [
+        "Use an opening balance for holdings at the starting date, or an allotment for newly issued shares.",
+        "CompanyShareOpening"
+      ],
+      [
+        "Use a transfer when existing shares move between holders, or a buy-back when the company buys them back.",
+        "CompanyShareTransfer"
+      ],
+      [
+        "Check the entry and its evidence, then review the register and resulting members. Use Correct for an error in an existing entry.",
+        "CompanyShareCorrect"
+      ]
+    ],
+    "result": "The register explains the ownership changes and supports the member and capital information used in annual returns.",
+    "note": "Imported share holdings enter as drafts. Applying an import does not finish the share register review. A transfer moves existing shares; an allotment creates a new issue."
+  },
+  {
+    "id": "charges",
+    "title": "Charges and secured borrowing",
+    "purpose": "A charge records security given over company assets for an obligation, such as a bank loan. It is different from a fee or an ordinary expense.",
+    "before": "Have the charge reference, registration date, lender or other chargee, description, amount and evidence.",
+    "steps": [
+      [
+        "Open the company's Charges tab and check for an existing record.",
+        "CompanyCharges"
+      ],
+      [
+        "Use Record charge and enter the details from the source document. A chargee is the person or organisation receiving the security.",
+        "CompanyChargeRecord"
+      ],
+      [
+        "Use Correct if a recorded detail is wrong.",
+        "CompanyChargeMenu"
+      ],
+      [
+        "When the security is released, use Record discharge and enter the release details.",
+        "CompanyChargeDischarge"
+      ]
+    ],
+    "result": "The company's record shows the charge and any later discharge.",
+    "note": "Recording a charge or discharge here maintains the app record. It does not submit a registration or release to SSM."
+  },
+  {
+    "id": "resolution",
+    "title": "Prepare a resolution",
+    "purpose": "A resolution records a formal decision. The app combines company facts, selected wording and your answers into a document preview.",
+    "before": "Know the company, decision required, relevant dates and intended signers. Have suitable reviewed wording available.",
+    "steps": [
+      [
+        "Open Resolutions and choose New resolution, or start from the company record. Choose the kind, document type and available layout.",
+        "NewResolution"
+      ],
+      [
+        "Details: enter the title, owner and relevant dates. The owner is the staff member responsible for the work.",
+        "ResolutionDetails"
+      ],
+      [
+        "Wording: choose the layout and reusable wording appropriate to the decision.",
+        "ResolutionWording"
+      ],
+      [
+        "Answers: fill the questions and read the preview for gaps or incorrect facts.",
+        "ResolutionAnswers"
+      ],
+      [
+        "Signers: choose who will sign and check their details and role.",
+        "ResolutionSigners"
+      ]
+    ],
+    "result": "The preview contains the intended decision, correct facts and signers, ready for final checks.",
+    "note": "Wording is reusable document text. A layout arranges it. An answer supplies a fact needed by that text. Sample wording is for evaluation and has not been approved as legal precedent. For director appointments and resignations, choose that kind in New resolution and check all generated forms. After completion, check any director-list update shown and confirm the company People tab reflects the actual change."
+  },
+  {
+    "id": "finish",
+    "title": "Review, generate and finish",
+    "purpose": "Finish brings together the remaining checks, optional colleague review, Word document, signed copy and outcome.",
+    "before": "Read the complete preview. Resolve missing answers and wait for edits to show as saved.",
+    "steps": [
+      [
+        "Open Finish and follow each missing-item link back to its source.",
+        "ResolutionFinish"
+      ],
+      [
+        "Send for review if your workflow requires it. The reviewer approves or returns the work; editing pauses while it is with them.",
+        "ResolutionReview"
+      ],
+      [
+        "Generate the Word document and download the ready version. After changing the draft, generate a new version.",
+        "ResolutionFinish"
+      ],
+      [
+        "After the real decision and signing, record the signed copy and actual outcome, then use Save outcome where shown.",
+        "ResolutionSignedCopy"
+      ],
+      [
+        "Use Mark complete only when the work is finished. Read the confirmation before Complete and lock.",
+        "ConfirmComplete"
+      ]
+    ],
+    "result": "The case retains its document versions, review and recorded outcome. Completion locks it against further edits.",
+    "note": "Internal review approval does not mean the company's resolution has passed. Generating a Word file does not sign it. Completion is final for the resolution; finish recording evidence first."
+  },
+  {
+    "id": "annual",
+    "title": "Prepare an annual return",
+    "purpose": "The annual return workspace gathers company information into the AR1 workbook supported by this build, for companies with 500 or fewer members.",
+    "before": "Check the company, people, share register and charges first. Know the filing year and have access to SSM's MBRS Preparation Tool (mTool). SSM is the Companies Commission of Malaysia.",
+    "steps": [
+      [
+        "Open Annual returns, choose the company and year, then Start annual return. Check the dates and application of submission.",
+        "StartAnnualReturn"
+      ],
+      [
+        "Filing information: check the identifying details that must match the blank workbook.",
+        "AnnualReturnFiling"
+      ],
+      [
+        "Review A Company, B Share capital and C Charges.",
+        "AnnualReturnCompany"
+      ],
+      [
+        "Review D Officers, E Members and F Shareholding analysis, which groups the ownership figures.",
+        "AnnualReturnOfficers"
+      ],
+      [
+        "Complete G Certificate and go to Check and download. Use each fix link for missing information.",
+        "AnnualReturnCheck"
+      ]
+    ],
+    "result": "The return is prepared for workbook checks and export.",
+    "note": "Where a fix drawer saves to a source record, the change affects the company's or person's record too. Check the correct date and evidence. Dates shown by the app are working information, not a substitute for checking current filing requirements."
+  },
+  {
+    "id": "export",
+    "title": "Download the return workbook",
+    "purpose": "The app fills an appropriate blank workbook created in mTool. You still validate and complete the filing process outside this app.",
+    "before": "Use the filing information displayed for this return. Have mTool and a normal folder where you can save the workbook.",
+    "steps": [
+      [
+        "In mTool, create the AR1 annual return using the filing information from the first step in the app.",
+        "AnnualReturnFiling"
+      ],
+      [
+        "Save the mTool workbook without filling the remaining sections.",
+        "AnnualReturnCheck"
+      ],
+      [
+        "In Check and download, choose that blank .xlsx workbook and upload it. Resolve any filing-information mismatch.",
+        "AnnualReturnCheck"
+      ],
+      [
+        "Review Still to fill, then use Download Excel. A download can still contain items mTool will require you to fix.",
+        "AnnualReturnCheck"
+      ],
+      [
+        "Open the downloaded workbook in mTool, validate it, correct issues in the app and download again as needed. Then generate XBRL and follow your approved lodgement process.",
+        "AnnualReturnCheck"
+      ]
+    ],
+    "result": "You have a filled workbook to validate in mTool. XBRL is the structured reporting file generated there.",
+    "note": "Download Excel does not lodge an annual return. This app has no SSM connection. Successful export is not evidence of acceptance by SSM. XBRL is a structured reporting file, rather than the spreadsheet itself."
+  },
+  {
+    "id": "imports",
+    "title": "Import and review client files",
+    "purpose": "AI-assisted import reads source files and proposes record values. You decide which suggestions are correct before applying them.",
+    "before": "An administrator must configure Bulk import and its model access. Group the right source files by company.",
+    "steps": [
+      [
+        "Open Companies, choose Import records, then New import. Select and check the company folders and files.",
+        "ImportNew"
+      ],
+      [
+        "Start the reading job and check progress or reported failures in the import batch.",
+        "ImportBatch"
+      ],
+      [
+        "Open a company review. Work through Company, Addresses, Business, People, Shares, Charges and Files used.",
+        "ImportReview"
+      ],
+      [
+        "Open the source for a suggestion, compare the evidence and accept, correct or reject it. Resolve Questions and unmatched files.",
+        "ImportSource"
+      ],
+      [
+        "Read Apply to records before confirming. Afterwards inspect skipped-value messages, arrange another person's opening review for a new company, and review draft share entries.",
+        "ImportApply"
+      ]
+    ],
+    "result": "Accepted information enters the records with its sources. Applying an import does not complete every subsequent review.",
+    "note": "AI can misread names, dates and figures. A confident-looking suggestion is still a suggestion. If a source is missing or unclear, resolve it from evidence rather than guessing."
+  },
+  {
+    "id": "documents",
+    "title": "Documents and evidence",
+    "purpose": "Documents keeps supporting files and generated outputs associated with companies. Evidence means a file supporting the facts or decision recorded.",
+    "before": "Know which company the file belongs to and what it proves.",
+    "steps": [
+      [
+        "Open Documents to find files, using the company filter and search when available.",
+        "Documents"
+      ],
+      [
+        "For company-specific evidence, open that company's Documents tab and upload the file with a clear title and type.",
+        "CompanyUploadDocument"
+      ],
+      [
+        "Open the file to check that it is the intended document and belongs to the correct company.",
+        "CompanyDocuments"
+      ],
+      [
+        "Use the resolution's Finish step for its signed-copy and outcome records.",
+        "ResolutionSignedCopy"
+      ]
+    ],
+    "result": "The file can be found alongside the relevant company work.",
+    "note": "A generated draft, a signed copy and source evidence have different purposes. Uploading a file alone does not confirm the underlying record or complete a resolution."
+  },
+  {
+    "id": "templates",
+    "title": "Templates and company wording",
+    "purpose": "Templates lets authorised staff maintain reusable wording, layouts and document types so preparers can select consistent documents.",
+    "before": "This is usually a template manager's task. Obtain reviewed wording and know which document and companies it applies to.",
+    "steps": [
+      [
+        "Open Documents, then Templates. Wording holds reusable text; Layouts arranges it; Document types names the outputs.",
+        "Templates"
+      ],
+      [
+        "Open wording to edit its text and fields. A field is a place filled from company information or an answer.",
+        "WordingEditor"
+      ],
+      [
+        "Check the sample preview and settings. Submit the draft version for independent review before publication.",
+        "WordingReview"
+      ],
+      [
+        "An authorised different reviewer checks and publishes the version, including when it takes effect.",
+        "WordingPublish"
+      ],
+      [
+        "Use a company's Resolution settings for its constitution citations and custom values. The constitution is its governing rulebook; a citation points to a particular provision.",
+        "CompanySettings"
+      ]
+    ],
+    "result": "Eligible published versions become available for document preparation according to their effective dates.",
+    "note": "Publishing in the app makes a template available; it does not certify its legal accuracy. Changes to a library version do not mean an already generated Word file has changed."
+  },
+  {
+    "id": "settings",
+    "title": "Settings, access and history",
+    "purpose": "Settings contains personal preferences and authorised administration. History and Audit log help trace recorded actions.",
+    "before": "Know whether you are changing your own display preferences or requesting a wider administrative change.",
+    "steps": [
+      [
+        "Open Settings. Adjust text size, list density or Reduce motion, then save your preferences.",
+        "Settings"
+      ],
+      [
+        "Administrators manage staff accounts, permissions and company access in Users and company access.",
+        "SettingsNewUser"
+      ],
+      [
+        "Ask an administrator about hidden companies, masked identity numbers or unavailable actions.",
+        "SettingsUserForm"
+      ],
+      [
+        "Use a company's History for its record changes; authorised staff can open the wider Audit log from Settings.",
+        "AuditLog"
+      ]
+    ],
+    "result": "Your view is comfortable and access questions go to the right person. Recorded changes can be traced.",
+    "note": "Being able to see a company does not always include permission to edit it, see identity numbers, manage templates or review work. Ask for the access needed for your task."
+  },
+  {
+    "id": "help",
+    "title": "When something stops you",
+    "purpose": "Read the message, identify the affected item and use the nearby fix or retry action. Keep the source evidence available.",
+    "before": "Note the company, task and exact message before asking for help. Avoid sharing identity numbers in a general support message.",
+    "steps": [
+      [
+        "An empty list means there is nothing to show in that view. Check the filter or use its creation action if appropriate.",
+        "ResolutionsEmpty"
+      ],
+      [
+        "A missing-answer warning takes you to the question or source detail that needs attention.",
+        "ResolutionAnswers"
+      ],
+      [
+        "A record unavailable message may mean the record is missing or you do not have access. Check with your administrator.",
+        "RecordUnavailable"
+      ],
+      [
+        "For a page error, use the retry action. If it repeats, report the exact message and the action that led to it.",
+        "PageError"
+      ],
+      [
+        "If an action is unavailable, finish the required items first. A failed save means you should keep the page open and resolve the failure before leaving.",
+        "AnnualReturnFix"
+      ]
+    ],
+    "result": "You know what to correct yourself and what information to give your administrator.",
+    "note": "Practice route: find a fictional company, check its people and shares, prepare a sample resolution, read Finish, then explore an annual return. Stop before completing anything in the live application unless it is actually finished."
+  }
+]

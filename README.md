@@ -4,6 +4,10 @@ A company secretarial app for Malaysian private companies. It keeps company reco
 
 Built with Next.js, TypeScript and SQLite. It runs on one computer with no database server. All sample data is fictional, and no sample wording is approved legal precedent.
 
+## User guide
+
+Start with the [clickable guidebook](docs/guide/README.md) for plain-English instructions and the original prototype screens. Download `docs/guide/index.html` and open it in a desktop browser to use it offline.
+
 ## Features
 
 - **Company records:** particulars, addresses, business details, share capital, members, directors and other officers, with dated history and an audit log.
