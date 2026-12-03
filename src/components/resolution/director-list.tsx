@@ -50,8 +50,9 @@ export function DirectorListUpdate({ api, completedOn }: { api: CaseApi; complet
           source={`${item.title}, completed ${formatDay(completedOn)}`}
           onClose={() => setOpen(false)}
           onSaved={async () => {
-            setOpen(false);
+            await api.reload();
             await status.reload();
+            setOpen(false);
             setDone((n) => n + 1);
           }}
         />
@@ -105,10 +106,10 @@ function UpdateDrawer({
         data-dirty={date !== initial ? 'true' : 'false'}
         onSubmit={async (event) => {
           event.preventDefault();
-          const ok = await action.run(() =>
-            postJson(`/api/resolution-cases/${caseId}/register`, { requestId, date }),
-          );
-          if (ok) await onSaved();
+          await action.run(async () => {
+            await postJson(`/api/resolution-cases/${caseId}/register`, { requestId, date });
+            await onSaved();
+          });
         }}
       >
         {action.error ? <Message kind="failure">{action.error}</Message> : null}

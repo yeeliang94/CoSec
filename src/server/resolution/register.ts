@@ -10,14 +10,14 @@ import {
   type RegisterStatus,
 } from '../../domain/resolution/director-change';
 import { isCalendarDate } from '../../domain/resolution/records';
-import { readSnapshot, transaction, type Transaction } from '../db';
+import { atomically, readSnapshot, type Transaction } from '../db';
 import { prior, remember, requestKey } from '../repository';
 import * as s from '../schema';
 import { loadResolutionContext } from '../records/context';
 import { companyRelationships, recordDirectorChange } from '../records/relationships';
 import { lockCompany, visiblePersonIds } from '../records/scope';
 import { caseAsAt, loadCaseTemplate } from './selection';
-import { readCase, requestId } from './shared';
+import { mutateCase, readCase, requestId } from './shared';
 
 /** The person and date a director resolution records, read from its own saved answers. */
 async function changeOf(actor: Actor, rc: ResolutionCase, tx: Transaction) {
@@ -25,15 +25,23 @@ async function changeOf(actor: Actor, rc: ResolutionCase, tx: Transaction) {
   const template = await loadCaseTemplate(tx, rc.selection);
   const ctx = await loadResolutionContext(actor, rc.id, caseAsAt(rc), tx);
   const form = buildForm({ ...template, ctx, answers: rc.answers, signers: rc.signers });
-  return directorChangeOf(rc.kind, form, rc.effectiveDate ?? rc.resolutionDate);
+  return directorChangeOf(rc.kind, form);
 }
 
 async function statusIn(actor: Actor, rc: ResolutionCase, tx: Transaction) {
   const change = rc.state === 'Complete' ? await changeOf(actor, rc, tx) : null;
   if (!change) return { change: null, matches: true } satisfies RegisterStatus;
   const rows = await companyRelationships(rc.companyId, tx);
-  const { choices: _choices, ...rest } = change;
-  return { change: rest, matches: registerMatches(change, rows) } satisfies RegisterStatus;
+  const confirmed = rc.registerUpdate;
+  const dated =
+    confirmed &&
+    confirmed.kind === change.kind &&
+    confirmed.personId === change.personId &&
+    confirmed.sourceDate === change.date
+      ? { ...change, date: confirmed.date }
+      : change;
+  const { choices: _choices, ...rest } = dated;
+  return { change: rest, matches: registerMatches(dated, rows) } satisfies RegisterStatus;
 }
 
 /** Whether a completed director resolution's change is on the company's director list. */
@@ -72,7 +80,7 @@ export async function applyCaseToRegister(
   body: unknown,
 ): Promise<RegisterStatus> {
   const input = applyInput.parse(body);
-  return transaction(async (tx) => {
+  return atomically(async (tx) => {
     const rc = await readCase(actor, caseId, tx);
     assertCompany(actor, rc.companyId, 'manage_people');
     await lockCompany(rc.companyId, tx);
@@ -82,7 +90,8 @@ export async function applyCaseToRegister(
       throw new DomainError('Complete the resolution before updating the director list.');
     const change = await changeOf(actor, rc, tx);
     if (!change) throw new DomainError('This resolution records no director change.');
-    const date = input.date ?? change.date;
+    const status = await statusIn(actor, rc, tx);
+    const date = input.date ?? status.change?.date;
     if (!date) throw new DomainError('Enter the date of the change.');
     const dated = { ...change, date };
     const matches = registerMatches(dated, await companyRelationships(rc.companyId, tx));
@@ -107,7 +116,32 @@ export async function applyCaseToRegister(
         },
         tx,
       );
-    await remember(tx, key, { id: caseId, revision: rc.revision });
-    return statusIn(actor, rc, tx);
+    const confirmation = {
+      kind: change.kind,
+      personId: change.personId,
+      sourceDate: change.date,
+      date,
+    };
+    const saved = rc.registerUpdate;
+    const next =
+      saved &&
+      saved.kind === confirmation.kind &&
+      saved.personId === confirmation.personId &&
+      saved.sourceDate === confirmation.sourceDate &&
+      saved.date === confirmation.date
+        ? rc
+        : await mutateCase(
+            actor,
+            caseId,
+            rc.revision,
+            input.requestId,
+            'register_updated',
+            async (current) => ({
+              next: { ...current, registerUpdate: confirmation },
+              detail: `${change.personName}, ${date}`,
+            }),
+          );
+    await remember(tx, key, { id: caseId, revision: next.revision });
+    return statusIn(actor, next, tx);
   });
 }

@@ -113,7 +113,7 @@ export type DirectorChange = {
   kind: 'appointment' | 'resignation';
   personId: string;
   personName: string;
-  /** The appointment or resignation date, or null when none was answered. */
+  /** The recognised appointment or resignation date, or null when it needs confirmation. */
   date: string | null;
   /** The people the resolution chose from, for the person list in the update drawer. */
   choices: PersonSnapshot[];
@@ -122,12 +122,12 @@ export type DirectorChange = {
 /**
  * Reads the person and date from a director appointment or resignation's saved answers: the
  * person chosen from the proposed people (appointment) or current directors (resignation), and the
- * first date answered beside them. Board resolutions and other kinds record no single change.
+ * explicitly named appointment or resignation date. Unrecognised dates need confirmation in the
+ * update drawer; field order never decides a register date. Board resolutions record no single change.
  */
 export function directorChangeOf(
   kind: ResolutionCase['kind'],
   form: Pick<FormModel, 'shared' | 'clauses'> | null | undefined,
-  fallbackDate: string | null = null,
 ): DirectorChange | null {
   if (!form) return null;
   const change =
@@ -142,6 +142,7 @@ export function directorChangeOf(
   for (const fields of groups) {
     const pick = fields.find(
       (field) =>
+        field.active &&
         field.valueType === 'recordReference' &&
         field.record?.context === context &&
         typeof field.value === 'string' &&
@@ -150,16 +151,20 @@ export function directorChangeOf(
     if (!pick) continue;
     const personId = pick.value as string;
     const person = pick.choices?.find((p) => p.id === personId);
-    const dated = fields.find(
-      (field) => field.valueType === 'date' && !field.repeatScope && isDate(field.value),
-    );
-    const date = dated
-      ? (dated.value as string).slice(0, 10)
-      : // A date shared by the whole resolution (or the case's own date) is the next best source.
-        (form.shared
-          .find((field) => field.valueType === 'date' && isDate(field.value))
-          ?.value?.toString()
-          .slice(0, 10) ?? fallbackDate);
+    const dates = [fields, ...groups.filter((group) => group !== fields)]
+      .flat()
+      .filter((field) => field.active && field.valueType === 'date' && !field.repeatScope);
+    const dated =
+      dates.find((field) => field.id === `${change}_date`) ??
+      dates.find((field) => {
+        const label = field.label.trim().toLowerCase().replace(/\s+/g, ' ');
+        return (
+          label === `${change} date` ||
+          label === `${change} effective date` ||
+          label === (change === 'appointment' ? 'appointed on' : 'resigned on')
+        );
+      });
+    const date = dated && isDate(dated.value) ? dated.value.slice(0, 10) : null;
     return {
       kind: change,
       personId,
@@ -196,6 +201,7 @@ export function directorRowsInForce<R extends RegisterRow>(
     (row) =>
       row.personId === personId &&
       row.role === 'director' &&
+      (date === null || row.startDate === null || row.startDate <= date) &&
       (!row.endDate || (date !== null && row.endDate > date)),
   );
 }

@@ -128,6 +128,81 @@ describe('the director list change a resolution records', () => {
     });
     expect(directorChangeOf('board', appointment)).toBeNull();
   });
+  it('uses the appointment date even when the layout puts the resolution date first', () => {
+    const form = {
+      ...appointment,
+      shared: [
+        field({ id: 'resolution_date', valueType: 'date', value: '2026-11-20' }),
+        ...appointment.shared,
+      ],
+    };
+    expect(directorChangeOf('director_appointment', form)?.date).toBe('2026-12-01');
+  });
+  it('ignores hidden person and date answers', () => {
+    const hiddenPerson = {
+      ...appointment,
+      shared: appointment.shared.map((f) => (f.id === 'appointee' ? { ...f, active: false } : f)),
+    };
+    expect(directorChangeOf('director_appointment', hiddenPerson)).toBeNull();
+    const hiddenDate = {
+      ...appointment,
+      shared: appointment.shared.map((f) =>
+        f.id === 'appointment_date' ? { ...f, active: false } : f,
+      ),
+    };
+    expect(directorChangeOf('director_appointment', hiddenDate)?.date).toBeNull();
+  });
+  it('reads a named effective date in another group without guessing from unrelated dates', () => {
+    const form = {
+      shared: [
+        appointment.shared[0],
+        field({ id: 'resolution_date', valueType: 'date', value: '2026-11-20' }),
+      ],
+      clauses: [{ key: 'appointment', clauseName: 'Appointment', fields: [appointment.shared[1]] }],
+    };
+    expect(directorChangeOf('director_appointment', form)?.date).toBe('2026-12-01');
+    expect(directorChangeOf('director_appointment', { ...form, clauses: [] })?.date).toBeNull();
+  });
+  it('recognises custom effective-date labels and the resignation date', () => {
+    const custom = {
+      ...appointment,
+      shared: [
+        appointment.shared[0],
+        field({
+          id: 'custom_date',
+          label: 'Appointment effective date',
+          valueType: 'date',
+          value: '2026-12-10',
+        }),
+      ],
+    };
+    expect(directorChangeOf('director_appointment', custom)?.date).toBe('2026-12-10');
+    const resignation = {
+      shared: [
+        field({ ...appointment.shared[0], record: { context: 'currentDirectors' } }),
+        field({ id: 'resolution_date', valueType: 'date', value: '2026-11-20' }),
+        field({ id: 'resignation_date', valueType: 'date', value: '2026-12-10' }),
+      ],
+      clauses: [],
+    };
+    expect(directorChangeOf('director_resignation', resignation)?.date).toBe('2026-12-10');
+  });
+  it('does not count a director term that starts after the appointment date', () => {
+    const change = directorChangeOf('director_appointment', appointment)!;
+    const row = {
+      id: 'future',
+      personId: 'l',
+      role: 'director',
+      startDate: '2026-12-10',
+      endDate: null,
+    };
+    expect(registerMatches(change, [row])).toBe(false);
+    expect(registerMatches(change, [{ ...row, startDate: '2026-12-01' }])).toBe(true);
+    expect(registerMatches(change, [{ ...row, startDate: null }])).toBe(true);
+    expect(
+      registerMatches(change, [{ ...row, startDate: '2026-11-01', endDate: '2026-12-01' }]),
+    ).toBe(false);
+  });
   it('matches the register once the person is a director, or has ceased', () => {
     const change = directorChangeOf('director_appointment', appointment)!;
     expect(registerMatches(change, [])).toBe(false);

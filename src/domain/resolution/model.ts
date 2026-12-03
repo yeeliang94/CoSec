@@ -560,6 +560,13 @@ export type ResolutionCase = {
   };
   signers: SignerSelection;
   decision: DecisionRecord;
+  /** Register confirmation, kept apart from the signed resolution's answers. */
+  registerUpdate?: {
+    kind: 'appointment' | 'resignation';
+    personId: string;
+    sourceDate: string | null;
+    date: string;
+  };
   /** Absent while the preparer is still drafting. */
   review?: CaseReview | null;
   /** Generated document families; `assemblyId` is the document of the set the family belongs to. */

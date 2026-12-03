@@ -113,7 +113,7 @@ export function Combobox({
   const results: ComboboxResults | null = useMemo(() => {
     if (options) return { query: typed, options: filterOptions(options, typed), complete: true };
     if (typed.length < minQuery) return null;
-    return answer;
+    return answer?.query === typed ? answer : null;
   }, [options, typed, minQuery, answer]);
   const createOption = typed && create ? create(typed) : null;
   const clearRow: ComboboxOption | null =

@@ -4,6 +4,7 @@ import { db, transaction } from '../db';
 import * as s from '../schema';
 import { prior, remember, requestKey } from '../repository';
 import { auditChange, mutateCase, readCase } from '../resolution/shared';
+import { syncResolutionDateAnswers } from '../resolution/selection';
 import { generationView } from '../resolution/generation';
 import { generationRequirements } from '../resolution/generation-signers';
 import { appendCustomValue } from './custom-fields';
@@ -221,7 +222,10 @@ export async function changeCase(actor: Actor, id: string, input: CaseAction) {
           assertEditable(c);
           if (input.title !== undefined) c.title = input.title.trim();
           if (input.instructionDate !== undefined) c.instructionDate = input.instructionDate;
-          if (input.resolutionDate !== undefined) c.resolutionDate = input.resolutionDate;
+          if (input.resolutionDate !== undefined && input.resolutionDate !== c.resolutionDate) {
+            await syncResolutionDateAnswers(actor, c, input.resolutionDate, tx);
+            c.resolutionDate = input.resolutionDate;
+          }
           if (input.effectiveDate !== undefined) c.effectiveDate = input.effectiveDate;
           if (input.ownerId !== undefined) {
             await assertAssignable(input.ownerId, c.companyId, tx);

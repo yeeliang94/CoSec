@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Update director list</title><script src="./support.js"></script></head>
+<body><x-dc><helmet><style>body{margin:0}</style></helmet>
+<div style="position:relative;width:1440px;height:900px;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;line-height:1.45;color:#252b32">
+<dc-import name="ResolutionFinish" completed="{{yes}}" hint-size="1440px,900px"></dc-import>
+<div style="position:absolute;inset:0;background:rgba(28,45,57,0.32)"></div>
+<div role="dialog" aria-labelledby="director-list-title" style="position:absolute;inset:0 0 0 auto;width:650px;background:#ffffff;display:flex;flex-direction:column;box-shadow:0 4px 16px rgba(28,45,57,0.08)">
+<div style="padding:24px;display:flex;align-items:center;justify-content:space-between;gap:16px">
+<h2 id="director-list-title" style="margin:0;font-size:16px;font-weight:600">Update director list</h2>
+<a href="ResolutionFinish.dc.html" aria-label="Close" style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;color:#606972"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg></a>
+</div>
+<div style="flex:1;overflow:auto;padding:0 24px 24px;scrollbar-gutter:stable">
+<dl style="margin:0 0 16px;display:grid;gap:16px">
+<div style="display:grid;gap:4px"><dt style="font-size:12px;color:#606972">Person</dt><dd style="margin:0">Siti Noor binti Ahmad</dd></div>
+<div style="display:grid;gap:4px"><dt style="font-size:12px;color:#606972">Role</dt><dd style="margin:0">Director</dd></div>
+</dl>
+<div style="margin-bottom:16px"><label for="appointed-on" style="display:block;margin-bottom:4px">Appointed on</label><input id="appointed-on" type="date" value="2026-12-01" style="width:100%;min-height:36px;box-sizing:border-box;padding:0 16px;border:1px solid #8a949c;border-radius:4px;font:inherit;color:#252b32;background:#ffffff"></div>
+<dl style="margin:0;display:grid;gap:4px"><dt style="font-size:12px;color:#606972">Source</dt><dd style="margin:0;overflow-wrap:anywhere">Appointment of Siti Noor as director, completed 21 Nov 2026</dd></dl>
+</div>
+<div style="padding:24px;border-top:1px solid #e0e3e6;display:flex;justify-content:flex-end;align-items:center;gap:8px">
+<a href="ResolutionFinish.dc.html" style="display:flex;align-items:center;min-height:36px;box-sizing:border-box;padding:0 16px;border:1px solid #8a949c;border-radius:4px;color:#252b32;text-decoration:none">Cancel</a>
+<button type="button" style="min-height:36px;padding:0 16px;border:1px solid #284b5c;border-radius:4px;background:#284b5c;color:#ffffff;font:inherit;font-weight:600">Update director list</button>
+</div></div></div>
+</x-dc><script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>class Component extends DCLogic { renderVals() { return { yes: true }; } }</script></body></html>

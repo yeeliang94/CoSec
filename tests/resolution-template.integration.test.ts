@@ -646,6 +646,38 @@ describe('resolution templates, selection and generation against SQLite', () => 
     expect(twice.status).toBe(409);
   });
 
+  it('keeps the resolution date from Details when Answers is opened and saved again', async () => {
+    let rc = await select(await newCase(), []);
+    rc = await answer(rc, {});
+    rc = await changeCase(author, rc.id, {
+      action: 'update_details',
+      expectedRevision: rc.revision,
+      requestId: rid(),
+      resolutionDate: '2026-10-30',
+    });
+    const form = (await getCaseClauses(author, rc.id)).form!;
+    expect(form.shared.find((f) => f.id === 'resolution_date')?.value).toBe('2026-10-30');
+    rc = await applyClauseAction(author, rc.id, {
+      action: 'save_answers',
+      expectedRevision: rc.revision,
+      requestId: rid(),
+      selectionRevision: rc.selection!.revision,
+      shared: Object.fromEntries(
+        form.shared.filter((f) => !f.readOnly).map((f) => [f.id, f.value]),
+      ),
+      clauses: {},
+      signers: rc.signers,
+    });
+    expect(rc.resolutionDate).toBe('2026-10-30');
+    rc = await changeCase(author, rc.id, {
+      action: 'update_details',
+      expectedRevision: rc.revision,
+      requestId: rid(),
+      resolutionDate: null,
+    });
+    expect(rc.answers.shared.resolution_date).toBeNull();
+  });
+
   it('A27/A28/A09/A11/A22: generates numbered clauses, is idempotent and keeps stored bytes', async () => {
     let rc = await select(boardCase, [pin('auditors'), pin('authority'), pin('general')]);
     expect(rc.selection!.clauses.map((c) => c.clauseId)).toEqual([
@@ -1486,10 +1518,23 @@ describe('resolution templates, selection and generation against SQLite', () => 
       'organisation',
     );
     const newcomer = await addPerson(`Newcomer ${tag} (fictional)`, author);
+    // The extract contributes its resolution date before the appointment wording's date.
+    const extract = await publish(
+      'assembly',
+      {
+        name: `Register extract (${tag})`,
+        outputTypeId: 'directors_written',
+        usageContexts: ['director_appointment'],
+      },
+      {
+        ...STARTER_ASSEMBLIES.find((a) => a.key === 'certified_extract')!.content,
+        starterClauseIds: [],
+      },
+    );
     let rc = await select(
       await newCase('director_appointment'),
-      [],
-      lib.appointmentAssembly.versionId,
+      [pin('appointment')],
+      extract.versionId,
     );
     const own = await loadResolutionContext(author, rc.id, '2026-10-26');
     expect(own.proposedPeople.some((p) => p.id === newcomer)).toBe(true);
@@ -1546,7 +1591,11 @@ describe('resolution templates, selection and generation against SQLite', () => 
     await expect(applyCaseToRegister(author, rc.id, { requestId: rid() })).rejects.toMatchObject({
       status: 403,
     });
-    const once = await applyCaseToRegister(manager, rc.id, { requestId: rid() });
+    const requestId = rid();
+    const once = await applyCaseToRegister(manager, rc.id, { requestId, date: '2026-11-15' });
+    expect(once.change?.date).toBe('2026-11-15');
+    expect((await caseRegisterStatus(manager, rc.id)).matches).toBe(true);
+    expect((await applyCaseToRegister(manager, rc.id, { requestId })).matches).toBe(true);
     expect(once.matches).toBe(true);
     const twice = await applyCaseToRegister(manager, rc.id, { requestId: rid() });
     expect(twice.matches).toBe(true);
@@ -1554,13 +1603,50 @@ describe('resolution templates, selection and generation against SQLite', () => 
       (r) => r.personId === newcomer && r.role === 'director',
     );
     expect(rows).toHaveLength(1);
-    expect(rows[0].startDate).toBe('2026-11-01');
+    expect(rows[0].startDate).toBe('2026-11-15');
     const [officerEvent] = (
       await db.select().from(s.officerEvents).where(eq(s.officerEvents.companyId, X))
     )
       .map((r) => r.data)
       .filter((e) => e.personId === newcomer);
     expect(officerEvent.basis).toBe(`Resolution: ${rc.title}`);
+    const savedCase = await readCase(manager, rc.id);
+    expect(savedCase.answers.shared.appointment_date).toBe('2026-11-01');
+    expect(savedCase.registerUpdate).toMatchObject({
+      sourceDate: '2026-11-01',
+      date: '2026-11-15',
+    });
+    // A changed resolution date must not inherit an earlier register confirmation.
+    let revised = await mutateCase(
+      author,
+      rc.id,
+      savedCase.revision,
+      rid(),
+      'reopen',
+      async (current) => ({
+        next: { ...current, state: 'Open' },
+        detail: 'Reopened (test)',
+      }),
+    );
+    revised = await saveAs(author, revised, {
+      appointee: newcomer,
+      appointment_date: '2026-11-02',
+    });
+    revised = await completeCase(revised);
+    expect(await caseRegisterStatus(manager, rc.id)).toMatchObject({
+      change: { date: '2026-11-02' },
+      matches: false,
+    });
+    // Explicitly confirming the existing term clears the warning without another officer event.
+    expect(
+      (await applyCaseToRegister(manager, rc.id, { requestId: rid(), date: '2026-11-15' })).matches,
+    ).toBe(true);
+    expect((await caseRegisterStatus(manager, rc.id)).matches).toBe(true);
+    expect(
+      (await listCompanyRelationships(manager, X, '2026-12-01')).relationships.filter(
+        (r) => r.personId === newcomer && r.role === 'director',
+      ),
+    ).toHaveLength(1);
   });
 
   // Saves answers as `who`, mapping clause answers by library name to the case's entry keys.

@@ -8,6 +8,7 @@ import { compileDocument } from '../../domain/resolution/compile';
 import {
   answeredResolutionDate,
   buildForm,
+  isResolutionDate,
   validateAnswers,
   type CaseInput,
   type CaseTemplate,
@@ -312,6 +313,30 @@ async function documentSet(lib: Library, rc: ResolutionCase): Promise<DocumentSe
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Keeps editable resolution-date questions aligned when Details changes the same date. */
+export async function syncResolutionDateAnswers(
+  actor: Actor,
+  current: ResolutionCase,
+  date: string | null,
+  tx: Transaction,
+) {
+  if (!current.selection) return;
+  const template = await loadCaseTemplate(tx, current.selection);
+  const ctx = await loadResolutionContext(actor, current.id, caseAsAt(current), tx);
+  const form = buildForm({ ...template, ctx, answers: current.answers, signers: current.signers });
+  const update = (fields: typeof form.shared, answers: typeof current.answers.shared) => {
+    for (const field of fields)
+      if (!field.readOnly && !field.repeatScope && isResolutionDate(field))
+        answers[field.id] = date;
+  };
+  update(form.shared, current.answers.shared);
+  for (const clause of form.clauses) {
+    const answers = current.answers.clauses[clause.key] ?? {};
+    update(clause.fields, answers);
+    if (Object.keys(answers).length) current.answers.clauses[clause.key] = answers;
+  }
 }
 
 export async function getCaseClauses(actor: Actor, caseId: string) {
