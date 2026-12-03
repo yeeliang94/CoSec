@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Document types – Templates – CoSec Workspace</title>
+<title>Templates – CoSec Workspace</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -10,39 +10,45 @@
 <helmet>
 <style>
 body{margin:0}
-a{color:#284b5c;text-decoration:none}a:hover{color:#1e3b4b;text-decoration:underline}
-.tab{color:#606972;padding:8px 0 10px;text-decoration:none}
-.tab:hover{color:#252b32;text-decoration:none}
-th{font-size:12px;font-weight:400;color:#65707a;text-align:left;padding:0 10px 10px 0;border-bottom:1px solid #e0e3e6}
-td{padding:16px 10px 16px 0;border-bottom:1px solid #e7eaed;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mm{border:0;background:transparent;color:#606972;cursor:pointer;width:28px;height:28px}
-select{-webkit-appearance:none;appearance:none;padding-right:34px !important;background-image:url(/_blob/6de67599c7c5d719bba71e3ae53a6245) !important;background-repeat:no-repeat !important;background-position:right 12px center !important;background-size:12px 12px !important}
+a{color:#284b5c;text-decoration:underline;text-decoration-color:#8a949c;text-underline-offset:3px}
+a:hover{color:#1e3b4b;text-decoration-color:#1e3b4b}
+.tab{color:#606972;min-height:36px;display:inline-flex;align-items:center;text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab.on{color:#252b32;font-weight:600;border-bottom-color:#284b5c}
+table{width:100%;table-layout:fixed;border-collapse:collapse}
+th{height:36px;font-size:12px;font-weight:400;color:#606972;text-align:left;vertical-align:bottom;padding:8px 16px;border-bottom:1px solid #e0e3e6;white-space:nowrap}
+td{height:44px;padding:0 16px;border-bottom:1px solid #e0e3e6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+th:first-child,td:first-child{padding-left:0;width:50%}
+th:last-child,td:last-child{padding-right:0;text-align:right}
+td.name,td.name a{font-weight:600;text-decoration:none;color:#252b32}
+.mm{display:inline-flex;align-items:center;justify-content:center;border:0;background:transparent;color:#606972;width:28px;height:28px;border-radius:4px}
+label.l{display:block;margin-bottom:4px}
+.in{width:100%;min-height:36px;box-sizing:border-box;padding:0 16px;border:1px solid #8a949c;border-radius:4px;font:inherit;color:#252b32;background:#ffffff}
+.in.err{border-color:#a83230}
+.dd{display:flex;align-items:center;justify-content:space-between}
+.et{margin:4px 0 0;font-size:12px;color:#a83230}
+.ck{display:flex;align-items:center;gap:8px;min-height:44px;border-bottom:1px solid #e0e3e6}
+.btn{display:inline-flex;align-items:center;min-height:36px;padding:0 16px;box-sizing:border-box;border:1px solid #8a949c;border-radius:4px;color:#252b32;background:#ffffff;text-decoration:none;font:inherit}
+.btn.p{background:#284b5c;border-color:#284b5c;color:#ffffff;font-weight:600}
 </style>
 </helmet>
 <div style="display: flex; min-height: 900px; background: #ffffff; color: #252b32; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.45">
 <dc-import name="Sidebar" current="resolutions" hint-size="208px,900px"></dc-import>
-<main style="flex: 1 1 0; min-width: 0; padding: 30px 32px 50px; box-sizing: border-box">
-<header style="display: flex; align-items: center; justify-content: space-between">
-<h1 style="margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.45px; line-height: 1.3">Templates</h1>
-<a href="TemplatesNewDocumentType.dc.html" style="display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; box-sizing: border-box; border: 0; border-radius: 4px; background: #284b5c; color: #ffffff; font: inherit; font-weight: 500; text-decoration: none"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>New document type</a>
+<main style="flex: 1 1 0; min-width: 0; padding: 24px 32px 32px; box-sizing: border-box">
+<header style="display: flex; align-items: center; justify-content: space-between; min-height: 36px">
+<h1 style="margin: 0; font-size: 20px; font-weight: 600; line-height: 1.3">Templates</h1>
+<a href="TemplatesNewDocumentType.dc.html">New document type</a>
 </header>
-<nav style="display: flex; gap: 24px; margin-top: 18px; border-bottom: 1px solid #e0e3e6">
-<a class="tab" href="Templates.dc.html">Wording</a>
-<a class="tab" href="TemplatesLayouts.dc.html">Layouts</a>
-<a class="tab" href="TemplatesDocumentTypes.dc.html" style="color: #252b32; font-weight: 500; border-bottom: 2px solid #284b5c; margin-bottom: -1px">Document types</a>
-</nav>
-<div style="display: flex; gap: 8px; margin-top: 28px">
-<input type="search" aria-label="Search document types" placeholder="Search" style="width: 280px; height: 35px; box-sizing: border-box; padding: 0 10px; border: 1px solid #b9c2c9; border-radius: 4px; font: inherit">
-<select aria-label="State" style="width: 180px; height: 35px; padding: 0 10px; border: 1px solid #b9c2c9; border-radius: 4px; font: inherit; background: #ffffff"><option>All states</option><option>Active</option><option>Inactive</option></select>
-</div>
-<table style="width: 100%; border-collapse: collapse; margin-top: 24px">
-<thead><tr><th>Document type</th><th>Body</th><th>State</th><th style="padding-right: 0; width: 40px"></th></tr></thead>
+<nav style="display: flex; gap: 24px; margin-top: 16px; border-bottom: 1px solid #e0e3e6"><a class="tab" href="Templates.dc.html">Wording</a><a class="tab" href="TemplatesLayouts.dc.html">Layouts</a><a class="tab on" href="TemplatesDocumentTypes.dc.html">Document types</a></nav>
+<div style="margin-top: 16px">
+
+<table>
+<thead><tr><th>Document type</th><th>Body</th><th>State</th><th style="width: 52px"><span style="position: absolute; left: -9999px">Actions</span></th></tr></thead>
 <tbody>
-<tr><td style="font-weight: 600">Directors' written resolution</td><td>Directors</td><td>Active</td><td style="padding-right: 0"><button type="button" class="mm" aria-label="More actions">⋯</button></td></tr>
-<tr><td style="font-weight: 600">Members' written resolution</td><td>Members</td><td>Active</td><td style="padding-right: 0"><button type="button" class="mm" aria-label="More actions">⋯</button></td></tr>
-<tr><td style="font-weight: 600">Sole director resolution</td><td>One person</td><td>Inactive</td><td style="padding-right: 0"><button type="button" class="mm" aria-label="More actions">⋯</button></td></tr>
+<tr><td class="name">Directors' written resolution</td><td>Directors</td><td>Active</td><td><button type="button" class="mm" aria-label="More actions"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.4"></circle><circle cx="12" cy="12" r="1.4"></circle><circle cx="19" cy="12" r="1.4"></circle></svg></button></td></tr>
+<tr><td class="name">Members' written resolution</td><td>Members</td><td>Active</td><td><button type="button" class="mm" aria-label="More actions"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.4"></circle><circle cx="12" cy="12" r="1.4"></circle><circle cx="19" cy="12" r="1.4"></circle></svg></button></td></tr>
 </tbody>
 </table>
+</div>
 </main>
 </div>
 </x-dc>

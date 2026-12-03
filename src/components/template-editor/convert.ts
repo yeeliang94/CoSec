@@ -43,7 +43,7 @@ export type ConvertIssue = {
  * Tiptap rejects the whole document when it meets a node its clause schema lacks, which would
  * open the editor blank; the placeholder keeps the problem visible and removable instead.
  */
-export const UNSUPPORTED_IN_CLAUSE = 'Unsupported in clauses — remove: ';
+export const UNSUPPORTED_IN_CLAUSE = 'Unsupported in wording, remove: ';
 
 const MARK_ORDER: Mark[] = ['bold', 'italic', 'underline', 'strike'];
 const BORDERS: TableBorder[] = ['grid', 'none', 'outer'];
@@ -189,16 +189,16 @@ export function toTiptap(
       case 'clauseSlot':
         if (mode !== 'assembly') {
           report(
-            'A clause slot belongs in an assembly, not a clause. Remove the placeholder.',
+            'A wording slot belongs in a layout, not in wording. Remove the placeholder.',
             true,
           );
-          return placeholder('clause slot');
+          return placeholder('wording slot');
         }
         return { type: 'clauseSlot', attrs: { numbering: node.numbering } };
       case 'signatureBlock':
         if (mode !== 'assembly') {
           report(
-            'A signature block belongs in an assembly, not a clause. Remove the placeholder.',
+            'A signature block belongs in a layout, not in wording. Remove the placeholder.',
             true,
           );
           return placeholder('signature block');
@@ -317,7 +317,7 @@ export function fromTiptap(
           mode === 'clause' &&
           node.content?.some((child) => child.text?.startsWith(UNSUPPORTED_IN_CLAUSE))
         )
-          report('Remove the “Unsupported in clauses” placeholder before saving.');
+          report('Remove the “Unsupported in wording” placeholder before saving.');
         return {
           type: 'paragraph',
           ...align(node.attrs),
@@ -416,13 +416,13 @@ export function fromTiptap(
           orientation: node.attrs?.orientation === 'landscape' ? 'landscape' : 'portrait',
         };
       case 'clauseSlot':
-        if (mode !== 'assembly') report('A clause slot belongs in an assembly, not a clause.');
+        if (mode !== 'assembly') report('A wording slot belongs in a layout, not in wording.');
         return {
           type: 'clauseSlot',
           numbering: node.attrs?.numbering === 'decimal' ? 'decimal' : 'none',
         };
       case 'signatureBlock': {
-        if (mode !== 'assembly') report('A signature block belongs in an assembly, not a clause.');
+        if (mode !== 'assembly') report('A signature block belongs in a layout, not in wording.');
         const role = node.attrs?.role as SignerRole;
         if (!ROLES.includes(role)) report(`Signer role "${String(role)}" is not supported.`);
         const heading = node.attrs?.heading;

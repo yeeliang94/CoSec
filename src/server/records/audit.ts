@@ -4,6 +4,11 @@ import { auditChange } from '../resolution/shared';
 import { assertCapability, assertCompany, DomainError } from '../../domain/access';
 import type { Actor } from '../../domain/model';
 import { csvCell, isCalendarDate, type AuditEntryView } from '../../domain/resolution/records';
+import {
+  AUDIT_LABEL_TABLES,
+  GENERATED_DOCUMENT_LABEL,
+  isGeneratedDocument,
+} from '../../domain/audit-labels';
 
 export type AuditFilters = {
   companyId?: string;
@@ -11,6 +16,8 @@ export type AuditFilters = {
   entityId?: string;
   action?: string;
   actorId?: string;
+  /** Words searched across the whole visible log: the action as read, who, company, reason. */
+  q?: string;
   /** Inclusive calendar dates in Asia/Kuala_Lumpur. */
   from?: string;
   to?: string;
@@ -46,19 +53,34 @@ const PERSON_CREATOR = sql`(SELECT json_extract(p.data, '$.createdBy') FROM peop
   WHERE p.id = a.subject_id)`;
 
 /**
- * Firm-level rows by entity: templates and record fields for template administrators; people for
- * the person's creator or people managers (others' email and notes are redacted in the view);
- * an actor's own preferences and exports for that actor; users, settings and anything else for
- * user administrators.
+ * The person a row is about may be opened by the actor, by the same rule as `visiblePeople`:
+ * linked to one of the actor's companies, or created by the actor and linked to no company yet.
+ */
+function personVisible(actor: Actor): SQL {
+  const linkedToActor = actor.companyIds.length
+    ? sql`EXISTS (SELECT 1 FROM company_relationships r WHERE r.person_id = a.subject_id
+        AND r.company_id IN (${list(actor.companyIds)}))`
+    : sql`FALSE`;
+  return sql`(${linkedToActor} OR (${PERSON_CREATOR} = ${actor.id}
+    AND NOT EXISTS (SELECT 1 FROM company_relationships r WHERE r.person_id = a.subject_id)))`;
+}
+
+/**
+ * Firm-level rows by entity: templates and record fields for template administrators; people the
+ * actor may open for people managers, or for their creator (others' email and notes are
+ * redacted); an actor's own preferences and exports for that actor; users, settings and anything
+ * else for user administrators.
  */
 function firmLevel(actor: Actor): SQL {
   const has = (c: Actor['capabilities'][number]) => actor.capabilities.includes(c);
   const kinds: SQL[] = [];
   if (has('manage_templates')) kinds.push(sql`a.entity_type IN (${list(TEMPLATE_ENTITIES)})`);
+  // A person's firm-level rows follow the person's scope, as on the People page: an unlinked
+  // person is readable only by their creator, a linked one only through the actor's companies.
   kinds.push(
     has('manage_people')
-      ? sql`a.entity_type = 'person'`
-      : sql`(a.entity_type = 'person' AND ${PERSON_CREATOR} = ${actor.id})`,
+      ? sql`(a.entity_type = 'person' AND ${personVisible(actor)})`
+      : sql`(a.entity_type = 'person' AND ${PERSON_CREATOR} = ${actor.id} AND ${personVisible(actor)})`,
   );
   if (has('manage_users'))
     kinds.push(
@@ -87,14 +109,69 @@ function visibility(actor: Actor): SQL {
   }
   scopes.push(firmLevel(actor));
   const scope = scopes.length ? sql`(${sql.join(scopes, sql` OR `)})` : sql`FALSE`;
-  return sql`${scope} AND a.sensitivity <> 'BO' AND a.action NOT LIKE 'bo.%'
+  // A person's own record changes carry their particulars, so whatever company or scope the row
+  // was written under, it shows only to someone who may open that person now.
+  const personRecord = sql`NOT (coalesce(a.entity_type, '') = 'person' AND a.action LIKE 'person.%'
+    AND NOT ${personVisible(actor)})`;
+  return sql`${scope} AND ${personRecord} AND a.sensitivity <> 'BO' AND a.action NOT LIKE 'bo.%'
     AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.id = a.subject_id
       AND json_extract(j.data, '$.activity') = 'W06')
     AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.id = a.subject_id
       AND json_extract(d.data, '$.classification') = 'BO')`;
 }
 
-function where(actor: Actor, f: AuditFilters): SQL {
+/** `CASE <subject> WHEN key THEN value … END` from a label table, lower-cased. */
+function caseOf(subject: SQL, table: Record<string, string>): SQL {
+  const whens = Object.entries(table).map(
+    ([key, label]) => sql` WHEN ${key} THEN ${label.toLowerCase()}`,
+  );
+  return sql`(CASE ${subject}${sql.join(whens, sql``)} END)`;
+}
+
+/** Spaces for the separators, as `sentenceCase` reads an identifier ("draft_saved"). */
+const spaced = (text: SQL) => sql`lower(replace(replace(${text}, '_', ' '), '.', ' '))`;
+
+/**
+ * Each row's action as the Audit page reads it (`auditActionLabel`), lower-cased, built in SQL
+ * from the same label tables. A search matches against it row by row, so it never has to read
+ * every stored action first.
+ */
+const ACTION_LABEL: SQL = (() => {
+  const { actions, entities, verbs } = AUDIT_LABEL_TABLES;
+  const dot = sql`instr(a.action, '.')`;
+  const entity = sql`substr(a.action, 1, ${dot} - 1)`;
+  const rest = sql`substr(a.action, ${dot} + 1)`;
+  // An unknown entity gives NULL here, so the whole action is read as words instead.
+  const known = sql`CASE WHEN ${dot} > 0 THEN ${caseOf(entity, entities)} || ' ' ||
+    coalesce(${caseOf(rest, verbs)}, ${spaced(rest)}) END`;
+  // A generated file is stored as `document.stored` too; its detail says it was generated.
+  const generated = sql`a.action = 'document.stored' AND (json_extract(a.detail, '$.generated') = 1
+    OR json_type(a.detail, '$.generationId') = 'text')`;
+  return sql`(CASE WHEN ${generated} THEN ${GENERATED_DOCUMENT_LABEL.toLowerCase()} ELSE
+    coalesce(${caseOf(sql`a.action`, actions)}, ${known}, ${spaced(sql`a.action`)}) END)`;
+})();
+
+/**
+ * The search words as a condition. They match the action as the page reads it ("Company
+ * archived"), who did it, the reason, and the company's name for the actor's own companies only,
+ * so a search never reveals another company's name on a row shared through its scope.
+ */
+function searchCondition(actor: Actor, q: string): SQL {
+  const words = q.trim().toLowerCase();
+  const parts = [
+    sql`instr(lower(coalesce(a.reason, '')), ${words}) > 0`,
+    sql`EXISTS (SELECT 1 FROM "user" su WHERE su.id = a.actor_id
+      AND instr(lower(su.name), ${words}) > 0)`,
+    sql`instr(${ACTION_LABEL}, ${words}) > 0`,
+  ];
+  if ('system'.includes(words)) parts.push(sql`a.actor_id = 'system'`);
+  if (actor.companyIds.length)
+    parts.push(sql`(a.company_id IN (${list(actor.companyIds)}) AND EXISTS (SELECT 1 FROM companies sc
+      WHERE sc.id = a.company_id AND instr(lower(json_extract(sc.data, '$.name')), ${words}) > 0))`);
+  return sql`(${sql.join(parts, sql` OR `)})`;
+}
+
+async function where(actor: Actor, f: AuditFilters): Promise<SQL> {
   const parts: SQL[] = [visibility(actor)];
   if (f.companyId) {
     assertCompany(actor, f.companyId);
@@ -110,6 +187,7 @@ function where(actor: Actor, f: AuditFilters): SQL {
     if (date !== undefined && !isCalendarDate(date)) throw new DomainError('Choose valid dates.');
   if (f.from) parts.push(sql`a.created_at >= ${klDayStart(f.from)}`);
   if (f.to) parts.push(sql`a.created_at < ${klDayStart(f.to, 1)}`);
+  if (f.q?.trim()) parts.push(searchCondition(actor, f.q));
   return sql.join(parts, sql` AND `);
 }
 
@@ -173,6 +251,7 @@ function toView(actor: Actor, r: Row): AuditEntryView {
     requestId: r.requestId,
     changes: redact ? shown.map(redactPerson) : shown,
     summary: Object.keys(rest).length ? JSON.stringify(rest).slice(0, 500) : null,
+    ...(isGeneratedDocument(r.action, detail) ? { generated: true } : {}),
   };
 }
 
@@ -193,30 +272,62 @@ function decodeCursor(cursor: string): [number, string] {
   throw new DomainError('This page link is no longer valid. Start from the first page.');
 }
 
+/** The columns of a `Row`, read from `a` (the log) with its actor and company. */
+const COLUMNS = sql`a.id, a.created_at AS ms, a.actor_id AS actorId,
+      u.name AS actorName, a.company_id AS companyId,
+      json_extract(c.data, '$.name') AS companyName, a.action,
+      a.entity_type AS entityType, a.subject_id AS subjectId, a.reason, a.request_id AS requestId,
+      a.detail, a.scope_company_ids AS scopeCompanyIds,
+      CASE WHEN a.entity_type = 'person' THEN ${PERSON_CREATOR} END AS personCreatedBy`;
+const JOINS = sql`LEFT JOIN "user" u ON u.id = a.actor_id
+    LEFT JOIN companies c ON c.id = a.company_id`;
+
 async function select(actor: Actor, filters: AuditFilters, limit: number, cursor?: string) {
-  const conditions = [where(actor, filters)];
+  const conditions = [await where(actor, filters)];
   if (cursor) {
     const [ms, id] = decodeCursor(cursor);
     conditions.push(sql`(a.created_at < ${ms} OR (a.created_at = ${ms} AND a.id < ${id}))`);
   }
   return db.all<Row>(sql`
-    SELECT a.id, a.created_at AS ms, a.actor_id AS actorId,
-      u.name AS actorName, a.company_id AS companyId,
-      json_extract(c.data, '$.name') AS companyName, a.action,
-      a.entity_type AS entityType, a.subject_id AS subjectId, a.reason, a.request_id AS requestId,
-      a.detail, a.scope_company_ids AS scopeCompanyIds,
-      CASE WHEN a.entity_type = 'person' THEN ${PERSON_CREATOR} END AS personCreatedBy
+    SELECT ${COLUMNS}
     FROM audit_events a
-    LEFT JOIN "user" u ON u.id = a.actor_id
-    LEFT JOIN companies c ON c.id = a.company_id
+    ${JOINS}
     WHERE ${sql.join(conditions, sql` AND `)}
     ORDER BY a.created_at DESC, a.id DESC
     LIMIT ${limit}`);
 }
 
+/**
+ * One company's log, newest first, in one query and without a count: the company's own rows
+ * (through the company and time index) and the rows shared with it through their fixed scope,
+ * read through the same visibility rules as the Audit log. Up to `limit` rows; `truncated` says
+ * there were more.
+ */
+export async function companyLog(actor: Actor, companyId: string, limit: number) {
+  assertCapability(actor, 'view_audit');
+  assertCompany(actor, companyId);
+  const rows = db.all<Row>(sql`
+    SELECT ${COLUMNS}
+    FROM (
+      SELECT * FROM audit_events WHERE company_id = ${companyId}
+      UNION ALL
+      SELECT * FROM audit_events
+      WHERE (company_id IS NULL OR company_id <> ${companyId})
+        AND EXISTS (SELECT 1 FROM json_each(scope_company_ids) WHERE value = ${companyId})
+    ) a
+    ${JOINS}
+    WHERE ${visibility(actor)}
+    ORDER BY a.created_at DESC, a.id DESC
+    LIMIT ${limit + 1}`);
+  return {
+    entries: rows.slice(0, limit).map((r) => toView(actor, r)),
+    truncated: rows.length > limit,
+  };
+}
+
 async function countAudit(actor: Actor, filters: AuditFilters) {
   const row = db.get<{ total: number }>(
-    sql`SELECT COUNT(*) AS total FROM audit_events a WHERE ${where(actor, filters)}`,
+    sql`SELECT COUNT(*) AS total FROM audit_events a WHERE ${await where(actor, filters)}`,
   );
   return row.total;
 }

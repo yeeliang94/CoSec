@@ -6,32 +6,6 @@ main#main {
   max-width: 1332px;
   margin: 0;
 }
-.page-header {
-  margin-bottom: 20px;
-}
-.back-link {
-  gap: 4px;
-  margin-bottom: 14px;
-  font-size: var(--text-small);
-  color: var(--action-text);
-}
-.back-link svg {
-  width: 13px;
-  height: 13px;
-}
-
-/* Navigation rail: name and Sign out share one line */
-.sidebar-account {
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 8px;
-  padding: 12px 13px 0;
-  font-size: var(--text-meta);
-  font-weight: 400;
-  white-space: nowrap;
-}
 
 /* Toolbars: compact controls on one line */
 .toolbar {
@@ -75,62 +49,23 @@ td a {
 td:first-child > a {
   font-weight: 600;
 }
-.library-table .row-actions {
-  font-size: var(--text-small);
-}
-.library-table .row-actions .quiet,
-.relationship-table .quiet {
-  color: var(--action-text);
-}
 
 /* Tabs: selected tab is dark text with a primary underline */
-.filters,
-.section-nav {
+.filters {
   gap: 24px;
   border-bottom: 1px solid var(--border);
 }
 .filters {
   margin: 0 0 20px;
 }
-.section-nav {
-  margin: 0 0 28px;
-}
-.filter,
-.section-nav a,
-.section-nav button {
+.filter {
   padding: 8px 0 10px;
   color: var(--muted);
 }
-.filter.active,
-.section-nav .active,
-.section-nav [aria-current='page'] {
+.filter.active {
   border-bottom-color: var(--primary);
   color: var(--ink);
   font-weight: 500;
-}
-
-/* Record headers */
-.record-number {
-  margin-top: 2px;
-  font-size: var(--text-meta);
-}
-.record-number a {
-  font-weight: 400;
-}
-
-/* Details panel */
-.record-split {
-  margin-top: 0;
-}
-.detail-aside h2 {
-  margin: 0 0 16px;
-}
-.facts.stacked {
-  gap: 16px;
-}
-.facts dt {
-  font-size: var(--text-meta);
-  margin-bottom: 2px;
 }
 
 /* The warning's link sits on its line until it is opened */
@@ -146,17 +81,6 @@ td:first-child > a {
   display: block;
   margin: 12px 0 0;
 }
-.library-table td:first-child {
-  font-weight: 600;
-}
-.library-table td:first-child .state {
-  font-weight: 400;
-}
-.library-table .row-actions button,
-.library-table .row-actions .quiet {
-  margin: 0;
-  padding: 0;
-}
 
 /* The warning's link uses the section-link colour */
 .warning .disclosure > summary {
@@ -164,9 +88,6 @@ td:first-child > a {
 }
 
 /* Side panels: compact step list and a fixed action bar */
-.drawer-header {
-  padding: 20px 24px 16px;
-}
 .drawer-body .guided-form {
   grid-template-columns: 140px minmax(0, 1fr);
   gap: 32px;
@@ -199,25 +120,6 @@ td:first-child > a {
   padding: 16px 24px;
   border-top: 1px solid var(--border);
   background: var(--surface);
-}
-
-/* Sections in a working column sit 52px apart */
-.split-main > .section,
-.split-main > .section + .section {
-  margin-top: 52px;
-}
-.split-main > :first-child {
-  margin-top: 0;
-}
-
-/* Settings: all sections on one page */
-.settings-sections {
-  display: flex;
-  flex-direction: column;
-  gap: 52px;
-}
-.settings-sections > * {
-  margin-top: 0;
 }
 
 /* Audit log: filters on one compact line */
@@ -254,83 +156,20 @@ td:first-child > a {
   min-height: 35px;
 }
 
-/* Side panel close button is an icon */
-.drawer-close {
-  display: inline-flex;
-  padding: 6px;
-  color: var(--action-text);
-}
-
-/* Empty states: centred muted text with the action underneath */
-.empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 64px 16px;
-  text-align: center;
-  color: var(--muted);
-}
 .empty h1 {
   margin: 0;
   color: var(--ink);
-}
-
-/* Sign in */
-.login-brand {
-  margin-bottom: 20px;
-  color: var(--ink);
-  font-size: 19px;
-  letter-spacing: 0.4px;
-}
-.login-box h1 {
-  margin-bottom: 20px;
-}
-.settings-sections section + section {
-  border-top: 0;
-  padding-top: 0;
-  margin-top: 0;
-}
-.settings-sections section:first-child .form-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.settings-sections section:first-child .form-grid > :not(label:has(select)) {
-  grid-column: 1 / -1;
 }
 
 /* Review fixes */
 .document-table th {
   font-weight: 700;
 }
-.sidebar-account > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.sidebar-account .sidebar-signout {
-  flex-shrink: 0;
-}
-.users-table td:first-child {
-  font-weight: 600;
-}
-.users-table td.user-companies {
-  max-width: 170px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.sidebar-account {
-  gap: 4px;
-  padding-left: 8px;
-  padding-right: 0;
-}
 .drawer-body {
   scroll-padding-bottom: 85px;
 }
 .drawer-body .guided-steps button:hover {
   color: var(--primary);
-}
-.users-table td:last-child .text-button {
-  margin: 0;
 }
 
 /* Template editors: one page, working column and a settings panel */
@@ -349,11 +188,6 @@ td:first-child > a {
   align-items: center;
   gap: 8px;
   margin: 0;
-}
-.field-pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
 }
 .lifecycle-state {
   margin: 0 0 16px;

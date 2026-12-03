@@ -22,10 +22,17 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px !important;bac
 <div style="position: absolute; inset: 0; background: rgba(28, 45, 57, 0.32)"></div>
 <div role="dialog" aria-labelledby="cp-t" style="position: absolute; top: 0; right: 0; width: 650px; height: 900px; background: #ffffff; box-shadow: -12px 0 38px rgba(0, 0, 0, 0.12); display: flex; flex-direction: column">
 <div style="display: flex; align-items: center; justify-content: space-between; padding: 22px 32px; border-bottom: 1px solid #e0e3e6">
-<h2 id="cp-t" style="margin: 0; font-size: 17px; font-weight: 600">Company particulars</h2>
+<h2 id="cp-t" style="margin: 0; font-size: 17px; font-weight: 600">Company details</h2>
 <a href="CompanyOverview.dc.html" aria-label="Close" style="width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; color: #606972"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></a>
 </div>
 <div style="flex: 1 1 auto; overflow: auto; padding: 28px 32px; display: flex; flex-direction: column; gap: 48px; max-width: 640px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="display: inline-flex; align-items: center; gap: 8px; color: #284b5c"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a83230" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3zM12 10v4M12 17h.01"></path></svg><span style="text-decoration: underline; text-decoration-color: #8a949c; text-underline-offset: 3px">2 to fix</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"></path></svg></span>
+<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px">
+<li><a href="#pc" style="color: #284b5c">Enter a five-digit postcode</a> <span style="color: #606972">Registered office</span></li>
+<li><a href="#m" style="color: #284b5c">Choose the main MSIC code</a> <span style="color: #606972">Nature of business</span></li>
+</ul>
+</div>
 <fieldset>
 <legend>Company</legend>
 <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
@@ -39,7 +46,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px !important;bac
 <legend>Registered office</legend>
 <div><label for="a1">Address</label><input id="a1" value="13 Jalan Contoh"></div>
 <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px">
-<div><label for="pc">Postcode</label><input id="pc" value="50450"></div>
+<div><label for="pc">Postcode</label><input id="pc" value="5045" style="border-color: #a83230"><p style="margin: 4px 0 0; color: #a83230; font-size: 12px">Enter a five-digit postcode</p></div>
 <div><label for="ct">City</label><input id="ct" value="Kuala Lumpur"></div>
 <div><label for="st">State</label><select id="st"><option>Kuala Lumpur</option></select></div>
 </div>
@@ -47,7 +54,8 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px !important;bac
 <fieldset>
 <legend>Nature of business</legend>
 <div><label for="d">Description</label><input id="d" value="Wholesale of timber products"></div>
-<div><label for="m">Main MSIC code</label><input id="m" placeholder="Code or words, for example 62010 or programming" value="46632"></div>
+<div><label for="m">Main MSIC code</label><button type="button" id="m" style="display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 36px; box-sizing: border-box; padding: 0 16px; border: 1px solid #a83230; border-radius: 4px; background: #ffffff; font: inherit; color: #252b32; text-align: left"><span style="color: #606972">Choose a code</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#606972" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button><p style="margin: 4px 0 0; color: #a83230; font-size: 12px">Choose the main MSIC code</p></div>
+<div><label for="m2">MSIC code 2 (optional)</label><button type="button" id="m2" style="display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 36px; box-sizing: border-box; padding: 0 16px; border: 1px solid #8a949c; border-radius: 4px; background: #ffffff; font: inherit; color: #252b32; text-align: left"><span>62010 Computer programming activities</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#606972" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button></div>
 </fieldset>
 <fieldset>
 <legend>Record the change</legend>
@@ -57,7 +65,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px !important;bac
 </div>
 <div style="display: flex; justify-content: flex-end; gap: 8px; padding: 16px 32px; border-top: 1px solid #e0e3e6">
 <a href="CompanyOverview.dc.html" style="display: inline-flex; align-items: center; height: 36px; padding: 0 14px; box-sizing: border-box; border: 1px solid #cbd1d6; border-radius: 4px; color: #252b32; text-decoration: none">Cancel</a>
-<button type="button" style="height: 36px; padding: 0 14px; border: 0; border-radius: 4px; background: #284b5c; color: #ffffff; font: inherit; font-weight: 500">Save particulars</button>
+<button type="button" style="height: 36px; padding: 0 14px; border: 0; border-radius: 4px; background: #284b5c; color: #ffffff; font: inherit; font-weight: 500">Save details</button>
 </div>
 </div>
 </div>

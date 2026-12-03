@@ -22,8 +22,8 @@ async function discard(page: Page, action: () => Promise<unknown>, accept: boole
 test('creation forms preserve meaningful edits until a confirmed discard', async ({ page }) => {
   await login(page);
   await page.goto('/templates');
-  await page.getByRole('button', { name: 'New paragraph', exact: true }).click();
-  const clause = page.getByRole('dialog', { name: 'New paragraph', exact: true });
+  await page.getByRole('button', { name: 'New wording', exact: true }).click();
+  const clause = page.getByRole('dialog', { name: 'New wording', exact: true });
   await clause.getByLabel('Description', { exact: true }).fill('Unsaved description only');
   await discard(
     page,
@@ -48,7 +48,7 @@ test('creation forms preserve meaningful edits until a confirmed discard', async
     true,
   );
   await expect(clause).toHaveCount(0);
-  await page.getByRole('button', { name: /^Layouts/ }).click();
+  await page.getByRole('tab', { name: 'Layouts', exact: true }).click();
   await page.getByRole('button', { name: 'New layout', exact: true }).click();
   const assembly = page.getByRole('dialog', { name: 'New layout', exact: true });
   await assembly.getByLabel('Description', { exact: true }).fill('Unsaved assembly description');
@@ -136,15 +136,24 @@ test('larger text scales template controls and keeps the desktop page within its
     clause.versions.some((version) => version.status === 'Draft' || version.status === 'Returned'),
   );
   test.skip(!editable, 'This preference check needs an existing editable clause.');
+  // Text size is the shared Dropdown (a combobox button), and a preference saves when it changes.
+  const SIZES = { default: 'Default', large: 'Large', larger: 'Larger' } as const;
+  type Size = keyof typeof SIZES;
+  const chosenSize = async (): Promise<Size> => {
+    const label = await page
+      .getByRole('combobox', { name: 'Text size', exact: true })
+      .locator('.dd-label')
+      .innerText();
+    return (Object.keys(SIZES) as Size[]).find((key) => SIZES[key] === label.trim()) ?? 'default';
+  };
   await page.goto('/settings');
-  const original = await page
-    .getByRole('combobox', { name: 'Text size', exact: true })
-    .inputValue();
-  async function setSize(value: string) {
+  const original = await chosenSize();
+  async function setSize(value: Size) {
     await page.goto('/settings');
-    await page.getByRole('combobox', { name: 'Text size', exact: true }).selectOption(value);
-    await page.getByRole('button', { name: 'Save preferences', exact: true }).click();
-    await expect(page.getByRole('status')).toHaveText('Preferences saved');
+    if ((await chosenSize()) === value) return;
+    await page.getByRole('combobox', { name: 'Text size', exact: true }).click();
+    await page.getByRole('option', { name: SIZES[value], exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Preferences saved' })).toBeVisible();
   }
   async function openEditor() {
     await page.goto('/templates/clauses/' + editable!.id);

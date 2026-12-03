@@ -3,7 +3,7 @@ import { issueFields, plainIssue, type IssueField } from '../src/components/reso
 
 const missing = (label: string, fieldId: string, unit: string) => ({
   message: `No value is recorded for ${label}. Complete the source record.`,
-  location: `clause "Paragraph" › field "${label}"`,
+  location: `wording "Paragraph" › field "${label}"`,
   severity: 'error' as const,
   fieldId,
   unit,

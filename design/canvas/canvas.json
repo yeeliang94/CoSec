@@ -30,7 +30,7 @@
       "y": 2300,
       "text": "Annual returns",
       "kind": "title1",
-      "maxW": 19760
+      "maxW": 21200
     },
     "co": {
       "x": 0,
@@ -100,8 +100,8 @@
     "CompanyDetails.dc.html": {
       "x": 288,
       "y": 270,
-      "w": 320,
-      "h": 420,
+      "w": 1176,
+      "h": 280,
       "title": "Company details panel (shared)"
     },
     "ResolutionPreview.dc.html": {
@@ -473,7 +473,7 @@
       "y": 7800,
       "w": 1440,
       "h": 900,
-      "title": "Settings: edit access"
+      "title": "Settings: edit user"
     },
     "AuditLog.dc.html": {
       "x": 3040,
@@ -936,6 +936,49 @@
       "w": 1440,
       "h": 900,
       "title": "Correct a charge"
+    },
+    "CompanyOpeningReviewNoSource.dc.html": {
+      "x": 48240,
+      "y": 3900,
+      "w": 1440,
+      "h": 900,
+      "title": "Company: Review opening record, no source document",
+      "expand": "fill"
+    },
+    "CompanyEditDetailsFromNewCompany.dc.html": {
+      "x": 49760,
+      "y": 3900,
+      "w": 1440,
+      "h": 900,
+      "title": "Company particulars drawer, details from New company"
+    },
+    "AnnualReturnDesignation.dc.html": {
+      "x": 19760,
+      "y": 2600,
+      "w": 1440,
+      "h": 900,
+      "title": "Annual return: record designation drawer"
+    },
+    "PageNotFound.dc.html": {
+      "x": 10128,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Page not found"
+    },
+    "DirectorListUpdate.dc.html": {
+      "x": 22800,
+      "y": 1300,
+      "w": 1440,
+      "h": 900,
+      "title": "Update director list drawer"
+    },
+    "CompanyShareSearchPending.dc.html": {
+      "x": 51280,
+      "y": 3900,
+      "w": 1440,
+      "h": 900,
+      "title": "Holder search, waiting for current results"
     }
   },
   "order": [
@@ -947,6 +990,7 @@
     "SignIn.dc.html",
     "PageError.dc.html",
     "RecordUnavailable.dc.html",
+    "PageNotFound.dc.html",
     "ConfirmDiscard.dc.html",
     "ResolutionsEmpty.dc.html",
     "NewResolution.dc.html",
@@ -955,6 +999,7 @@
     "ResolutionAnswers.dc.html",
     "ResolutionSigners.dc.html",
     "ResolutionFinish.dc.html",
+    "DirectorListUpdate.dc.html",
     "ResolutionReview.dc.html",
     "ResolutionHistory.dc.html",
     "ConfirmComplete.dc.html",
@@ -977,6 +1022,7 @@
     "AnnualReturnCertificate.dc.html",
     "AnnualReturnCheck.dc.html",
     "AnnualReturnMemberFix.dc.html",
+    "AnnualReturnDesignation.dc.html",
     "Companies.dc.html",
     "NewCompany.dc.html",
     "NewCompanyBusiness.dc.html",
@@ -984,11 +1030,14 @@
     "NewCompanyReview.dc.html",
     "CompanyOverview.dc.html",
     "CompanyOpeningReview.dc.html",
+    "CompanyOpeningReviewNoSource.dc.html",
     "CompanyEditDetails.dc.html",
+    "CompanyEditDetailsFromNewCompany.dc.html",
     "CompanyPeople.dc.html",
     "CompanyAddPerson.dc.html",
     "CompanyShares.dc.html",
     "CompanyShareEntry.dc.html",
+    "CompanyShareSearchPending.dc.html",
     "CompanyCharges.dc.html",
     "CompanyAnnualReturns.dc.html",
     "CompanyResolutions.dc.html",

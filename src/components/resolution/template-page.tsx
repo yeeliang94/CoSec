@@ -12,7 +12,7 @@ import type {
 import type { ConvertIssue } from '@/components/template-editor/convert';
 import { plainText } from '@/components/template-editor/convert';
 import { confirmAction } from '@/components/edit-guard';
-import { Empty, formatDate, Icon } from '@/components/workspace';
+import { formatDate } from '@/components/workspace';
 import {
   ApiError,
   download,
@@ -27,7 +27,7 @@ import {
   type Issue,
 } from './api';
 import { DocumentPreview } from './document-preview';
-import { TabPanel, Tabs } from '@/components/tabs';
+import { Empty, ErrorList, type ErrorItem, Icon, TabPanel, Tabs } from '@/components/ui';
 
 type Kind = 'clause' | 'assembly';
 type Template<K extends Kind> = K extends 'clause' ? ClauseWithVersions : AssemblyWithVersions;
@@ -60,6 +60,7 @@ export function useTemplateVersion<K extends Kind>(kind: K, id: string) {
     otherClauses: ClauseWithVersions[];
   } | null>(null);
   const [error, setError] = useState('');
+  const [unavailable, setUnavailable] = useState(false);
   const [loading, setLoading] = useState(true);
   /** Increments when content is reloaded from the server, so editors remount. */
   const [generation, setGeneration] = useState(0);
@@ -79,6 +80,7 @@ export function useTemplateVersion<K extends Kind>(kind: K, id: string) {
       const current = () => ticket === loadTicket.current;
       setLoading(true);
       setError('');
+      setUnavailable(false);
       try {
         const listUrl = base(kind) + '?includeHidden=true';
         const [list, types, definitions, clauses] = await Promise.all([
@@ -118,7 +120,9 @@ export function useTemplateVersion<K extends Kind>(kind: K, id: string) {
         });
         setGeneration((n) => n + 1);
       } catch (e) {
-        if (current()) setError(errorText(e));
+        if (!current()) return;
+        setError(errorText(e));
+        setUnavailable(e instanceof ApiError && (e.status === 404 || e.status === 403));
       } finally {
         if (current()) setLoading(false);
       }
@@ -185,6 +189,7 @@ export function useTemplateVersion<K extends Kind>(kind: K, id: string) {
   return {
     state,
     error,
+    unavailable,
     loading,
     generation,
     reload: () => load(state?.version.id ?? versionId),
@@ -429,78 +434,104 @@ export function goToVersionField(location: string) {
   return Boolean(field);
 }
 
-/** Validation issues; each navigates to its location when possible. */
+/**
+ * A location read as a short trail ("Directors' written resolution wording, paragraph 3"). The
+ * first part names the wording or layout being edited, which is the page itself, so it is left out.
+ */
+export function issuePlace(location: string) {
+  return location
+    .split(' › ')
+    .flatMap((part, index) => {
+      const named = /^([a-z ]+?) "([^"]+)"$/.exec(part.trim());
+      if (!named) return [part.trim()];
+      const [, kind, name] = named;
+      if (index === 0 && (kind === 'wording' || kind === 'layout')) return [];
+      if (kind === 'document type') return [`${name} wording`];
+      if (kind === 'field') return [`question ${name}`];
+      return [`${kind} ${name}`];
+    })
+    .filter(Boolean)
+    .join(', ');
+}
+
+/**
+ * The page's problems plus any the server added when a submit was refused (missing source or
+ * effective date, for example). A refused submit opens the list; the next edit clears the extras.
+ */
+export function useSubmitIssues(pageIssues: Issue[]) {
+  const [extra, setExtra] = useState<Issue[]>([]);
+  const [openKey, setOpenKey] = useState(0);
+  const seen = new Set(pageIssues.map((i) => `${i.location}|${i.message}`));
+  return {
+    issues: [...pageIssues, ...extra.filter((i) => !seen.has(`${i.location}|${i.message}`))],
+    openKey,
+    onIssues: (issues: Issue[]) => {
+      setExtra(issues);
+      setOpenKey((n) => n + 1);
+    },
+    clear: () => setExtra((current) => (current.length ? [] : current)),
+  };
+}
+
+/**
+ * Problems in this version, as a count ("2 to fix") that opens the list; each row goes to its place
+ * when it can. `openKey` changing (a failed submit) opens the list and brings it into view.
+ */
 export function IssueList({
   issues,
   converter,
   onNavigate,
-  title = 'Validation',
+  title = 'Problems to fix',
+  openKey = 0,
 }: {
   issues: Issue[];
   converter: { wording: string; name: string; issue: ConvertIssue }[];
   onNavigate: (target: { wording?: string; block?: number; location: string }) => void;
   title?: string;
+  openKey?: number;
 }) {
-  if (!issues.length && !converter.length) return null;
   const errors = issues.filter((i) => i.severity !== 'warning');
   const warnings = issues.filter((i) => i.severity === 'warning');
   const blocking = errors.length + converter.length;
+  const counts = [
+    blocking ? `${blocking} to fix` : '',
+    warnings.length ? `${warnings.length} to check` : '',
+  ].filter(Boolean);
+  const items: ErrorItem[] = [
+    ...converter.map((item, i) => ({
+      key: 'c' + i,
+      text: item.issue.message.replace(/\.$/, ''),
+      place: `${item.name} wording, paragraph ${item.issue.blockIndex + 1}, not saved until removed`,
+      onSelect: () =>
+        onNavigate({ wording: item.wording, block: item.issue.blockIndex, location: item.name }),
+    })),
+    ...[...errors, ...warnings].map((issue, i) => {
+      const block = /paragraph (\d+)/.exec(issue.location);
+      const place = issuePlace(issue.location);
+      const check = issue.severity === 'warning' ? 'Check: ' : '';
+      return {
+        key: 'i' + i,
+        text: check + (place ? issue.message.replace(/\.$/, '') : issue.message),
+        place: place || undefined,
+        muted: issue.severity === 'warning',
+        onSelect: () =>
+          onNavigate({
+            block: block ? Number(block[1]) - 1 : undefined,
+            location: issue.location,
+          }),
+      };
+    }),
+  ];
   return (
-    <details
-      className={'tb-issues' + (blocking ? ' blocking' : '')}
-      role="region"
-      aria-label={title}
+    <ErrorList
+      className="tb-issues"
+      items={items}
+      summary={counts.join(', ')}
+      blocking={blocking > 0}
+      label={title}
       open={converter.length > 0}
-    >
-      <summary>
-        <Icon kind="warning" />
-        {blocking ? `${blocking} to fix` : 'No blocking issues'}
-        {warnings.length ? `, ${warnings.length} to check` : ''}
-      </summary>
-      <ul>
-        {converter.map((item, i) => (
-          <li key={'c' + i}>
-            <button
-              type="button"
-              className="text-button"
-              onClick={() =>
-                onNavigate({
-                  wording: item.wording,
-                  block: item.issue.blockIndex,
-                  location: item.name,
-                })
-              }
-            >
-              {item.issue.message}
-            </button>
-            <span className="metadata">
-              , {item.name}, block {item.issue.blockIndex + 1}, not saved until removed
-            </span>
-          </li>
-        ))}
-        {[...errors, ...warnings].map((issue, i) => {
-          const block = /block (\d+)/.exec(issue.location);
-          return (
-            <li key={i} className={issue.severity === 'warning' ? 'muted' : undefined}>
-              <button
-                type="button"
-                className="text-button"
-                onClick={() =>
-                  onNavigate({
-                    block: block ? Number(block[1]) - 1 : undefined,
-                    location: issue.location,
-                  })
-                }
-              >
-                {issue.severity === 'warning' ? 'Check: ' : ''}
-                {issue.message}
-              </button>
-              {issue.location ? <span className="metadata">, {issue.location}</span> : null}
-            </li>
-          );
-        })}
-      </ul>
-    </details>
+      openKey={openKey}
+    />
   );
 }
 

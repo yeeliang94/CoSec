@@ -1,13 +1,27 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   SIGNER_ROLE_LABELS,
   type DocumentGeneration,
   type GenerationRecord,
 } from '@/domain/resolution/model';
 import { hasUnsavedEdits } from '@/components/edit-guard';
-import { Empty, formatDate, useWorkspace } from '@/components/workspace';
-import { getJson, newRequestId, postJson } from './api';
+import { formatDate, formatDay, useWorkspace } from '@/components/workspace';
+import {
+  Disclosure,
+  Drawer,
+  Dropdown,
+  Empty,
+  Facts,
+  Field,
+  Hint,
+  Message,
+  RowMenu,
+  SectionHead,
+  type Fact,
+} from '@/components/ui';
+import { documentTitle } from '@/domain/resolution/history';
+import { getJson, newRequestId, postJson, type ClausesResponse } from './api';
 import type { CaseApi } from './case-workspace';
 import { ActionFeedback, useAction } from './use-action';
 
@@ -63,434 +77,554 @@ export function CaseDocuments({ api }: { api: CaseApi }) {
   for (const generation of [...generations].sort((a, b) => a.createdAt.localeCompare(b.createdAt)))
     families.set(generation.familyId, [...(families.get(generation.familyId) ?? []), generation]);
   const familyTitle = (id: string) =>
-    item.families.find((f) => f.id === id)?.title || 'Resolution document';
+    documentTitle(item.families.find((f) => f.id === id)?.title || 'Resolution document');
+
+  const run = async () => {
+    if (!item.selection) return;
+    // The server uses saved answers, so wait for anything still being saved.
+    if (hasUnsavedEdits()) {
+      generate.setError('Wait for your changes to save, then try again.');
+      return;
+    }
+    const target = `${item.revision}:${item.selection.revision}:${familyId}`;
+    if (!requestId.current || requestFor.current !== target) {
+      requestId.current = newRequestId();
+      requestFor.current = target;
+    }
+    const created = await generate.run(() =>
+      postJson<DocumentGeneration>('/api/document-generations', {
+        requestId: requestId.current,
+        caseId: item.id,
+        expectedCaseRevision: item.revision,
+        selectionRevision: item.selection!.revision,
+        ...(familyId ? { familyId } : {}),
+      }),
+    );
+    // Keep the id only when the outcome is unknown (network failure or an unreadable server
+    // reply), where the request may have landed. A coded rejection is final.
+    const code = generate.lastCode.current;
+    if (created || (code && code !== 'ERROR')) requestId.current = '';
+    if (created) {
+      generate.setStatus(created.status === 'Ready' ? 'Word document ready' : '');
+      if (created.status === 'Failed') generate.setError(created.failure || 'Generation failed.');
+      await api.reload();
+    }
+  };
+  const why = !item.selection
+    ? 'Choose the wording first'
+    : pending
+      ? 'Wait for the document being made'
+      : '';
+  const generateLabel = generate.pending
+    ? 'Generating…'
+    : families.size
+      ? 'Generate new version'
+      : 'Generate Word document';
 
   return (
-    <section aria-labelledby="case-documents">
-      <h2 id="case-documents">Word document</h2>
-      {canGenerate ? (
-        <form
-          className="generate-form"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            if (!item.selection) return;
-            // The server uses saved answers, so wait for anything still being saved.
-            if (hasUnsavedEdits()) {
-              generate.setError('Wait for your changes to save, then try again.');
-              return;
-            }
-            const target = `${item.revision}:${item.selection.revision}:${familyId}`;
-            if (!requestId.current || requestFor.current !== target) {
-              requestId.current = newRequestId();
-              requestFor.current = target;
-            }
-            const created = await generate.run(
-              () =>
-                postJson<DocumentGeneration>('/api/document-generations', {
-                  requestId: requestId.current,
-                  caseId: item.id,
-                  expectedCaseRevision: item.revision,
-                  selectionRevision: item.selection!.revision,
-                  ...(familyId ? { familyId } : {}),
-                }),
-              'Generation started',
-            );
-            // Keep the id only when the outcome is unknown (network failure or an unreadable
-            // server reply), where the request may have landed. A coded rejection is final.
-            const code = generate.lastCode.current;
-            if (created || (code && code !== 'ERROR')) requestId.current = '';
-            if (created) {
-              generate.setStatus(
-                created.status === 'Ready'
-                  ? 'Word document ready'
-                  : created.status === 'Failed'
-                    ? ''
-                    : 'Generating the Word document…',
-              );
-              if (created.status === 'Failed')
-                generate.setError(created.failure || 'Generation failed.');
-              await api.reload();
-            }
-          }}
-        >
-          {families.size ? (
-            <label>
-              Generate as
-              <select
-                value={familyId}
-                onChange={(event) => {
-                  setFamilyId(event.target.value);
-                  requestId.current = '';
-                }}
+    <section className="sec" aria-labelledby="case-documents">
+      <SectionHead
+        id="case-documents"
+        title="Word document"
+        action={
+          canGenerate ? (
+            <Hint text={why} disabled={!why}>
+              <button
+                type="button"
+                className="link"
+                disabled={generate.pending || Boolean(why)}
+                onClick={() => void run()}
               >
-                <option value="">A new document</option>
-                {[...families.keys()].map((id) => (
-                  <option key={id} value={id}>
-                    New version of {familyTitle(id)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-          <div className="actions">
-            <button disabled={generate.pending || !item.selection || pending}>
-              {generate.pending ? 'Generating…' : 'Generate Word document'}
-            </button>
-            {!item.selection ? (
-              <span className="metadata">Choose the wording before generating the document.</span>
-            ) : null}
-            {polling ? <span className="metadata">Waiting for the document to finish…</span> : null}
-          </div>
-          <ActionFeedback
-            error={generate.error}
-            status={generate.status}
-            conflict={generate.conflict}
-            onReload={() => void api.reload()}
-          />
-        </form>
+                {generateLabel}
+              </button>
+            </Hint>
+          ) : undefined
+        }
+      />
+      <ActionFeedback
+        error={generate.error}
+        status={generate.status}
+        conflict={generate.conflict}
+        onReload={() => void api.reload()}
+      />
+      {polling ? (
+        <p className="muted" role="status">
+          Making the Word document…
+        </p>
+      ) : null}
+      {canGenerate && families.size ? (
+        <div className="form">
+          <Field label="Generate as">
+            <Dropdown
+              value={familyId}
+              onChange={(value) => {
+                setFamilyId(value);
+                requestId.current = '';
+              }}
+              options={[
+                { value: '', label: 'A new document' },
+                ...[...families.keys()].map((id) => ({
+                  value: id,
+                  label: `New version of ${familyTitle(id)}`,
+                })),
+              ]}
+            />
+          </Field>
+        </div>
       ) : null}
       {families.size ? (
         [...families.entries()].map(([id, list]) => (
-          <section key={id} className="family" aria-label={familyTitle(id)}>
-            <h3>{familyTitle(id)}</h3>
-            <ol className="list-plain generation-list" reversed>
-              {[...list].reverse().map((generation) => (
-                <Generation
-                  key={generation.id}
-                  generation={generation}
-                  number={list.indexOf(generation) + 1}
-                  records={records.filter((r) => r.generationId === generation.id)}
-                  onChanged={api.reload}
-                  companyId={item.companyId}
-                />
-              ))}
-            </ol>
-          </section>
+          <Family
+            key={id}
+            title={families.size > 1 ? familyTitle(id) : ''}
+            list={list}
+            records={records}
+            api={api}
+          />
         ))
       ) : (
-        <Empty>No documents generated yet</Empty>
+        <Empty>No Word document yet</Empty>
       )}
     </section>
   );
 }
 
-function Generation({
+/** One document's versions: a table, then the latest version's details. */
+function Family({
+  title,
+  list,
+  records,
+  api,
+}: {
+  title: string;
+  list: DocumentGeneration[];
+  records: GenerationRecord[];
+  api: CaseApi;
+}) {
+  const { data } = useWorkspace();
+  const [open, setOpen] = useState<{ id: string; mode: 'review' | 'execution' } | null>(null);
+  if (!data) return null;
+  const name = (id: string) => data.users.find((u) => u.id === id)?.name || id;
+  const caps = data.actor.capabilities;
+  const newestFirst = [...list].reverse();
+  const numberOf = (generation: DocumentGeneration) => list.indexOf(generation) + 1;
+  const opened = open ? list.find((g) => g.id === open.id) : undefined;
+  const latest = newestFirst[0];
+  return (
+    <div className="case-family" aria-label={title || undefined}>
+      {title ? <h3 className="case-family-title">{title}</h3> : null}
+      <table className="t version-table">
+        <thead>
+          <tr>
+            <th>Version</th>
+            <th>Made</th>
+            <th>Review</th>
+            <th>
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {newestFirst.map((generation) => {
+            const number = numberOf(generation);
+            const own = records.filter((r) => r.generationId === generation.id);
+            const lastReview = own.filter((r) => r.kind === 'review').at(-1);
+            const ready = generation.status === 'Ready';
+            const canReview =
+              ready && caps.includes('review_pack') && data.actor.id !== generation.createdBy;
+            // Matches the server: any of these may record a signed copy.
+            const canRecord =
+              ready &&
+              caps.some((cap) =>
+                ['generate_documents', 'prepare_job', 'review_pack'].includes(cap),
+              );
+            const items = [
+              ...(canReview
+                ? [
+                    {
+                      label: `Review version ${number}`,
+                      onSelect: () => setOpen({ id: generation.id, mode: 'review' }),
+                    },
+                  ]
+                : []),
+              ...(canRecord
+                ? [
+                    {
+                      label: 'Record signed copy',
+                      onSelect: () => setOpen({ id: generation.id, mode: 'execution' }),
+                    },
+                  ]
+                : []),
+            ];
+            return (
+              <tr key={generation.id}>
+                <td>
+                  {ready ? (
+                    <Hint text="Download the Word file">
+                      <a
+                        className="version-download"
+                        href={`/api/document-generations/${generation.id}/download`}
+                        download
+                      >
+                        Version {number}
+                      </a>
+                    </Hint>
+                  ) : (
+                    `Version ${number}`
+                  )}
+                </td>
+                <td>{formatDay(generation.createdAt)}</td>
+                <td className={generation.status === 'Failed' ? 'danger' : undefined}>
+                  {generation.status === 'Failed'
+                    ? 'Failed'
+                    : generation.status === 'Pending'
+                      ? 'Being made'
+                      : lastReview?.kind === 'review'
+                        ? `${lastReview.decision === 'Approved' ? 'Approved' : 'Returned'} by ${name(lastReview.actorId)}`
+                        : 'Not reviewed'}
+                </td>
+                <td className="ctl">
+                  {items.length ? <RowMenu name={`version ${number}`} items={items} /> : null}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {latest.failure ? <Message kind="failure">{latest.failure}</Message> : null}
+      <VersionDetails
+        generation={latest}
+        number={numberOf(latest)}
+        records={records.filter((r) => r.generationId === latest.id)}
+        clauses={api.ui.clauses}
+      />
+      {opened && open?.mode === 'review' ? (
+        <ReviewVersion
+          generation={opened}
+          number={numberOf(opened)}
+          onClose={() => setOpen(null)}
+          onChanged={api.reload}
+        />
+      ) : null}
+      {opened && open?.mode === 'execution' ? (
+        <RecordSignedCopy
+          generation={opened}
+          number={numberOf(opened)}
+          companyId={api.detail.case.companyId}
+          onClose={() => setOpen(null)}
+          onChanged={api.reload}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/** Version facts in words; the identifiers behind them sit under Technical details. */
+function VersionDetails({
   generation,
   number,
   records,
-  onChanged,
-  companyId,
+  clauses,
 }: {
   generation: DocumentGeneration;
   number: number;
   records: GenerationRecord[];
+  clauses: ClausesResponse | null;
+}) {
+  const { data } = useWorkspace();
+  const [detail, setDetail] = useState<DocumentGeneration | null>(null);
+  if (!data) return null;
+  const name = (id: string) => data.users.find((u) => u.id === id)?.name || id;
+  const people = [
+    ...(generation.snapshot?.directors ?? []),
+    ...(generation.snapshot?.members ?? []),
+    ...(generation.snapshot?.companyPeople ?? []),
+    ...(generation.snapshot?.proposedPeople ?? []),
+  ];
+  const personName = (id: string) => people.find((p) => p.id === id)?.name || 'Signer';
+  const wording = generation.clauseVersionIds.map((versionId, index) => {
+    const known = clauses?.available.clauses.find((c) => c.clauseVersionId === versionId);
+    if (known) return `${known.name}, version ${known.version}`;
+    const key = generation.clauses?.[index]?.key;
+    return clauses?.form?.clauses.find((c) => c.key === key)?.clauseName || 'Wording';
+  });
+  const layout = clauses?.available.assemblies.find(
+    (a) => a.assemblyVersionId === generation.assemblyVersionId,
+  );
+  const outputType = clauses?.outputTypes.find((t) => t.id === generation.outputTypeId);
+  const signers = (generation.executionRequirements ?? []).map((r) => personName(r.personId));
+  const facts: Fact[] = [
+    { label: 'Wording', value: wording.join('; ') || 'None', wrap: true },
+    {
+      label: 'Layout',
+      value: layout ? `${layout.name}, version ${layout.version}` : outputType?.name || '',
+      wrap: true,
+    },
+  ];
+  const more: Fact[] = [
+    { label: 'Answers as at', value: formatDate(generation.createdAt) },
+    { label: 'Made by', value: name(generation.createdBy) },
+    { label: 'Records as at', value: formatDay(generation.snapshot?.asAt) },
+    ...(signers.length ? [{ label: 'Signers', value: joinNames(signers) }] : []),
+  ];
+  const history: (Fact | null)[] = records.map((record) =>
+    record.kind === 'review'
+      ? {
+          label: record.decision === 'Approved' ? 'Approved' : 'Returned',
+          value: `${name(record.actorId)}, ${formatDay(record.at)}${record.reason ? `: ${record.reason}` : ''}`,
+        }
+      : record.kind === 'execution'
+        ? {
+            label: 'Signed',
+            value: `${personName(record.signerPersonId)} (${record.signerRole ? SIGNER_ROLE_LABELS[record.signerRole] : record.capacity}), ${formatDay(record.signedDate)}`,
+          }
+        : null,
+  );
+  const technical: Fact[] = [
+    { label: 'Fingerprint', value: generation.sha256 ? generation.sha256.slice(0, 12) : '' },
+    { label: 'Selection', value: `Revision ${generation.selectionRevision}` },
+    { label: 'Document type', value: outputType?.name || 'Document' },
+    { label: 'Layout version', value: generation.assemblyVersionId },
+    ...generation.clauseVersionIds.map((id, index) => ({
+      label: `Wording version ${index + 1}`,
+      value: id,
+    })),
+  ];
+  // One column, so no second column line runs beside the version table's own (Grouping 6).
+  return (
+    <Disclosure
+      summary={`Version ${number} details`}
+      onToggle={(isOpen) => {
+        if (isOpen && !detail)
+          void getJson<DocumentGeneration | { generation: DocumentGeneration }>(
+            `/api/document-generations/${generation.id}`,
+          )
+            .then((value) =>
+              setDetail('generation' in value ? value.generation : (value as DocumentGeneration)),
+            )
+            .catch(() => undefined);
+      }}
+    >
+      <div className="version-details">
+        {detail?.resolved?.containsSamples ? (
+          <Message kind="blocker">Contains labelled sample values</Message>
+        ) : null}
+        <Facts columns={1} items={facts} />
+        <Facts columns={1} items={more} />
+        {history.some(Boolean) ? (
+          <Facts columns={1} items={history.filter((f): f is Fact => f !== null)} />
+        ) : null}
+        <Disclosure summary="Technical details">
+          <Facts columns={1} items={technical} />
+        </Disclosure>
+      </div>
+    </Disclosure>
+  );
+}
+
+const joinNames = (names: string[]) =>
+  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+
+function ReviewVersion({
+  generation,
+  number,
+  onClose,
+  onChanged,
+}: {
+  generation: DocumentGeneration;
+  number: number;
+  onClose: () => void;
   onChanged: () => Promise<void>;
+}) {
+  const action = useAction();
+  const formId = `review-version-${useId()}`;
+  const [decision, setDecision] = useState<'Approved' | 'Returned'>('Approved');
+  const [reason, setReason] = useState('');
+  const blocked = decision === 'Returned' && !reason.trim();
+  return (
+    <Drawer
+      title={`Review version ${number}`}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <Hint text="Enter a reason first" disabled={!blocked}>
+            <button className="primary" form={formId} disabled={action.pending || blocked}>
+              {decision === 'Approved' ? `Approve version ${number}` : `Return version ${number}`}
+            </button>
+          </Hint>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        className="form"
+        data-dirty={reason ? 'true' : 'false'}
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const ok = await action.run(() =>
+            postJson(`/api/document-generations/${generation.id}`, {
+              requestId: newRequestId(),
+              action: 'review',
+              decision,
+              reason: reason.trim(),
+            }),
+          );
+          if (ok) {
+            onClose();
+            await onChanged();
+          }
+        }}
+      >
+        <ActionFeedback error={action.error} status="" />
+        <fieldset className="choices">
+          <legend>Decision</legend>
+          <label className="check">
+            <input
+              type="radio"
+              name={'decision-' + generation.id}
+              checked={decision === 'Approved'}
+              onChange={() => setDecision('Approved')}
+            />
+            <span>Approve</span>
+          </label>
+          <label className="check">
+            <input
+              type="radio"
+              name={'decision-' + generation.id}
+              checked={decision === 'Returned'}
+              onChange={() => setDecision('Returned')}
+            />
+            <span>Return for changes</span>
+          </label>
+        </fieldset>
+        <Field label={decision === 'Returned' ? 'Reason' : 'Note'}>
+          <textarea
+            value={reason}
+            required={decision === 'Returned'}
+            onChange={(event) => setReason(event.target.value)}
+          />
+        </Field>
+      </form>
+    </Drawer>
+  );
+}
+
+function RecordSignedCopy({
+  generation,
+  number,
+  companyId,
+  onClose,
+  onChanged,
+}: {
+  generation: DocumentGeneration;
+  number: number;
   companyId: string;
+  onClose: () => void;
+  onChanged: () => Promise<void>;
 }) {
   const { data } = useWorkspace();
   const action = useAction();
-  const [mode, setMode] = useState<'' | 'review' | 'execution'>('');
-  const [decision, setDecision] = useState<'Approved' | 'Returned'>('Approved');
-  const [reason, setReason] = useState('');
+  const formId = `signed-copy-${useId()}`;
   const [signer, setSigner] = useState('');
   const [capacity, setCapacity] = useState('');
   const [signedDate, setSignedDate] = useState('');
   const [evidenceId, setEvidenceId] = useState('');
-  const [detail, setDetail] = useState<DocumentGeneration | null>(null);
   if (!data) return null;
-  const name = (id: string) => data.users.find((u) => u.id === id)?.name || id;
-  const reviews = records.filter((r) => r.kind === 'review');
-  const executions = records.filter((r) => r.kind === 'execution');
-  const lastReview = reviews.at(-1);
-  const caps = data.actor.capabilities;
-  const canReview =
-    generation.status === 'Ready' &&
-    caps.includes('review_pack') &&
-    data.actor.id !== generation.createdBy;
-  // Matches the server: any of these may record a signed copy.
-  const canRecord =
-    generation.status === 'Ready' &&
-    caps.some((cap) => ['generate_documents', 'prepare_job', 'review_pack'].includes(cap));
   const people = [
     ...(generation.snapshot?.directors ?? []),
     ...(generation.snapshot?.members ?? []),
     ...(generation.snapshot?.companyPeople ?? []),
   ];
+  const personName = (id: string) => people.find((p) => p.id === id)?.name || 'Signer';
   const requirements = generation.executionRequirements ?? [];
   const selectedSigner = requirements.find((r) => `${r.role}:${r.personId}` === signer);
-  const personName = (id: string) => people.find((p) => p.id === id)?.name || 'Signer';
-  const evidence = data.documents.filter((d) => d.companyId === companyId);
-  const post = (body: Record<string, unknown>, done: string) =>
-    action
-      .run(
-        () =>
-          postJson(`/api/document-generations/${generation.id}`, {
-            requestId: newRequestId(),
-            ...body,
-          }),
-        done,
-      )
-      .then(async (ok) => {
-        if (ok) {
-          setMode('');
-          await onChanged();
-        }
-      });
+  // A signed copy is an uploaded file of this company: never a generated Word file (the server
+  // refuses this version's own draft, and other resolutions' drafts are not its signed copy).
+  const evidence = data.documents
+    .filter((d) => d.companyId === companyId && !d.generationId)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const dirty = Boolean(signer || capacity || signedDate || evidenceId);
   return (
-    <li className="generation">
-      <div className="generation-row">
-        <div>
-          <strong>Version {number}</strong>{' '}
-          <span
-            className={
-              generation.status === 'Failed'
-                ? 'danger'
-                : generation.status === 'Ready'
-                  ? undefined
-                  : 'muted'
-            }
-          >
-            , {generation.status}
-          </span>
-          {lastReview?.kind === 'review' ? (
-            <span className={lastReview.decision === 'Approved' ? 'success' : 'danger'}>
-              , {lastReview.decision === 'Approved' ? 'Approved' : 'Returned'} by{' '}
-              {name(lastReview.actorId)}
-            </span>
-          ) : generation.status === 'Ready' ? (
-            <span className="muted">, not reviewed</span>
-          ) : null}
-          {generation.failure ? <p className="danger">{generation.failure}</p> : null}
-        </div>
-        <div className="actions">
-          {generation.status === 'Ready' ? (
-            <a
-              className="button"
-              href={`/api/document-generations/${generation.id}/download`}
-              download
-            >
-              Download version {number}
-            </a>
-          ) : null}
-          {canReview && !mode ? (
-            <button type="button" onClick={() => setMode('review')}>
-              Review version {number}
-            </button>
-          ) : null}
-          {canRecord && !mode ? (
-            <button type="button" className="quiet" onClick={() => setMode('execution')}>
-              Record signed copy
-            </button>
-          ) : null}
-        </div>
-      </div>
-      <ActionFeedback error={action.error} status={action.status} />
-      {mode === 'review' ? (
-        <form
-          className="confirmation form-stack"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void post(
-              { action: 'review', decision, reason: reason.trim() },
-              `Version ${number} ${decision === 'Approved' ? 'approved' : 'returned'}`,
-            );
-          }}
-        >
-          <p>
-            Your decision applies only to version {number} (SHA-256{' '}
-            {generation.sha256?.slice(0, 12)}). A later version needs its own review.
-          </p>
-          <fieldset>
-            <legend>Decision</legend>
-            <label className="inline">
-              <input
-                type="radio"
-                name={'decision-' + generation.id}
-                checked={decision === 'Approved'}
-                onChange={() => setDecision('Approved')}
-              />
-              Approve
-            </label>
-            <label className="inline">
-              <input
-                type="radio"
-                name={'decision-' + generation.id}
-                checked={decision === 'Returned'}
-                onChange={() => setDecision('Returned')}
-              />
-              Return for changes
-            </label>
-          </fieldset>
-          <label>
-            {decision === 'Returned' ? 'Reason' : 'Note'}
-            <textarea
-              value={reason}
-              required={decision === 'Returned'}
-              onChange={(event) => setReason(event.target.value)}
-            />
-          </label>
-          <div className="actions">
-            <button
-              className="primary"
-              disabled={action.pending || (decision === 'Returned' && !reason.trim())}
-            >
-              {decision === 'Approved' ? `Approve version ${number}` : `Return version ${number}`}
-            </button>
-            <button type="button" onClick={() => setMode('')}>
-              Cancel
-            </button>
-          </div>
-        </form>
-      ) : null}
-      {mode === 'execution' ? (
-        <form
-          className="confirmation form-grid"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void post(
-              {
-                action: 'record_execution',
-                signerPersonId: selectedSigner?.personId,
-                signerRole: selectedSigner?.role,
-                capacity: capacity.trim(),
-                signedDate,
-                evidenceId,
-              },
-              `Signed copy recorded against version ${number}`,
-            );
-          }}
-        >
-          <p className="full">
-            Record a signature against version {number} exactly. Upload the signed copy as company
-            evidence first.
-          </p>
-          <label>
-            Signer
-            <select
-              required
-              value={signer}
-              onChange={(event) => {
-                setSigner(event.target.value);
-                const selected = requirements.find(
-                  (r) => `${r.role}:${r.personId}` === event.target.value,
-                );
-                setCapacity(selected ? SIGNER_ROLE_LABELS[selected.role] : '');
-              }}
-            >
-              <option value="">Select…</option>
-              {requirements.map(({ personId, role }) => (
-                <option key={`${role}:${personId}`} value={`${role}:${personId}`}>
-                  {personName(personId)}, {SIGNER_ROLE_LABELS[role]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Capacity
-            <input
-              required
-              value={capacity}
-              onChange={(event) => setCapacity(event.target.value)}
-            />
-          </label>
-          <label>
-            Signed on
-            <input
-              type="date"
-              required
-              value={signedDate}
-              onChange={(event) => setSignedDate(event.target.value)}
-            />
-          </label>
-          <label>
-            Signed copy
-            <select
-              required
-              value={evidenceId}
-              onChange={(event) => setEvidenceId(event.target.value)}
-            >
-              <option value="">Select evidence…</option>
-              {evidence.map((doc) => (
-                <option key={doc.id} value={doc.id}>
-                  {doc.title}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="actions full">
-            <button className="primary" disabled={action.pending}>
-              Record signed copy
-            </button>
-            <button type="button" onClick={() => setMode('')}>
-              Cancel
-            </button>
-          </div>
-        </form>
-      ) : null}
-      {reviews.length || executions.length ? (
-        <ul className="generation-records">
-          {records.map((record) => (
-            <li key={record.id} className="metadata">
-              {record.kind === 'review'
-                ? `${record.decision} by ${name(record.actorId)} ${formatDate(record.at)}${record.reason ? ` — ${record.reason}` : ''}`
-                : `Signed by ${personName(record.signerPersonId)} (${record.signerRole ? `${SIGNER_ROLE_LABELS[record.signerRole]}: ` : ''}${record.capacity}) on ${formatDate(record.signedDate)}, recorded by ${name(record.actorId)}`}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <details
-        className="advanced-filters"
-        onToggle={(event) => {
-          if ((event.target as HTMLDetailsElement).open && !detail)
-            void getJson<DocumentGeneration | { generation: DocumentGeneration }>(
-              `/api/document-generations/${generation.id}`,
-            )
-              .then((value) =>
-                setDetail('generation' in value ? value.generation : (value as DocumentGeneration)),
-              )
-              .catch(() => undefined);
+    <Drawer
+      title={`Record signed copy of version ${number}`}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" form={formId} disabled={action.pending}>
+            Record signed copy
+          </button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        className="form"
+        data-dirty={dirty ? 'true' : 'false'}
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const ok = await action.run(() =>
+            postJson(`/api/document-generations/${generation.id}`, {
+              requestId: newRequestId(),
+              action: 'record_execution',
+              signerPersonId: selectedSigner?.personId,
+              signerRole: selectedSigner?.role,
+              capacity: capacity.trim(),
+              signedDate,
+              evidenceId,
+            }),
+          );
+          if (ok) {
+            onClose();
+            await onChanged();
+          }
         }}
       >
-        <summary>Version details</summary>
-        <dl className="source-versions">
-          <dt>Created by</dt>
-          <dd>{name(generation.createdBy)}</dd>
-          <dt>Created</dt>
-          <dd>{formatDate(generation.createdAt)}</dd>
-          <dt>Wording</dt>
-          <dd>{generation.clauseVersionIds.length}</dd>
-          <dt>Selection revision</dt>
-          <dd>{generation.selectionRevision}</dd>
-          {generation.sha256 ? (
-            <>
-              <dt>SHA-256</dt>
-              <dd>
-                <code>{generation.sha256}</code>
-              </dd>
-            </>
-          ) : null}
-          <dt>Layout version</dt>
-          <dd>
-            <code>{generation.assemblyVersionId}</code>
-          </dd>
-          <dt>Wording versions (in order)</dt>
-          <dd>
-            {generation.clauseVersionIds.map((id) => (
-              <code key={id}>{id}</code>
-            ))}
-          </dd>
-          <dt>Document type</dt>
-          <dd>{generation.outputTypeId}</dd>
-          <dt>Records as at</dt>
-          <dd>{formatDate(generation.snapshot?.asAt)}</dd>
-          {detail?.resolved?.containsSamples ? (
-            <>
-              <dt>Samples</dt>
-              <dd className="danger">Contains labelled sample values</dd>
-            </>
-          ) : null}
-        </dl>
-      </details>
-    </li>
+        <ActionFeedback error={action.error} status="" />
+        <Field label="Signer">
+          <Dropdown
+            name="signer"
+            required
+            placeholder="Choose a signer"
+            value={signer}
+            options={requirements.map(({ personId, role }) => ({
+              value: `${role}:${personId}`,
+              label: `${personName(personId)}, ${SIGNER_ROLE_LABELS[role]}`,
+            }))}
+            onChange={(value) => {
+              setSigner(value);
+              const selected = requirements.find((r) => `${r.role}:${r.personId}` === value);
+              setCapacity(selected ? SIGNER_ROLE_LABELS[selected.role] : '');
+            }}
+          />
+        </Field>
+        <Field label="Capacity">
+          <input required value={capacity} onChange={(event) => setCapacity(event.target.value)} />
+        </Field>
+        <Field label="Signed on">
+          <input
+            type="date"
+            required
+            value={signedDate}
+            onChange={(event) => setSignedDate(event.target.value)}
+          />
+        </Field>
+        <Field label="Signed copy">
+          <Dropdown
+            name="evidenceId"
+            required
+            placeholder={evidence.length ? 'Choose a document' : 'Upload the signed copy first'}
+            value={evidenceId}
+            options={evidence.map((doc) => ({ value: doc.id, label: doc.title }))}
+            onChange={setEvidenceId}
+          />
+        </Field>
+      </form>
+    </Drawer>
   );
 }

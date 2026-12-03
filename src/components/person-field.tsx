@@ -1,6 +1,9 @@
 'use client';
+import { useMemo } from 'react';
+import { Combobox, Field } from '@/components/ui';
 import type { CompanyRelationship, Person } from '@/domain/resolution/model';
-import { useWorkspace } from '@/components/workspace';
+import { currentDate, useWorkspace } from '@/components/workspace';
+import { personEmail } from '@/domain/resolution/particulars';
 
 /** People as the people list returns them, with their visible company links. */
 type ListedPerson = Person & { relationships?: CompanyRelationship[] };
@@ -42,72 +45,88 @@ function describe(person: ListedPerson, companyName: (id: string) => string) {
     .map((r) => `${ROLE_NAMES[r.role] ?? 'Linked'}, ${companyName(r.companyId)}`);
   return [
     ...(links.length ? links : ['No current company']),
-    person.email,
+    personEmail(person, currentDate()),
     `ref ${person.id.slice(-6)}`,
   ]
     .filter(Boolean)
     .join('; ');
 }
 
+/** The combobox value for a pick: a person's id, or "new:" and the typed name. */
+const NEW_PREFIX = 'new:';
+export const pickValue = (pick: PersonPick) =>
+  pick.choice === NEW_PERSON ? `${NEW_PREFIX}${pick.name.trim()}` : pick.choice;
+
+/** The pick a chosen combobox value stands for. */
+export function pickFromValue(
+  value: string,
+  people: Pick<Person, 'id' | 'fullName'>[],
+): PersonPick {
+  if (value.startsWith(NEW_PREFIX))
+    return { name: value.slice(NEW_PREFIX.length), choice: NEW_PERSON };
+  const person = people.find((p) => p.id === value);
+  return person ? { name: person.fullName, choice: person.id } : emptyPick();
+}
+
+/**
+ * Choose an existing person or name someone new, searching as you type (the searchable
+ * dropdown). Namesakes carry their company links so they can be told apart; a name typed in
+ * full that belongs to exactly one person picks them.
+ */
 export function PersonField({
   people,
   pick,
   onChange,
-  listId,
   label = 'Name',
-  hideLabel = false,
   required = false,
 }: {
   people: ListedPerson[];
   pick: PersonPick;
   onChange: (pick: PersonPick) => void;
-  listId: string;
   label?: string;
-  hideLabel?: boolean;
   required?: boolean;
 }) {
   const { data } = useWorkspace();
   const companyName = (id: string) => data?.companies.find((c) => c.id === id)?.name ?? 'a company';
-  const matches = namesakes(people, pick.name);
+  const options = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of people) {
+      const key = p.fullName.trim().toLowerCase();
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return [...people]
+      .sort((a, b) => a.fullName.localeCompare(b.fullName))
+      .map((person) => ({
+        value: person.id,
+        label: person.fullName,
+        match: person.fullName,
+        // Only namesakes need telling apart.
+        note:
+          (counts.get(person.fullName.trim().toLowerCase()) ?? 0) > 1
+            ? describe(person, companyName)
+            : undefined,
+      }));
+    // companyName reads the workspace's companies, which change with `data`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [people, data]);
+  const value = pickValue(pick);
   return (
-    <div className="person-field">
-      <label>
-        <span className={hideLabel ? 'sr-only' : undefined}>{label}</span>
-        <input
-          required={required}
-          list={listId}
-          autoComplete="off"
-          placeholder="Type a name"
-          value={pick.name}
-          onChange={(event) => onChange({ name: event.target.value, choice: '' })}
-        />
-        <datalist id={listId}>
-          {[...new Set(people.map((person) => person.fullName))].map((name) => (
-            <option key={name} value={name} />
-          ))}
-        </datalist>
-      </label>
-      {matches.length ? (
-        <label>
-          Use person
-          <select
-            aria-label={`Which ${pick.name.trim()}`}
-            required
-            value={pick.choice}
-            onChange={(event) => onChange({ ...pick, choice: event.target.value })}
-          >
-            <option value="">
-              {matches.length > 1 ? `${matches.length} people have this name…` : 'Existing or new?'}
-            </option>
-            {matches.map((person) => (
-              <option key={person.id} value={person.id}>
-                Existing: {describe(person, companyName)}
-              </option>
-            ))}
-            <option value={NEW_PERSON}>Someone new with this name</option>
-          </select>
-        </label>
-      ) : null}
-    </div>
+    <Field label={label}>
+      <Combobox
+        required={required}
+        value={value}
+        valueLabel={pick.choice === NEW_PERSON ? `${pick.name.trim()} (new person)` : pick.name}
+        options={options}
+        placeholder="Choose or add a person"
+        searchPlaceholder="Search people"
+        emptyText="No people"
+        create={(query) => ({
+          value: `${NEW_PREFIX}${query}`,
+          label: `Someone new: ${query}`,
+          match: '',
+        })}
+        onChange={(next) => onChange(pickFromValue(next, people))}
+      />
+    </Field>
   );
 }

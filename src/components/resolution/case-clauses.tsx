@@ -1,7 +1,19 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CLAUSE_CATEGORIES, type ClauseEntry, type OutputType } from '@/domain/resolution/model';
-import { currentDate, Empty, formatDay, Icon } from '@/components/workspace';
+import { currentDate, formatDay } from '@/components/workspace';
+import {
+  Disclosure,
+  Dropdown,
+  Empty,
+  Field,
+  ListFilter,
+  Message,
+  SectionHead,
+  LoadLine,
+  Hint,
+  Icon,
+} from '@/components/ui';
 import { inForce } from '@/domain/resolution/lifecycle';
 import {
   getJson,
@@ -15,7 +27,7 @@ import {
   type DocumentSetItem,
 } from './api';
 import type { CaseApi } from './case-workspace';
-import { LoadState, useLoad } from './use-load';
+import { useLoad } from './use-load';
 import { ActionFeedback, useAction } from './use-action';
 
 type Entry = { key?: string; clauseId: string; clauseVersionId: string };
@@ -60,7 +72,7 @@ export function CaseClauses({ api }: { api: CaseApi }) {
   }, [id]);
   if (!load.data)
     return (
-      <LoadState
+      <LoadLine
         loading={load.loading}
         error={load.error}
         reload={() => void load.reload()}
@@ -239,42 +251,33 @@ function ClauseSelection({
     (outputTypeId !== selection.outputTypeId || assemblyVersionId !== selection.assemblyVersionId);
 
   const layoutChoice = (
-    <div className="form-grid form-pair layout-selection">
-      <label className="wide-select">
-        Document type
-        <select
+    <div className="form layout-selection">
+      <Field label="Document type">
+        <Dropdown
           value={outputTypeId}
           disabled={!editable || action.pending}
-          onChange={(event) => {
-            setOutputTypeId(event.target.value);
-            setAssemblyVersionId(firstAssembly(event.target.value));
+          placeholder="Choose a document type"
+          options={outputTypes.map((type) => ({ value: type.id, label: type.name }))}
+          onChange={(value) => {
+            setOutputTypeId(value);
+            setAssemblyVersionId(firstAssembly(value));
           }}
-        >
-          {!outputTypeId ? <option value="">Select…</option> : null}
-          {outputTypes.map((type) => (
-            <option key={type.id} value={type.id}>
-              {type.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="wide-select">
-        Layout
-        <select
+        />
+      </Field>
+      <Field label="Layout">
+        <Dropdown
           value={assemblyVersionId}
           disabled={!editable || action.pending}
-          onChange={(event) => setAssemblyVersionId(event.target.value)}
-        >
-          <option value="">{assemblies.length ? 'Select…' : 'No layout available'}</option>
-          {assemblies.map((a) => (
-            <option key={a.assemblyVersionId} value={a.assemblyVersionId}>
-              {a.name} v{a.version}
-            </option>
-          ))}
-        </select>
-      </label>
+          placeholder={assemblies.length ? 'Choose a layout' : 'No layout for this document type'}
+          options={assemblies.map((a) => ({
+            value: a.assemblyVersionId,
+            label: `${a.name}, version ${a.version}`,
+          }))}
+          onChange={setAssemblyVersionId}
+        />
+      </Field>
       {typeChanged || (editable && !selection) ? (
-        <div className="actions full">
+        <div className="btnrow">
           {editable && (!selection || typeChanged) ? (
             <button
               type="button"
@@ -301,7 +304,6 @@ function ClauseSelection({
           {typeChanged ? (
             <button
               type="button"
-              className="quiet"
               onClick={() => {
                 setOutputTypeId(selection!.outputTypeId);
                 setAssemblyVersionId(selection!.assemblyVersionId);
@@ -333,34 +335,27 @@ function ClauseSelection({
         <DocumentSet api={api} items={model.documentSet} editable={editable} reload={reload} />
       ) : null}
       {model.form?.conflicts.length ? (
-        <div className="warning" role="alert">
-          <strong>Resolve before generating</strong>
-          <ul>
-            {model.form.conflicts.map((issue, i) => (
-              <li key={i}>{plainIssue(issue)}</li>
-            ))}
-          </ul>
+        <div className="case-finish-lines">
+          {model.form.conflicts.map((issue, i) => (
+            <Message kind="blocker" key={i} role="alert">
+              {plainIssue(issue)}
+            </Message>
+          ))}
         </div>
       ) : null}
       {adding ? (
         <div className="clause-library-panel">
-          <div className="case-picker-head">
-            <h2>Add wording</h2>
-            <button type="button" onClick={closePicker}>
-              Done
-            </button>
-          </div>
-          <label className="search">
-            <span className="sr-only">Search wording</span>
-            <Icon kind="search" />
-            <input
-              type="search"
-              placeholder="Search wording"
-              value={search}
-              autoFocus
-              onChange={(event) => setSearch(event.target.value)}
-            />
-          </label>
+          <SectionHead
+            title="Add wording"
+            action={
+              <button type="button" className="link" onClick={closePicker}>
+                Done
+              </button>
+            }
+          />
+          {library.length > 10 ? (
+            <ListFilter search={search} onSearch={setSearch} placeholder="Search wording" />
+          ) : null}
           {grouped.length ? (
             <ul className="library-list">
               {grouped.flatMap((group) =>
@@ -381,7 +376,7 @@ function ClauseSelection({
                       <span className="clause-name" title={c.description || c.name}>
                         {c.name}
                       </span>
-                      <span className="metadata">{group.category}</span>
+                      <span className="muted">{group.category}</span>
                       {/* aria-disabled keeps focus on the button once it reads "Added". */}
                       <button
                         type="button"
@@ -417,11 +412,7 @@ function ClauseSelection({
                 <h3 id="selected-clauses" className="sr-only" tabIndex={-1}>
                   Wording in this resolution
                 </h3>
-                {typeChanged ? (
-                  <p className="metadata">
-                    Changes use the saved document type and layout until you apply the new ones.
-                  </p>
-                ) : null}
+                {typeChanged ? <Message>New document type and layout not applied</Message> : null}
                 {entries.length ? (
                   <ol className="selected-clause-list" aria-labelledby="selected-clauses">
                     {entries.map((entry, index) => {
@@ -467,19 +458,19 @@ function ClauseSelection({
                                 {meta.name}
                               </span>
                               {meta.version ? (
-                                <span className="metadata">v{meta.version}</span>
+                                <span className="muted">Version {meta.version}</span>
                               ) : null}
                               {newer && editable ? (
                                 <div className="newer-version">
                                   {newer.hasWording ? null : (
-                                    <span className="metadata">
-                                      v{newer.newerVersion} has no wording for this document type
+                                    <span className="muted">
+                                      Version {newer.newerVersion} has no wording for this type
                                     </span>
                                   )}
                                   {newer.hasWording ? (
                                     <button
                                       type="button"
-                                      className="text-button"
+                                      className="link"
                                       onClick={async () => {
                                         const message = `${meta.name} now uses v${newer.newerVersion}`;
                                         const ok = await action.run(
@@ -505,7 +496,7 @@ function ClauseSelection({
                                         await reload();
                                       }}
                                     >
-                                      Use v{newer.newerVersion}
+                                      Use version {newer.newerVersion}
                                     </button>
                                   ) : null}
                                 </div>
@@ -513,37 +504,45 @@ function ClauseSelection({
                             </div>
                             {editable ? (
                               <div className="reorder-controls">
-                                <button
-                                  type="button"
-                                  className="quiet"
-                                  aria-label={`Move ${meta.name} up`}
-                                  data-control="up"
-                                  disabled={index === 0}
-                                  aria-disabled={busy || undefined}
-                                  onClick={() => void move(index, index - 1, 'up')}
+                                <Hint text={index === 0 ? 'Already first' : 'Move up'}>
+                                  <button
+                                    type="button"
+                                    className="quiet icon compact"
+                                    aria-label={`Move ${meta.name} up`}
+                                    data-control="up"
+                                    disabled={index === 0}
+                                    aria-disabled={busy || undefined}
+                                    onClick={() => void move(index, index - 1, 'up')}
+                                  >
+                                    <Icon kind="arrow-up" />
+                                  </button>
+                                </Hint>
+                                <Hint
+                                  text={index === entries.length - 1 ? 'Already last' : 'Move down'}
                                 >
-                                  ↑
-                                </button>
-                                <button
-                                  type="button"
-                                  className="quiet"
-                                  aria-label={`Move ${meta.name} down`}
-                                  data-control="down"
-                                  disabled={index === entries.length - 1}
-                                  aria-disabled={busy || undefined}
-                                  onClick={() => void move(index, index + 1, 'down')}
-                                >
-                                  ↓
-                                </button>
-                                <button
-                                  type="button"
-                                  className="quiet"
-                                  aria-label={`Remove ${meta.name}`}
-                                  aria-disabled={busy || undefined}
-                                  onClick={() => void remove(entry)}
-                                >
-                                  ×
-                                </button>
+                                  <button
+                                    type="button"
+                                    className="quiet icon compact"
+                                    aria-label={`Move ${meta.name} down`}
+                                    data-control="down"
+                                    disabled={index === entries.length - 1}
+                                    aria-disabled={busy || undefined}
+                                    onClick={() => void move(index, index + 1, 'down')}
+                                  >
+                                    <Icon kind="arrow-down" />
+                                  </button>
+                                </Hint>
+                                <Hint text="Remove">
+                                  <button
+                                    type="button"
+                                    className="quiet icon compact"
+                                    aria-label={`Remove ${meta.name}`}
+                                    aria-disabled={busy || undefined}
+                                    onClick={() => void remove(entry)}
+                                  >
+                                    <Icon kind="close" />
+                                  </button>
+                                </Hint>
                               </div>
                             ) : null}
                           </div>
@@ -557,8 +556,7 @@ function ClauseSelection({
               </div>
               {editable ? (
                 <div className="case-add-wording">
-                  <button type="button" onClick={() => setAdding(true)}>
-                    <Icon kind="plus" />
+                  <button type="button" className="link" onClick={() => setAdding(true)}>
                     Add wording
                   </button>
                 </div>
@@ -566,10 +564,13 @@ function ClauseSelection({
             </div>
           )}
           {selection ? (
-            <details className="disclosure case-layout-choice" open={typeChanged || undefined}>
-              <summary>Document type and layout</summary>
+            <Disclosure
+              className="case-layout-choice"
+              summary="Document type and layout"
+              open={typeChanged || undefined}
+            >
               {layoutChoice}
-            </details>
+            </Disclosure>
           ) : (
             layoutChoice
           )}
@@ -604,7 +605,7 @@ function DocumentSet({
   const action = useAction();
   return (
     <section className="document-set" aria-labelledby="document-set-heading">
-      <h2 id="document-set-heading">Documents for this case</h2>
+      <SectionHead id="document-set-heading" title="Documents for this case" />
       <ActionFeedback
         error={action.error}
         status={action.status}
@@ -614,8 +615,8 @@ function DocumentSet({
           void reload();
         }}
       />
-      <div className="table-wrap">
-        <table className="records-table document-set-table">
+      <div>
+        <table className="t document-set-table">
           <caption className="sr-only">Documents for this case</caption>
           <thead>
             <tr>
@@ -629,7 +630,7 @@ function DocumentSet({
           <tbody>
             {items.map((doc) => (
               <tr key={doc.assemblyVersionId} aria-current={doc.current || undefined}>
-                <td title={doc.name}>{doc.name}</td>
+                <td>{doc.name}</td>
                 <td>
                   {doc.current
                     ? 'Preparing now'
@@ -637,10 +638,11 @@ function DocumentSet({
                       ? `${SET_STATUS[doc.latest.status] ?? doc.latest.status} ${formatDay(doc.latest.createdAt)}`
                       : 'Not started'}
                 </td>
-                <td className="col-action">
+                <td className="ctl">
                   {editable && !doc.current ? (
                     <button
                       type="button"
+                      className="compact"
                       disabled={action.pending}
                       onClick={async () => {
                         const done = await action.run(

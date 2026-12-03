@@ -24,3 +24,36 @@ export function peopleByIdUrls(ids: string[], size = IDS_PER_REQUEST): string[] 
     urls.push('/api/people?ids=' + encodeURIComponent(ids.slice(i, i + size).join(',')));
   return urls;
 }
+
+const ENTRY_WORDS: Record<ShareEntry['kind'], string> = {
+  opening: 'Opening balance',
+  allotment: 'Allotment',
+  transfer: 'Transfer',
+  buyback: 'Buy-back',
+};
+
+/**
+ * What one register row reads as in the Entry column: the kind and who it concerns, so the
+ * holders need no columns of their own ("Allotment to Lim Wei Jie").
+ */
+export function entryLabel(
+  entry: Pick<ShareEntry, 'kind' | 'from' | 'to' | 'voids' | 'predecessorId'>,
+  names: Map<string, string>,
+) {
+  const from = holderName(entry.from, names);
+  const to = holderName(entry.to, names);
+  const words = ENTRY_WORDS[entry.kind];
+  const body =
+    entry.kind === 'opening'
+      ? `${words} for ${to}`
+      : entry.kind === 'allotment'
+        ? `${words} to ${to}`
+        : entry.kind === 'transfer'
+          ? `${words} from ${from} to ${to}`
+          : `${words} from ${from}`;
+  if (entry.voids) return `Removal of ${body.charAt(0).toLowerCase()}${body.slice(1)}`;
+  return entry.predecessorId ? `Correction: ${body.charAt(0).toLowerCase()}${body.slice(1)}` : body;
+}
+
+/** A class as a register row names it: "Ordinary" for "Ordinary shares", so the column fits. */
+export const shortClassName = (name: string) => name.replace(/\s+shares?$/i, '') || name;

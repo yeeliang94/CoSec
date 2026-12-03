@@ -5,19 +5,27 @@ import { getSettings } from '../repository';
 import { readCase } from '../resolution/shared';
 import { readProfile } from './profile';
 import { companyRelationships, directorsAsAt } from './relationships';
-import { lockCompany, visiblePersonIds } from './scope';
+import { lockCompany, systemActor, visiblePersonIds } from './scope';
 import { assertCompany, DomainError, today } from '../../domain/access';
 import type { Actor } from '../../domain/model';
 import type {
+  Answers,
   CitationKey,
+  FieldDefinition,
   PersonSnapshot,
   RelationshipRole,
+  ResolutionCase,
   ResolutionContext,
 } from '../../domain/resolution/model';
 import { CITATION_KEYS } from '../../domain/resolution/model';
 import { isCalendarDate, resolveValues, valueAt } from '../../domain/resolution/records';
 import { templateParticulars } from '../../domain/resolution/particulars';
-import { formatLongDate } from '../../domain/resolution/values';
+import {
+  ASSEMBLY_KEY,
+  formatLongDate,
+  type CaseAnswers,
+  type Unit,
+} from '../../domain/resolution/values';
 
 const roleLabel: Record<RelationshipRole, string> = {
   director: 'Director',
@@ -92,14 +100,31 @@ async function readContext(
     });
   }
 
-  const visible = await visiblePersonIds(actor, { limit: PROPOSED_LIMIT }, tx);
-  const proposedPeople: PersonSnapshot[] = visible.length
+  // Only an individual can be a director. Besides the people the actor may see, the people this
+  // resolution's person questions already name stay on offer, when someone working on the case
+  // could legitimately choose them (for example a new person created by whoever chose them).
+  const visible = await visiblePersonIds(actor, { limit: PROPOSED_LIMIT, kind: 'individual' }, tx);
+  const answered = (await answeredPeople(resolutionCase, tx)).filter((id) => !visible.includes(id));
+  const answeredVisible = answered.length
+    ? await visiblePersonIds(actor, { ids: answered, kind: 'individual' }, tx)
+    : [];
+  // People on offer only through the case: the actor sees their name and nothing else.
+  const throughCase = new Set(
+    await reachableThroughCase(
+      resolutionCase,
+      answered.filter((id) => !answeredVisible.includes(id)),
+      tx,
+    ),
+  );
+  const proposedIds = [...visible, ...answeredVisible, ...throughCase];
+  const proposedPeople: PersonSnapshot[] = proposedIds.length
     ? (
         await tx
-          .select({ id: s.people.id, name: s.people.fullName })
+          .select({ id: s.people.id, name: s.people.fullName, data: s.people.data })
           .from(s.people)
-          .where(inArray(s.people.id, visible))
+          .where(inArray(s.people.id, proposedIds))
       )
+        .filter((p) => (p.data.kind ?? 'individual') === 'individual')
         .map((p) => ({ id: p.id, name: p.name, capacity: '', appointedOn: null, ceasedOn: null }))
         .sort((a, b) => a.name.localeCompare(b.name))
     : [];
@@ -121,7 +146,7 @@ async function readContext(
     [...members.values()],
     [...companyPeople.values()],
     [...secretaries.values()],
-    proposedPeople,
+    proposedPeople.filter((p) => !throughCase.has(p.id)),
   ];
   const personIds = [...new Set(pools.flat().map((p) => p.id))];
   const people = new Map(
@@ -147,6 +172,7 @@ async function readContext(
       ...p,
       ...(Object.keys(particulars).length ? { particulars } : {}),
       ...(lines.length ? { otherDirectorships: lines.join('\n') } : {}),
+      ...(person.email?.trim() ? { email: person.email.trim() } : {}),
     };
   };
 
@@ -193,8 +219,121 @@ async function readContext(
       .map(enrich)
       .sort((a, b) => a.name.localeCompare(b.name)),
     secretaries: [...secretaries.values()].map(enrich).sort((a, b) => a.name.localeCompare(b.name)),
-    proposedPeople: proposedPeople.map(enrich),
+    proposedPeople: proposedPeople.map((p) => (throughCase.has(p.id) ? p : enrich(p))),
   };
+}
+
+/**
+ * The people a resolution's proposed-person questions name: the answers to its person questions
+ * (and per-row person answers of people still selected), plus the person making a declaration.
+ * Free text and other answers are never read as person ids.
+ */
+async function answeredPeople(rc: ResolutionCase, tx: Transaction) {
+  const ids = new Set<string>(rc.signers.subject ?? []);
+  if (rc.selection) {
+    const units = await templateUnits(rc.selection, tx);
+    for (const id of referencedPeople(units, rc.answers)) ids.add(id);
+  }
+  return [...ids].slice(0, 500);
+}
+
+/** The field definitions of a case's pinned layout and wording, as template units. */
+async function templateUnits(
+  selection: NonNullable<ResolutionCase['selection']>,
+  tx: Transaction,
+): Promise<Unit[]> {
+  const [assembly] = await tx
+    .select({ data: s.resolutionAssemblyVersions.data })
+    .from(s.resolutionAssemblyVersions)
+    .where(eq(s.resolutionAssemblyVersions.id, selection.assemblyVersionId));
+  const versionIds = selection.clauses.map((c) => c.clauseVersionId);
+  const versions = new Map(
+    versionIds.length
+      ? (
+          await tx
+            .select({ id: s.clauseTemplateVersions.id, data: s.clauseTemplateVersions.data })
+            .from(s.clauseTemplateVersions)
+            .where(inArray(s.clauseTemplateVersions.id, versionIds))
+        ).map((r) => [r.id, r.data.fields])
+      : [],
+  );
+  return [
+    { key: ASSEMBLY_KEY, name: '', fields: assembly?.data.fields ?? [] },
+    ...selection.clauses.map((c) => ({
+      key: c.key,
+      name: '',
+      fields: versions.get(c.clauseVersionId) ?? [],
+    })),
+  ];
+}
+
+/** Person ids held by proposed-person questions, read through the field definitions. */
+export function referencedPeople(units: Unit[], answers: CaseAnswers): string[] {
+  const shared = new Map<string, FieldDefinition>();
+  for (const unit of units)
+    for (const field of unit.fields)
+      if ((field.scope === 'case' || unit.key === ASSEMBLY_KEY) && !shared.has(field.id))
+        shared.set(field.id, field);
+  const lookup = (unitKey: string, fieldId: string) => {
+    const local = units.find((u) => u.key === unitKey)?.fields.find((f) => f.id === fieldId);
+    if (local && local.scope === 'clause' && unitKey !== ASSEMBLY_KEY)
+      return { def: local, bag: answers.clauses[unitKey] };
+    const def = shared.get(fieldId);
+    return def ? { def, bag: answers.shared } : null;
+  };
+  const strings = (value: unknown): string[] =>
+    typeof value === 'string'
+      ? [value]
+      : Array.isArray(value)
+        ? value.filter((v): v is string => typeof v === 'string')
+        : [];
+  const ids = new Set<string>();
+  const visit = (unitKey: string, def: FieldDefinition, bag: Answers | undefined) => {
+    if (def.source.kind !== 'question' || def.record?.context !== 'proposedPerson') return;
+    if (def.valueType !== 'recordReference' && def.valueType !== 'recordList') return;
+    const raw = bag && Object.hasOwn(bag, def.id) ? bag[def.id] : undefined;
+    if (!def.repeatScope) {
+      strings(raw).forEach((id) => ids.add(id));
+      return;
+    }
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
+    // Rows are keyed by the people of the list they repeat over; stale rows are ignored.
+    const list = lookup(unitKey, def.repeatScope);
+    const selected = new Set(list ? strings(list.bag?.[list.def.id]) : []);
+    for (const [rowId, value] of Object.entries(raw))
+      if (selected.has(rowId)) strings(value).forEach((id) => ids.add(id));
+  };
+  for (const def of shared.values()) visit(ASSEMBLY_KEY, def, answers.shared);
+  for (const unit of units)
+    if (unit.key !== ASSEMBLY_KEY)
+      for (const field of unit.fields)
+        if (field.scope === 'clause') visit(unit.key, field, answers.clauses[unit.key]);
+  return [...ids];
+}
+
+/**
+ * Of these people (not visible to the actor), the ones someone working on the case could
+ * legitimately choose: visible to a user who created, owns or acted on the case and still has
+ * access to its company. Every save checks a chosen person against the saver's offered list.
+ */
+async function reachableThroughCase(rc: ResolutionCase, ids: string[], tx: Transaction) {
+  if (!ids.length) return [];
+  const actorIds = [...new Set([rc.createdBy, rc.ownerId, ...rc.history.map((h) => h.actorId)])];
+  const participants = (
+    await tx
+      .select({ id: s.user.id, companyIds: s.user.companyIds, active: s.user.active })
+      .from(s.user)
+      .where(inArray(s.user.id, actorIds))
+  ).filter((u) => u.active && (u.companyIds ?? []).includes(rc.companyId));
+  const found = new Set<string>();
+  for (const user of participants) {
+    const left = ids.filter((id) => !found.has(id));
+    if (!left.length) break;
+    const as: Actor = { ...systemActor, id: user.id, companyIds: user.companyIds ?? [] };
+    for (const id of await visiblePersonIds(as, { ids: left, kind: 'individual' }, tx))
+      found.add(id);
+  }
+  return [...found];
 }
 
 function directorshipLine(company: string, appointedOn: string | null, ceasedOn: string | null) {

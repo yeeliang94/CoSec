@@ -6,7 +6,9 @@ import { DomainError, today } from '../../domain/access';
 import type { Actor } from '../../domain/model';
 import { compileDocument } from '../../domain/resolution/compile';
 import {
+  answeredResolutionDate,
   buildForm,
+  isResolutionDate,
   validateAnswers,
   type CaseInput,
   type CaseTemplate,
@@ -92,7 +94,7 @@ function clauseProblem(
   if (!template.usageContexts.includes(kind))
     return 'The clause is not offered for this kind of case.';
   if (outputTypeId && !wordingFor(version.wordings, outputTypeId)?.length)
-    return 'The clause has no wording for this output type.';
+    return 'This wording has no text for this document type.';
   return null;
 }
 function assemblyProblem(
@@ -313,6 +315,30 @@ async function documentSet(lib: Library, rc: ResolutionCase): Promise<DocumentSe
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Keeps editable resolution-date questions aligned when Details changes the same date. */
+export async function syncResolutionDateAnswers(
+  actor: Actor,
+  current: ResolutionCase,
+  date: string | null,
+  tx: Transaction,
+) {
+  if (!current.selection) return;
+  const template = await loadCaseTemplate(tx, current.selection);
+  const ctx = await loadResolutionContext(actor, current.id, caseAsAt(current), tx);
+  const form = buildForm({ ...template, ctx, answers: current.answers, signers: current.signers });
+  const update = (fields: typeof form.shared, answers: typeof current.answers.shared) => {
+    for (const field of fields)
+      if (!field.readOnly && !field.repeatScope && isResolutionDate(field))
+        answers[field.id] = date;
+  };
+  update(form.shared, current.answers.shared);
+  for (const clause of form.clauses) {
+    const answers = current.answers.clauses[clause.key] ?? {};
+    update(clause.fields, answers);
+    if (Object.keys(answers).length) current.answers.clauses[clause.key] = answers;
+  }
+}
+
 export async function getCaseClauses(actor: Actor, caseId: string) {
   const rc = await readCase(actor, caseId);
   const lib = await library(db);
@@ -488,19 +514,34 @@ export async function applyClauseAction(actor: Actor, caseId: string, input: unk
         if (!keys.has(key))
           throw new DomainError('Answers refer to wording that is not in this resolution.');
       const template = await loadCaseTemplate(tx, current.selection);
-      const ctx = await loadResolutionContext(actor, current.id, caseAsAt(current), tx);
+      let ctx = await loadResolutionContext(actor, current.id, caseAsAt(current), tx);
       const answers = {
         selectionRevision: current.selection.revision,
         shared: action.shared,
         clauses: action.clauses,
       };
+      // Details and the resolution date question show one date: an answer moves Details too,
+      // and the answers are then checked as at that date.
+      const dated = answeredResolutionDate(
+        buildForm({ ...template, ctx, answers, signers: action.signers }),
+      );
+      const moved = Boolean(dated && dated !== current.resolutionDate);
+      if (dated && moved) {
+        current.resolutionDate = dated;
+        ctx = await loadResolutionContext(actor, current.id, dated, tx);
+      }
       const issues = errorsOnly(
         validateAnswers({ ...template, ctx, answers, signers: action.signers }, false),
       );
       if (issues.length) throw new IssuesError('Some answers cannot be saved:', issues);
       current.answers = answers;
       current.signers = action.signers;
-      return { next: current, detail: 'Saved answers.' };
+      return {
+        next: current,
+        detail: moved
+          ? `Saved answers and set the resolution date to ${new Date(`${dated}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}.`
+          : 'Saved answers.',
+      };
     },
   );
 }
@@ -573,7 +614,7 @@ async function setSelection(
     const problem = pinnedAlready
       ? wordingFor(version.wordings, action.outputTypeId)?.length
         ? null
-        : 'The clause has no wording for this output type.'
+        : 'This wording has no text for this document type.'
       : clauseProblem(lib, version, current.kind, action.outputTypeId, asAt);
     if (problem) throw new DomainError(`"${name}": ${problem}`);
     const key = existing?.key ?? `c${randomUUID().replaceAll('-', '').slice(0, 10)}`;

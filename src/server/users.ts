@@ -4,16 +4,49 @@ import { hashPassword } from 'better-auth/crypto';
 import { eq } from 'drizzle-orm';
 import { db, transaction } from './db';
 import { user, account, session, companies } from './schema';
-import { audit } from './repository';
+import { auditChange } from './resolution/shared';
 import { assertCapability, DomainError } from '../domain/access';
-import { defaultPreferences, ROLE_CAPABILITIES, type Actor } from '../domain/model';
-const fields = z
-  .object({
-    name: z.string().trim().min(2).max(200),
-    role: z.enum(['admin', 'user']),
-    companyIds: z.array(z.string().min(1).max(36)).max(200),
-  })
-  .transform(({ role, ...rest }) => ({ ...rest, capabilities: ROLE_CAPABILITIES[role] }));
+import {
+  CAPABILITY_LABELS,
+  defaultPreferences,
+  ROLE_CAPABILITIES,
+  ROLE_LABELS,
+  roleOf,
+  type Actor,
+  type Capability,
+} from '../domain/model';
+const fields = z.object({
+  name: z.string().trim().min(2).max(200),
+  role: z.enum(['admin', 'user']),
+  /** Sees identity numbers and dates of birth unmasked. Left out, an edit keeps what the user had. */
+  viewIdentity: z.boolean().optional(),
+  companyIds: z.array(z.string().min(1).max(36)).max(200),
+});
+/** The role's capabilities, with identity numbers only when chosen for this user. */
+function capabilitiesOf(role: 'admin' | 'user', viewIdentity: boolean): Capability[] {
+  const base = ROLE_CAPABILITIES[role].filter((c) => c !== 'view_identity');
+  return viewIdentity ? [...base, 'view_identity'] : base;
+}
+type Account = { name: string; capabilities: Capability[]; companyIds: string[]; active: boolean };
+/** An account as the audit log reads it: role, permissions and companies in words. */
+function auditable(account: Account, companyNames: Map<string, string>) {
+  return {
+    name: account.name,
+    role: ROLE_LABELS[roleOf(account.capabilities)],
+    // One yes or no per permission, so a change reads "View identity numbers…: No, Yes".
+    permissions: Object.fromEntries(
+      Object.entries(CAPABILITY_LABELS).map(([c, label]) => [
+        label,
+        account.capabilities.includes(c as Capability),
+      ]),
+    ),
+    companyAccess: account.companyIds
+      .map((id) => companyNames.get(id) ?? id)
+      .sort((a, b) => a.localeCompare(b))
+      .join(', '),
+    active: account.active,
+  };
+}
 export async function readUsers(actor: Actor) {
   assertCapability(actor, 'manage_users');
   const [users, records] = await Promise.all([
@@ -35,9 +68,10 @@ export async function readUsers(actor: Actor) {
 export async function changeUser(actor: Actor, input: unknown) {
   assertCapability(actor, 'manage_users');
   const base = z.object({ action: z.enum(['create', 'update']) }).parse(input);
-  const data = fields.parse(input);
-  const companyRows = await db.select({ id: companies.id }).from(companies);
-  if (data.companyIds.some((id) => !companyRows.some((c) => c.id === id)))
+  const { role, viewIdentity, ...data } = fields.parse(input);
+  const companyRows = await db.select().from(companies);
+  const companyNames = new Map(companyRows.map((c) => [c.id, c.data.name]));
+  if (data.companyIds.some((id) => !companyNames.has(id)))
     throw new DomainError('Choose existing companies.');
   if (base.action === 'create') {
     const extra = z
@@ -45,14 +79,15 @@ export async function changeUser(actor: Actor, input: unknown) {
       .parse(input);
     const id = randomUUID(),
       now = new Date(),
-      password = await hashPassword(extra.password);
+      password = await hashPassword(extra.password),
+      capabilities = capabilitiesOf(role, viewIdentity ?? false);
     await transaction(async (tx) => {
       await tx.insert(user).values({
         id,
         name: data.name,
         email: extra.email.toLowerCase(),
         emailVerified: true,
-        capabilities: data.capabilities,
+        capabilities,
         companyIds: data.companyIds,
         preferences: defaultPreferences,
         active: true,
@@ -68,14 +103,14 @@ export async function changeUser(actor: Actor, input: unknown) {
         createdAt: now,
         updatedAt: now,
       });
-      await audit(
-        actor,
-        null,
-        'user.created',
-        id,
-        { capabilities: data.capabilities, companyIds: data.companyIds },
-        tx,
-      );
+      await auditChange(tx, actor, {
+        companyId: null,
+        entityType: 'user',
+        entityId: id,
+        action: 'user.created',
+        before: null,
+        after: auditable({ ...data, capabilities, active: true }, companyNames),
+      });
     });
     return { id };
   }
@@ -87,7 +122,7 @@ export async function changeUser(actor: Actor, input: unknown) {
       password: z.string().min(12).max(128).optional(),
     })
     .parse(input);
-  if (extra.id === actor.id && (!extra.active || !data.capabilities.includes('manage_users')))
+  if (extra.id === actor.id && (!extra.active || role !== 'admin'))
     throw new DomainError(
       'Keep your own Admin role and account active. Ask another admin to change it.',
     );
@@ -99,9 +134,13 @@ export async function changeUser(actor: Actor, input: unknown) {
       new Date(current.updatedAt).toISOString() !== new Date(extra.expectedUpdatedAt).toISOString()
     )
       throw new DomainError('This user changed. Refresh before saving.', 'STALE', 409);
+    const capabilities = capabilitiesOf(
+      role,
+      viewIdentity ?? current.capabilities.includes('view_identity'),
+    );
     await tx
       .update(user)
-      .set({ ...data, active: extra.active, updatedAt: new Date() })
+      .set({ ...data, capabilities, active: extra.active, updatedAt: new Date() })
       .where(eq(user.id, extra.id));
     if (password)
       await tx
@@ -109,19 +148,18 @@ export async function changeUser(actor: Actor, input: unknown) {
         .set({ password, updatedAt: new Date() })
         .where(eq(account.userId, extra.id));
     await tx.delete(session).where(eq(session.userId, extra.id));
-    await audit(
-      actor,
-      null,
-      'user.updated',
-      extra.id,
-      {
-        capabilities: data.capabilities,
-        companyIds: data.companyIds,
-        active: extra.active,
-        passwordReset: !!password,
+    // What changed, in words: role, each permission, companies, status and a password reset.
+    await auditChange(tx, actor, {
+      companyId: null,
+      entityType: 'user',
+      entityId: extra.id,
+      action: 'user.updated',
+      before: auditable(current, companyNames),
+      after: {
+        ...auditable({ ...data, capabilities, active: extra.active }, companyNames),
+        ...(password ? { passwordReset: true } : {}),
       },
-      tx,
-    );
+    });
   });
   return { id: extra.id };
 }

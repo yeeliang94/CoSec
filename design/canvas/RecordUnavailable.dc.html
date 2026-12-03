@@ -2,19 +2,75 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Record unavailable – CoSec Workspace</title>
+<title>Resolution unavailable – CoSec Workspace</title>
 <script src="./support.js"></script>
 </head>
 <body>
 <x-dc>
 <helmet>
-<style>body{margin:0} a{color:#284b5c;text-decoration:none}a:hover{text-decoration:underline}</style>
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+a{color:#284b5c;text-decoration:underline;text-decoration-color:#8a949c;text-underline-offset:3px}
+a:hover{color:#1e3b4b;text-decoration-color:#1e3b4b}
+h1{margin:0;font-size:20px;font-weight:600;line-height:1.3;text-wrap:balance}
+h2,h3{margin:0;font-size:16px;font-weight:600;line-height:1.3}
+.back{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#606972;text-decoration:none}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:36px}
+.back+.ph{margin-top:8px}
+.acts{display:flex;align-items:center;gap:24px}
+.sechead{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:24px}
+.t{width:100%;border-collapse:collapse;table-layout:fixed}
+.t th{height:36px;padding:0 16px;font-size:12px;font-weight:400;color:#606972;text-align:left;border-bottom:1px solid #e0e3e6;white-space:nowrap}
+.t td{height:44px;padding:0 16px;border-bottom:1px solid #e0e3e6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.t th:first-child,.t td:first-child{padding-left:0}
+.t th:last-child,.t td:last-child{padding-right:0}
+.t th.sorted{color:#252b32}
+.t td.name{font-weight:600}
+.t td.name a{color:#252b32;text-decoration:none}
+.lf{display:flex;align-items:center;gap:8px;min-height:44px;border-bottom:1px solid #e0e3e6;color:#606972}
+.lf input{flex:1;min-width:0;height:44px;border:0;padding:0;font:inherit;color:#252b32;background:transparent;outline:none}
+.lf input::placeholder{color:#606972}
+.lfdd{display:inline-flex;align-items:center;gap:4px;border:0;background:transparent;padding:0;font:inherit;color:#252b32;cursor:pointer}
+.lfdd svg{color:#606972}
+.more{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:44px;color:#606972}
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:240px;color:#606972}
+.facts{display:grid;grid-template-columns:2fr 1fr 1fr;gap:16px 32px;margin:0}
+.facts div{min-width:0}
+.facts dt{font-size:12px;color:#606972}
+.facts dd{margin:4px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.muted{color:#606972}
+label{display:block;font-size:14px;font-weight:400;margin-bottom:4px}
+.in{display:block;width:100%;min-height:36px;padding:0 16px;border:1px solid #8a949c;border-radius:4px;font:inherit;color:#252b32;background:#ffffff}
+textarea.in{padding:8px 16px;min-height:80px;resize:none}
+.dd{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:36px;padding:0 16px;border:1px solid #8a949c;border-radius:4px;font:inherit;color:#252b32;background:#ffffff;text-align:left}
+.dd svg{color:#606972}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 16px;border:1px solid #8a949c;border-radius:4px;background:#ffffff;font:inherit;color:#252b32;text-decoration:none;cursor:pointer}
+.btn.primary{background:#284b5c;border-color:#284b5c;color:#ffffff;font-weight:600}
+.lk{border:0;background:transparent;padding:0;font:inherit;color:#284b5c;text-decoration:underline;text-decoration-color:#8a949c;text-underline-offset:3px;cursor:pointer}
+.form{display:flex;flex-direction:column;gap:16px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.check{display:flex;align-items:center;gap:8px;min-height:36px;margin:0}
+fieldset{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:16px;min-width:0}
+legend{padding:0;margin-bottom:16px;font-size:16px;font-weight:600;line-height:1.3}
+.groups{display:flex;flex-direction:column;gap:32px}
+.backdrop{position:absolute;inset:0;background:rgba(28,45,57,0.32)}
+.drawer{position:absolute;top:0;right:0;width:650px;height:900px;background:#ffffff;box-shadow:0 4px 16px rgba(28,45,57,0.08);display:flex;flex-direction:column}
+.dhead{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:24px 24px 0}
+.qbtn{width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:4px;color:#606972;text-decoration:none}
+.qbtn:hover{background:#f5f7f8}
+.dbody{flex:1 1 auto;overflow:auto;padding:24px;scrollbar-gutter:stable}
+.dfoot{display:flex;justify-content:flex-end;gap:8px;padding:24px;border-top:1px solid #e0e3e6}
+.sec{margin-top:32px}
+.sechead+.t,.sechead+.facts,.sechead+.empty{margin-top:16px}
+.sechead+p{margin:8px 0 0}
+</style>
 </helmet>
-<div style="display: flex; width: 1440px; height: 900px; background: #ffffff; color: #252b32; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.45">
+<div style="display: flex; min-height: 900px; background: #ffffff; color: #252b32; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.45">
 <dc-import name="Sidebar" current="none" hint-size="208px,900px"></dc-import>
-<main style="flex: 1 1 0; padding: 30px 32px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px">
-<h1 style="margin: 0; font-size: 17px; font-weight: 600">Record unavailable</h1>
-<a href="Main.dc.html" style="font-size: 13px; font-weight: 500">Return to Resolutions</a>
+<main style="flex: 1 1 0; min-width: 0; padding: 24px 32px 32px">
+<header><a href="Main.dc.html" class="back"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 5-7 7 7 7M7 12h14"></path></svg><span>Resolutions</span></a><div class="ph"><h1>Resolution unavailable</h1></div></header>
+<div class="empty"><span>Missing, or not shared with you</span></div>
 </main>
 </div>
 </x-dc>

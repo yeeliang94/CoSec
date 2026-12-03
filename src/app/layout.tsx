@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { WorkspaceProvider } from '@/components/workspace';
 import './globals.css';
+import './parts.css';
 import './refresh-resolution.css';
 import './refresh-other.css';
 import './canvas.css';

@@ -1,6 +1,5 @@
 'use client';
 import { useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import type {
   AssemblyVersion,
   BlockNode,
@@ -8,7 +7,8 @@ import type {
   PageLayout,
   SignatureSettings,
 } from '@/domain/resolution/model';
-import { Icon, useWorkspace } from '@/components/workspace';
+import { useDocumentTitle, useWorkspace } from '@/components/workspace';
+import { BackLink, Dropdown, Field, LoadLine, RecordUnavailable } from '@/components/ui';
 import {
   TemplateEditor,
   type SelectionContext,
@@ -24,6 +24,7 @@ import {
   AutosaveStatus,
   DiffSummary,
   IssueList,
+  useSubmitIssues,
   PanePanel,
   PaneTabs,
   ReadOnlyNote,
@@ -33,7 +34,6 @@ import {
   useTemplateVersion,
   versionStatusText,
 } from './template-page';
-import { LoadState } from './use-load';
 import { AssemblyDetails } from './assembly-details';
 
 type Part = 'header' | 'closing';
@@ -59,14 +59,15 @@ const SIDE_TABS: { key: SideTab; label: string }[] = [
 
 export function AssemblyEditor({ id }: { id: string }) {
   const page = useTemplateVersion('assembly', id);
+  if (!page.state && page.unavailable)
+    return (
+      <RecordUnavailable kind="template" listHref="/templates?tab=layouts" listLabel="Templates" />
+    );
   if (!page.state)
     return (
       <div className="tb-loading">
-        <Link href="/templates?tab=layouts" className="back-link">
-          <Icon kind="back" />
-          Templates
-        </Link>
-        <LoadState
+        <BackLink href="/templates?tab=layouts">Templates</BackLink>
+        <LoadLine
           loading={page.loading}
           error={page.error}
           reload={() => void page.reload()}
@@ -81,6 +82,7 @@ function AssemblyWorkbench({ page }: { page: ReturnType<typeof useTemplateVersio
   const { data } = useWorkspace();
   const state = page.state!;
   const { template, version } = state;
+  useDocumentTitle(template.name);
   const canManage = Boolean(data?.actor.capabilities.includes('manage_templates'));
   const editable = canManage && (version.status === 'Draft' || version.status === 'Returned');
   const [draft, setDraft] = useState<Draft>(() => ({
@@ -176,9 +178,11 @@ function AssemblyWorkbench({ page }: { page: ReturnType<typeof useTemplateVersio
       }),
   });
   const dirty = autosave.dirty;
+  const submitIssues = useSubmitIssues(state.issues);
   const change = (patch: Partial<Draft>) => {
     setDraft((current) => ({ ...current, ...patch }));
     autosave.edited();
+    submitIssues.clear();
   };
   // Running page header and footer count as uses too, so their fields cannot be deleted.
   const wordingRefs = [
@@ -271,10 +275,7 @@ function AssemblyWorkbench({ page }: { page: ReturnType<typeof useTemplateVersio
       <VersionLifecycle
         heading={
           <>
-            <Link href="/templates?tab=layouts" className="back-link">
-              <Icon kind="back" />
-              Templates
-            </Link>
+            <BackLink href="/templates?tab=layouts">Templates</BackLink>
             <h1>{template.name}</h1>
           </>
         }
@@ -302,11 +303,13 @@ function AssemblyWorkbench({ page }: { page: ReturnType<typeof useTemplateVersio
           />
         }
         onChanged={page.reload}
+        onIssues={submitIssues.onIssues}
         onNewVersion={(next) => page.selectVersion(next)}
       />
       <AutosaveNotice autosave={autosave} onReload={() => void page.reload()} />
       <IssueList
-        issues={state.issues}
+        issues={submitIssues.issues}
+        openKey={submitIssues.openKey}
         converter={converter}
         onNavigate={(target) => {
           const part: Part | undefined =
@@ -342,9 +345,8 @@ function AssemblyWorkbench({ page }: { page: ReturnType<typeof useTemplateVersio
         }}
       />
       <div className="tb-panes">
-        <section className="tb-fields" aria-label="Shared questions">
+        <section className="tb-fields" aria-label="Fields">
           <FieldInspector
-            title="Shared questions"
             fields={draft.fields}
             onFieldsChange={(fields) => change({ fields })}
             wordings={wordingRefs}
@@ -459,19 +461,16 @@ function AssemblyWorkbench({ page }: { page: ReturnType<typeof useTemplateVersio
               )}
               {editable ? (
                 <div className="toolbar add-starter">
-                  <label className="wide-select">
-                    Add from library
-                    <select value={adding} onChange={(event) => setAdding(event.target.value)}>
-                      <option value="">Choose wording…</option>
-                      {clauses
+                  <Field label="Add from library" className="wide-select">
+                    <Dropdown
+                      placeholder="Choose wording…"
+                      value={adding}
+                      onChange={setAdding}
+                      options={clauses
                         .filter((c) => !draft.starterClauseIds.includes(c.id))
-                        .map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.category}, {c.name}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
+                        .map((c) => ({ value: c.id, label: c.name, note: c.category }))}
+                    />
+                  </Field>
                   <button
                     type="button"
                     disabled={!adding}
@@ -525,24 +524,17 @@ function AssemblyWorkbench({ page }: { page: ReturnType<typeof useTemplateVersio
                 <section className="section" aria-labelledby="signature-settings">
                   <h2 id="signature-settings">Signatures</h2>
                   <div className="form-grid">
-                    <label>
-                      Columns
-                      <select
-                        value={draft.signature.columns}
-                        onChange={(event) =>
+                    <Field label="Columns">
+                      <Dropdown
+                        value={String(draft.signature.columns)}
+                        onChange={(value) =>
                           change({
-                            signature: {
-                              ...draft.signature,
-                              columns: Number(event.target.value) as 1 | 2 | 3,
-                            },
+                            signature: { ...draft.signature, columns: Number(value) as 1 | 2 | 3 },
                           })
                         }
-                      >
-                        <option value={1}>1</option>
-                        <option value={2}>2</option>
-                        <option value={3}>3</option>
-                      </select>
-                    </label>
+                        options={['1', '2', '3'].map((n) => ({ value: n, label: n }))}
+                      />
+                    </Field>
                     <label>
                       Label under each line
                       <input
@@ -597,42 +589,35 @@ function AssemblyWorkbench({ page }: { page: ReturnType<typeof useTemplateVersio
                 <section className="section" aria-labelledby="layout-settings">
                   <h2 id="layout-settings">Page layout</h2>
                   <div className="form-grid">
-                    <div className="field-pair full">
-                      <label>
-                        Page size
-                        <select
+                    <div className="pair full">
+                      <Field label="Page size">
+                        <Dropdown
                           value={draft.layout.pageSize}
-                          onChange={(event) =>
+                          onChange={(value) =>
                             change({
-                              layout: {
-                                ...draft.layout,
-                                pageSize: event.target.value as 'A4' | 'Letter',
-                              },
+                              layout: { ...draft.layout, pageSize: value as 'A4' | 'Letter' },
                             })
                           }
-                        >
-                          <option>A4</option>
-                          <option>Letter</option>
-                        </select>
-                      </label>
-                      <label>
-                        Font
-                        <select
+                          options={['A4', 'Letter'].map((v) => ({ value: v, label: v }))}
+                        />
+                      </Field>
+                      <Field label="Font">
+                        <Dropdown
                           value={draft.layout.fontFamily}
-                          onChange={(event) =>
+                          onChange={(value) =>
                             change({
                               layout: {
                                 ...draft.layout,
-                                fontFamily: event.target.value as PageLayout['fontFamily'],
+                                fontFamily: value as PageLayout['fontFamily'],
                               },
                             })
                           }
-                        >
-                          <option>Arial</option>
-                          <option>Times New Roman</option>
-                          <option>Calibri</option>
-                        </select>
-                      </label>
+                          options={['Arial', 'Times New Roman', 'Calibri'].map((v) => ({
+                            value: v,
+                            label: v,
+                          }))}
+                        />
+                      </Field>
                     </div>
                     <label>
                       Font size (pt)

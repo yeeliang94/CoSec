@@ -12,6 +12,7 @@ import { fromTiptap, toTiptap, tokensToFields, type ConvertIssue } from './conve
 import { contextOf, replaceChip, type SelectionContext, type TemplateEditorHandle } from './editor';
 import { CheckboxChip, ChoiceTextChip, FieldChip, TemplateFieldsContext } from './nodes';
 import { isRecord } from './fields';
+import { Dropdown } from '@/components/ui';
 
 const SingleLineDocument = Node.create({ name: 'doc', topNode: true, content: 'paragraph' });
 // Runs before StarterKit's hard-break shortcuts, so no key adds a line; breaks already saved in
@@ -185,22 +186,18 @@ export function InlineEditor({
             {mark('Italic', 'I', 'italic')}
             {mark('Underline', 'U', 'underline')}
             {mark('Strikethrough', 'S', 'strike')}
-            <select
-              aria-label={`Insert a field into the ${label.toLowerCase()}`}
-              value=""
-              disabled={!fields.length}
-              onChange={(event) => {
-                const field = fields.find((item) => item.id === event.target.value);
-                if (field) insert(field.id, isRecord(field.valueType) ? 'name' : null);
-              }}
-            >
-              <option value="">Insert field…</option>
-              {fields.map((field) => (
-                <option key={field.id} value={field.id}>
-                  {field.label}
-                </option>
-              ))}
-            </select>
+            {fields.length ? (
+              <Dropdown
+                aria-label={`Insert a field into the ${label.toLowerCase()}`}
+                placeholder="Insert field"
+                options={fields.map((field) => ({ value: field.id, label: field.label }))}
+                value=""
+                onChange={(id) => {
+                  const field = fields.find((item) => item.id === id);
+                  if (field) insert(field.id, isRecord(field.valueType) ? 'name' : null);
+                }}
+              />
+            ) : null}
           </div>
         )}
         <div className="inline-editor-canvas">

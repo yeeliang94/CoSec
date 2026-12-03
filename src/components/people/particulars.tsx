@@ -1,5 +1,7 @@
 'use client';
-import { useId, useState } from 'react';
+import { useState } from 'react';
+import { flushSync } from 'react-dom';
+import { placeName } from '@/components/address-fields';
 import {
   PARTICULAR_KEYS,
   type AddressGroup,
@@ -26,11 +28,21 @@ import {
 } from '@/domain/resolution/particulars';
 import { entryAt } from '@/domain/resolution/records';
 import { currentDate, formatDate } from '@/components/workspace';
-import { WarningLine } from '@/components/warning-line';
 import { newRequestId, postJson } from '@/components/resolution/api';
-import { Drawer } from '@/components/resolution/drawer';
 import { ActionFeedback, useAction } from '@/components/resolution/use-action';
-import { canLeaveEditing } from '@/components/edit-guard';
+import {
+  Drawer,
+  DrawerActions,
+  Dropdown,
+  ErrorList,
+  Facts,
+  Field,
+  Hint,
+  Message,
+  Pair,
+  SectionHead,
+  type Fact,
+} from '@/components/ui';
 
 /** Which parts of the particulars apply to someone, from their kind and roles. */
 export function particularScope(person: Pick<Person, 'kind'>, roles: RelationshipRole[]) {
@@ -147,41 +159,40 @@ export function PersonParticulars({
   if (!scope.organisation) plain('occupation');
   if (scope.secretary || SECRETARY_ROWS.some((k) => values[k])) SECRETARY_ROWS.forEach(plain);
   const warning = validateParticulars(values, kind).find((i) => i.severity === 'warning');
+  // Each value says from when it applies in a hint, so the page stays one value per fact.
+  const facts: Fact[] = rows
+    .filter((row) => row.text)
+    .map((row) => ({
+      label: row.label,
+      wrap: ADDRESS_ROW.test(row.key),
+      value: row.from ? (
+        <Hint text={`From ${row.from}`} focusable block>
+          <span className={ADDRESS_ROW.test(row.key) ? undefined : 'cut'}>{row.text}</span>
+        </Hint>
+      ) : (
+        row.text
+      ),
+    }));
   return (
-    <section className="section">
-      <div className="person-section-heading">
-        <h3>Particulars</h3>
-        {canManage ? (
-          <button type="button" onClick={onEdit}>
-            Edit particulars
-          </button>
-        ) : null}
-      </div>
-      {warning ? <WarningLine>{warning.message}</WarningLine> : null}
-      <div className="table-wrap">
-        <table className="records-table person-particulars-table">
-          <caption className="sr-only">Particulars in force today</caption>
-          <thead>
-            <tr>
-              <th className="col-particular">Particular</th>
-              <th>Value</th>
-              <th className="col-date">From</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.key}>
-                <td>{row.label}</td>
-                <td title={row.text}>{row.text}</td>
-                <td>{row.from}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+    <section className="sec">
+      <SectionHead
+        title="Particulars"
+        action={
+          canManage ? (
+            <button type="button" className="link" onClick={onEdit}>
+              Edit particulars
+            </button>
+          ) : null
+        }
+      />
+      {warning ? <Message>{warning.message}</Message> : null}
+      {facts.length ? <Facts items={facts} columns={2} /> : <p className="muted">No particulars</p>}
     </section>
   );
 }
+
+/** Rows that hold an address, which may wrap instead of being cut short. */
+const ADDRESS_ROW = /^(residential|service|business|registered)$/;
 
 type ParticularForm = Record<ParticularKey, string>;
 const emptyParticulars = () =>
@@ -216,7 +227,6 @@ export function ParticularsEdit({
   asAt?: string;
 }) {
   const edit = useAction();
-  const warningId = useId();
   const kind = person.kind ?? 'individual';
   const scope = particularScope(person, roles);
   const [initialDate] = useState(() => asAt ?? currentDate());
@@ -224,7 +234,13 @@ export function ParticularsEdit({
     ...emptyParticulars(),
     ...particularsAt(person, initialDate),
   }));
-  const [form, setForm] = useState<ParticularForm>(initial);
+  // An email typed in New person, on a record with no email particular yet, fills Email as an
+  // unsaved change the user confirms; it is the same email the page already shows.
+  const [form, setForm] = useState<ParticularForm>(() =>
+    !person.particulars?.serviceEmail?.length && person.email
+      ? { ...initial, serviceEmail: person.email }
+      : initial,
+  );
   const [effectiveDate, setEffectiveDate] = useState(initialDate);
   const [reason, setReason] = useState('');
   const passport = form.identityType === PASSPORT;
@@ -246,59 +262,71 @@ export function ParticularsEdit({
   const dirty = Boolean(changes.length || reason || effectiveDate !== initialDate);
   const lateDate = Boolean(asAt && effectiveDate && effectiveDate > asAt);
   const set = (key: ParticularKey) => (value: string) => setForm((f) => ({ ...f, [key]: value }));
+  // A problem shows under its field once that field was changed, or after the person asked to
+  // see them (the list at the top, or the Save button's hint): never on a field not yet touched.
+  const [checked, setChecked] = useState(false);
+  const shown = (key: ParticularKey) => checked || form[key].trim() !== initial[key].trim();
+  const errors = issues.filter((i) => i.severity === 'error');
+  const goTo = (key: ParticularKey) => () => {
+    flushSync(() => setChecked(true));
+    const control = document
+      .querySelector(`#person-particulars .pk-${key}`)
+      ?.querySelector<HTMLElement>('input, textarea, .dd-btn');
+    control?.focus();
+    control?.scrollIntoView({ block: 'center' });
+  };
+  const problems = errors.map((i) => ({ key: i.key, text: i.message, onSelect: goTo(i.key) }));
+  // States, countries and nationalities read as people write them; mTool's capitals are stored.
+  const optionLabel = (key: ParticularKey, option: string) =>
+    /(State|Country)$|^nationality$/.test(key) ? placeName(option) : option;
   const input = (key: ParticularKey, label = particularLabel(key, kind)) => {
     const options = particularOptions(key, kind);
     const value = form[key];
     const onChange = set(key);
     const empty = missing.includes(key) && !value.trim();
-    const issue = issues.find((i) => i.key === key);
-    const describedBy = issue ? `${warningId}-${key}` : undefined;
+    const issue = shown(key) ? issues.find((i) => i.key === key) : undefined;
     const control = options ? (
-      <select
+      <Dropdown
         value={value}
-        aria-invalid={empty || undefined}
-        aria-describedby={describedBy}
+        placeholder="Choose"
+        aria-invalid={empty || issue?.severity === 'error' || undefined}
         className={empty ? 'missing' : undefined}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        <option value="">Select…</option>
-        {/* A stored value outside the list stays visible so it is not lost silently. */}
-        {value && !options.includes(value) ? <option value={value}>{value}</option> : null}
-        {options.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-      </select>
+        onChange={onChange}
+        options={[
+          // A chosen value can be cleared again.
+          ...(value ? [{ value: '', label: 'None' }] : []),
+          // A stored value outside the list stays visible so it is not lost silently.
+          ...(value && !options.includes(value) ? [{ value, label: optionLabel(key, value) }] : []),
+          ...options.map((option) => ({ value: option, label: optionLabel(key, option) })),
+        ]}
+      />
     ) : (
       <input
         type={DATE_PARTICULARS.includes(key) ? 'date' : key === 'serviceEmail' ? 'email' : 'text'}
         maxLength={255}
         inputMode={key.endsWith('Postcode') ? 'numeric' : undefined}
         aria-invalid={empty || undefined}
-        aria-describedby={describedBy}
         className={empty ? 'missing' : undefined}
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />
     );
-    const field = (
-      <label key={key}>
-        {label}
+    return (
+      <Field
+        key={key}
+        className={`pk-${key}`}
+        label={label}
+        error={issue?.severity === 'error' ? issue.message : undefined}
+      >
         {control}
-      </label>
-    );
-    return issue ? (
-      <div key={key}>
-        {field}
-        <WarningLine field blocking={issue.severity === 'error'} id={describedBy}>
-          {issue.message}
-        </WarningLine>
-      </div>
-    ) : (
-      field
+      </Field>
     );
   };
+  /** A field's warning (not a blocker) as one line under its group's fields. */
+  const warnings = (keys: ParticularKey[]) =>
+    issues
+      .filter((i) => i.severity !== 'error' && keys.includes(i.key))
+      .map((i) => <Message key={i.key}>{i.message}</Message>);
   const address = (group: AddressGroup) => {
     const malaysia = form[addressKey(group, 'Country')] === MALAYSIA;
     return (
@@ -307,22 +335,42 @@ export function ParticularsEdit({
         {input(addressKey(group, 'Line2'), 'Line 2')}
         {input(addressKey(group, 'Line3'), 'Line 3')}
         {input(addressKey(group, 'Country'), 'Country')}
-        {input(addressKey(group, 'Postcode'), malaysia ? 'Postcode' : 'Postcode (optional)')}
-        {input(addressKey(group, 'Town'), malaysia ? 'Town' : 'Town (optional)')}
+        <Pair>
+          {input(addressKey(group, 'Postcode'), malaysia ? 'Postcode' : 'Postcode (optional)')}
+          {input(addressKey(group, 'Town'), malaysia ? 'Town' : 'Town (optional)')}
+        </Pair>
         {malaysia || form[addressKey(group, 'State')]
           ? input(addressKey(group, 'State'), 'State')
           : null}
+        {warnings(PARTICULAR_KEYS.filter((key) => key.startsWith(group)))}
       </>
     );
   };
   const groups = addressGroups(scope, form);
   return (
-    <Drawer title={title} onClose={onClose}>
+    <Drawer
+      title={title}
+      onClose={onClose}
+      footer={
+        <DrawerActions
+          form="person-particulars"
+          label={saveLabel}
+          pending={edit.pending}
+          problems={problems}
+          onClose={onClose}
+        />
+      }
+    >
       <form
-        className="form-stack grouped-form"
+        id="person-particulars"
+        className="person-form"
         data-dirty={dirty ? 'true' : 'false'}
         onSubmit={async (event) => {
           event.preventDefault();
+          if (!changes.length) {
+            edit.setError('Change a particular before saving.');
+            return;
+          }
           const values = Object.fromEntries(
             changes.map((key) => [key, submitted[key].trim() || null]),
           );
@@ -343,109 +391,87 @@ export function ParticularsEdit({
           }
         }}
       >
+        <ActionFeedback error={edit.error} status="" conflict={edit.conflict} />
+        <ErrorList items={problems} />
         {scope.organisation ? (
-          <fieldset className="form-group">
-            <legend>Organisation</legend>
-            <div className="form-stack">
+          <Group title="Organisation">
+            <Pair>
               {input('identityType')}
               {input('identityNumber')}
-              {scope.auditor || form.auditFirmNumber ? input('auditFirmNumber') : null}
-              {input('placeOfIncorporation')}
-              {scope.member || form.analysis ? input('analysis') : null}
-            </div>
-          </fieldset>
+            </Pair>
+            {scope.auditor || form.auditFirmNumber ? input('auditFirmNumber') : null}
+            {input('placeOfIncorporation')}
+            {scope.member || form.analysis ? input('analysis') : null}
+            {warnings(ORGANISATION_ROWS)}
+          </Group>
         ) : (
-          <fieldset className="form-group">
-            <legend>Identity</legend>
-            <div className="form-stack">
-              {input('title', 'Title (optional)')}
+          <Group title="Identity">
+            {input('title', 'Title (optional)')}
+            <Pair>
               {input('identityType')}
               {input('identityNumber')}
-              {passport ? input('passportExpiry') : null}
-              {input('nationality')}
-              {input('race')}
-              {scope.member || form.analysis ? input('analysis') : null}
-              {input('gender')}
-              {input('dateOfBirth')}
-            </div>
-          </fieldset>
+            </Pair>
+            {passport ? input('passportExpiry') : null}
+            {input('nationality')}
+            {input('race')}
+            {scope.member || form.analysis ? input('analysis') : null}
+            {input('gender')}
+            {input('dateOfBirth')}
+            {warnings(IDENTITY_ROWS)}
+          </Group>
         )}
         {groups.map((group) => (
-          <fieldset className="form-group" key={group}>
-            <legend>{addressGroupLabel(group)}</legend>
-            <div className="form-stack">
-              {group === 'service' ? (
-                <label className="inline">
-                  <input
-                    type="checkbox"
-                    checked={form.serviceSameAsResidential === 'Yes'}
-                    onChange={(event) =>
-                      set('serviceSameAsResidential')(event.target.checked ? 'Yes' : '')
-                    }
-                  />
-                  Same as residential address
-                </label>
-              ) : null}
-              {group === 'service' && form.serviceSameAsResidential === 'Yes'
-                ? null
-                : address(group)}
-            </div>
-          </fieldset>
-        ))}
-        <fieldset className="form-group">
-          <legend>Contact and work</legend>
-          <div className="form-stack">
-            {input('serviceEmail')}
-            {scope.organisation
-              ? null
-              : input('occupation', scope.director ? 'Business occupation' : 'Occupation')}
-            {scope.secretary || SECRETARY_ROWS.some((k) => form[k])
-              ? SECRETARY_ROWS.map((k) => input(k))
-              : null}
-          </div>
-        </fieldset>
-        <fieldset className="form-group">
-          <legend>Record the change</legend>
-          <div className="form-stack">
-            <label>
-              Applies from
-              <input
-                type="date"
-                required
-                value={effectiveDate}
-                aria-describedby={lateDate ? `${warningId}-date` : undefined}
-                onChange={(event) => setEffectiveDate(event.target.value)}
-              />
-            </label>
-            {lateDate ? (
-              <WarningLine field id={`${warningId}-date`}>
-                The return reads particulars as at {formatDate(asAt)}; it will not see this change.
-              </WarningLine>
+          <Group title={addressGroupLabel(group)} key={group}>
+            {group === 'service' ? (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={form.serviceSameAsResidential === 'Yes'}
+                  onChange={(event) =>
+                    set('serviceSameAsResidential')(event.target.checked ? 'Yes' : '')
+                  }
+                />
+                Same as residential address
+              </label>
             ) : null}
-            <label>
-              Reason
-              <input required value={reason} onChange={(event) => setReason(event.target.value)} />
-            </label>
-          </div>
-        </fieldset>
-        <ActionFeedback error={edit.error} status={edit.status} conflict={edit.conflict} />
-        <div className="actions">
-          <button
-            className="primary"
-            disabled={edit.pending || !changes.length || issues.some((i) => i.severity === 'error')}
-          >
-            {saveLabel}
-          </button>
-          <button
-            type="button"
-            onClick={async () => {
-              if (await canLeaveEditing()) onClose();
-            }}
-          >
-            Cancel
-          </button>
-        </div>
+            {group === 'service' && form.serviceSameAsResidential === 'Yes' ? null : address(group)}
+          </Group>
+        ))}
+        <Group title="Contact and work">
+          {input('serviceEmail')}
+          {scope.organisation
+            ? null
+            : input('occupation', scope.director ? 'Business occupation' : 'Occupation')}
+          {scope.secretary || SECRETARY_ROWS.some((k) => form[k])
+            ? SECRETARY_ROWS.map((k) => input(k))
+            : null}
+          {warnings(['serviceEmail', 'occupation', ...SECRETARY_ROWS])}
+        </Group>
+        <Group title="Record the change">
+          <Field label="Applies from">
+            <input
+              type="date"
+              required
+              value={effectiveDate}
+              onChange={(event) => setEffectiveDate(event.target.value)}
+            />
+          </Field>
+          {lateDate ? <Message>Later than the return date ({formatDate(asAt)})</Message> : null}
+          <Field label="Reason">
+            <input required value={reason} onChange={(event) => setReason(event.target.value)} />
+          </Field>
+        </Group>
       </form>
     </Drawer>
+  );
+}
+
+/** A titled group of fields inside the drawer. */
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="sec">
+      <SectionHead level={3} title={title} />
+      <div className="form">{children}</div>
+    </section>
   );
 }

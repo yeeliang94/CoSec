@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { APPLICATIONS } from '@/domain/ar1/mtool-lists';
 import {
@@ -8,11 +8,15 @@ import {
   returnFor,
   type AnnualReturn,
 } from '@/domain/ar1/returns';
-import { formatDate, useWorkspace } from '@/components/workspace';
+import { useWorkspace } from '@/components/workspace';
 import { newRequestId, postJson } from '@/components/resolution/api';
-import { Drawer } from '@/components/resolution/drawer';
-import { ActionFeedback, useAction } from '@/components/resolution/use-action';
+import { useAction } from '@/components/resolution/use-action';
 import { canLeaveEditing } from '@/components/edit-guard';
+import { Drawer, Dropdown, Facts, Field } from '@/components/ui';
+import { readableDate } from './display';
+import { ActionResult } from './step-parts';
+
+const APPLICATION_OPTIONS = APPLICATIONS.map((a) => ({ value: a, label: a }));
 
 /** Starts the return for one calendar year; the dates follow from the incorporation date. */
 export function StartReturn({
@@ -30,6 +34,7 @@ export function StartReturn({
   const { data } = useWorkspace();
   const router = useRouter();
   const action = useAction();
+  const formId = `start-return-${useId()}`;
   const [application, setApplication] = useState<string>(APPLICATIONS[0]);
   const [declaration, setDeclaration] = useState('');
   const [courtOrder, setCourtOrder] = useState('');
@@ -38,11 +43,31 @@ export function StartReturn({
   const period = company ? returnFor(company.incorporationDate, calendarYear) : null;
   const rectifying = needsDeclaration(application);
   const court = needsCourtOrder(application);
+  const dirty = application !== APPLICATIONS[0] || Boolean(declaration || courtOrder);
   return (
-    <Drawer title="Start annual return" onClose={onClose}>
+    <Drawer
+      title="Start annual return"
+      onClose={onClose}
+      footer={
+        <>
+          <button
+            type="button"
+            onClick={async () => {
+              if (!dirty || (await canLeaveEditing())) onClose();
+            }}
+          >
+            Cancel
+          </button>
+          <button className="primary" form={formId} disabled={action.pending || !period}>
+            {action.pending ? 'Starting…' : 'Start annual return'}
+          </button>
+        </>
+      }
+    >
       <form
-        className="form-stack"
-        data-dirty={application !== APPLICATIONS[0] || declaration || courtOrder ? 'true' : 'false'}
+        id={formId}
+        className="form"
+        data-dirty={dirty ? 'true' : 'false'}
         onSubmit={async (event) => {
           event.preventDefault();
           const record = await action.run(() =>
@@ -58,70 +83,43 @@ export function StartReturn({
           if (record) router.push(`/annual-returns/${record.id}?from=${from}`);
         }}
       >
-        <dl className="facts stacked">
-          <div>
-            <dt>Company</dt>
-            <dd>{company?.name}</dd>
-          </div>
-          <div>
-            <dt>Calendar year</dt>
-            <dd>{calendarYear}</dd>
-          </div>
-          <div>
-            <dt>Date of annual return</dt>
-            <dd>{period ? formatDate(period.returnDate) : ''}</dd>
-          </div>
-          <div>
-            <dt>Due</dt>
-            <dd>{period ? formatDate(period.dueDate) : ''}</dd>
-          </div>
-          <div>
-            <dt>Template</dt>
-            <dd>AR1, company with 500 or fewer members</dd>
-          </div>
-        </dl>
-        <label>
-          Application of submission
-          <select value={application} onChange={(e) => setApplication(e.target.value)}>
-            {APPLICATIONS.map((a) => (
-              <option key={a}>{a}</option>
-            ))}
-          </select>
-        </label>
+        <ActionResult action={action} />
+        <Facts
+          columns={1}
+          items={[
+            { label: 'Company', value: company?.name ?? '' },
+            { label: 'Calendar year', value: String(calendarYear) },
+            { label: 'Date of annual return', value: readableDate(period?.returnDate) },
+            { label: 'Due', value: readableDate(period?.dueDate) },
+            { label: 'Template', value: 'AR1, company with 500 or fewer members' },
+          ]}
+        />
+        <Field label="Application of submission">
+          <Dropdown
+            name="application"
+            options={APPLICATION_OPTIONS}
+            value={application}
+            onChange={setApplication}
+          />
+        </Field>
         {rectifying ? (
-          <label>
-            Statutory declaration for rectification
+          <Field label="Statutory declaration for rectification">
             <textarea
               maxLength={2000}
               value={declaration}
               onChange={(e) => setDeclaration(e.target.value)}
             />
-          </label>
+          </Field>
         ) : null}
         {court ? (
-          <label>
-            Court order reference
+          <Field label="Court order reference">
             <input
               maxLength={200}
               value={courtOrder}
               onChange={(e) => setCourtOrder(e.target.value)}
             />
-          </label>
+          </Field>
         ) : null}
-        <ActionFeedback error={action.error} status={action.status} />
-        <div className="actions">
-          <button className="primary" disabled={action.pending || !period}>
-            Start annual return
-          </button>
-          <button
-            type="button"
-            onClick={async () => {
-              if (await canLeaveEditing()) onClose();
-            }}
-          >
-            Cancel
-          </button>
-        </div>
       </form>
     </Drawer>
   );

@@ -1,0 +1,1183 @@
+/* Shared parts of the design system (DESIGN.md "Shared parts"), matching the approved prototype
+   of 2 Dec 2026. React parts live in src/components/ui; the classes here also work in plain HTML
+   (see internal/design-parts.md). Loaded straight after globals.css, so an older screen sheet
+   that targets the same class still wins until that screen moves onto the system. */
+
+/* ---------- Page header, back link, section heading ---------- */
+.pagehead {
+  display: flex;
+  flex-direction: column;
+}
+.pagehead > .back + .pagehead-row {
+  margin-top: 8px;
+}
+.pagehead-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 36px;
+}
+.pagehead-row > h1 {
+  margin: 0;
+  min-width: 0;
+}
+.pagehead-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+/* After the page header: 24px to the tabs, the first section or an empty state; 16px to a
+   message or a list (`.list` wraps a list page's filter and table). Content after a message
+   under the header starts 24px below it. */
+.pagehead + :is(.tabs, .sec, .empty) {
+  margin-top: 24px;
+}
+.pagehead + :is(.msg, .status-line, .lf, .t, .days, .list) {
+  margin-top: 16px;
+}
+.pagehead + :is(.msg, .status-line) + :is(.tabs, .sec, .lf, .t, .days, .list) {
+  margin-top: 24px;
+}
+.regno {
+  margin-top: 4px;
+  font-size: var(--text-meta);
+  color: var(--muted);
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  font-size: var(--text-meta);
+  color: var(--muted);
+  text-decoration: none;
+}
+.back:hover {
+  color: var(--ink);
+  text-decoration: none;
+}
+.sechead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 24px;
+}
+.sechead > h2,
+.sechead > h3 {
+  margin: 0;
+}
+.sechead + * {
+  margin-top: 16px;
+}
+.sechead + p {
+  margin-top: 8px;
+}
+/* Sections are split by 32px of space, never by rules. */
+.sec + .sec {
+  margin-top: 32px;
+}
+
+/* ---------- Tabs ---------- */
+.tabs {
+  display: flex;
+  gap: 24px;
+  border-bottom: 1px solid var(--line);
+}
+.tabs > [role='tab'] {
+  min-height: 36px;
+  margin-bottom: -1px;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  white-space: nowrap;
+  transition: color var(--t-fast) var(--ease-out);
+}
+.tabs > [role='tab']:hover,
+.tabs > [role='tab']:active {
+  background: none;
+  color: var(--ink);
+  transform: none;
+}
+.tabs > [role='tab'][aria-selected='true'] {
+  color: var(--ink);
+  font-weight: 600;
+  border-bottom-color: var(--primary);
+}
+.tabpanel {
+  padding-top: 16px;
+}
+
+/* ---------- Tables (class .t): fixed columns, first column half the width ---------- */
+.t {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.t th:first-child {
+  width: 50%;
+}
+/* At a larger text size the first column gives way, so dates, numbers and amounts in the other
+   columns are never cut (DESIGN.md "Text too long for its space"). Every table shrinks it the
+   same, so stacked tables still share their columns. */
+.text-large .t th:first-child {
+  width: 40%;
+}
+.text-larger .t th:first-child {
+  width: 30%;
+}
+:is(.text-large, .text-larger) .t th:not(:first-child) {
+  width: auto;
+}
+.t th {
+  height: 36px;
+  padding: 8px 16px;
+  vertical-align: bottom;
+  text-align: left;
+  font-size: var(--text-meta);
+  font-weight: 400;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.t td {
+  height: 44px;
+  padding: 0 16px;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.t th:first-child,
+.t td:first-child {
+  padding-left: 0;
+}
+.t th:last-child,
+.t td:last-child {
+  padding-right: 0;
+}
+.t tbody tr:hover td {
+  background: var(--fill);
+}
+.t .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.t td.name {
+  font-weight: 600;
+}
+/* A cell holding a compact control (a row menu, an input) lets its focus outline show. */
+.t td.ctl {
+  overflow: visible;
+}
+.t td.ctl:last-child {
+  text-align: right;
+}
+/* Sortable column names: the sorted one turns ink and carries a 16px arrow. */
+.t th[aria-sort='ascending'],
+.t th[aria-sort='descending'] {
+  color: var(--ink);
+}
+.t th > button.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+}
+.t th > button.sort:hover,
+.t th > button.sort:active {
+  background: none;
+  color: var(--ink);
+  transform: none;
+}
+.cut {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.moreline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+  color: var(--muted);
+}
+
+/* ---------- Long logs grouped by day ---------- */
+.days {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+.day > h3 {
+  margin: 0;
+}
+.day > h3 + * {
+  margin-top: 16px;
+}
+
+/* ---------- ListFilter: the table's top edge, drawn in lines ---------- */
+.lf {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+.lf > .lf-search {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+}
+.lf > .lf-search:focus-visible {
+  outline: none;
+}
+.lf:has(.lf-search:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.lf + table,
+.lf + .t {
+  margin-top: 0;
+}
+/* Anything else under a list filter (tables grouped under headings, a day-grouped log) starts
+   24px below it. Set here once; screens do not override it. */
+.lf + :not(table, .t) {
+  margin-top: 24px;
+}
+
+/* ---------- Message and status line ---------- */
+.msg,
+.status-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 36px;
+}
+.msg-fact {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  text-wrap: pretty;
+}
+.msg-fact > svg {
+  flex: none;
+  color: var(--muted);
+}
+.msg.blocker .msg-fact > svg {
+  color: var(--danger);
+}
+.msg.failure {
+  padding: 0 16px;
+  border-radius: 4px;
+  background: var(--danger-fill);
+  color: var(--danger);
+}
+.msg-action {
+  flex: none;
+}
+:is(.msg, .status-line) + :is(.msg, .status-line) {
+  margin-top: 8px;
+}
+.status-line {
+  opacity: 1;
+  transition: opacity var(--t-panel) var(--ease-out);
+}
+@starting-style {
+  .status-line {
+    opacity: 0;
+  }
+}
+.status-line.fading {
+  opacity: 0;
+}
+/* In a section whose heading line has no link, the status line sits at the right end of that
+   line instead of above the content, so a save-on-change never moves the fields under the
+   pointer, neither when the line appears nor when it fades. */
+.sec:has(> .sechead > :only-child) {
+  position: relative;
+}
+.sec:has(> .sechead > :only-child) > .sechead + .status-line,
+.sec:has(> .sechead > :only-child) > .sechead + * > .status-line:first-child {
+  position: absolute;
+  top: 0;
+  right: 0;
+  max-width: 50%;
+  min-height: 24px;
+  margin: 0;
+}
+.sec:has(> .sechead > :only-child) > .sechead + .status-line + * {
+  margin-top: 16px;
+}
+
+/* ---------- Waiting for a page: one muted line where the rows will be (LoadLine) ---------- */
+.loading-line {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0;
+  color: var(--muted);
+}
+
+/* ---------- Empty ---------- */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 240px;
+  padding: 0;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* ---------- Key facts ---------- */
+.facts {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  column-gap: 0;
+  row-gap: 16px;
+  margin: 0;
+}
+.facts.two {
+  grid-template-columns: 1fr 1fr;
+}
+.facts.one {
+  grid-template-columns: 1fr;
+}
+.facts > * {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 16px;
+}
+.facts > :nth-child(3n + 1) {
+  padding-left: 0;
+}
+.facts > :nth-child(3n) {
+  padding-right: 0;
+}
+.facts.two > * {
+  padding: 0 16px;
+}
+.facts.two > :nth-child(odd) {
+  padding-left: 0;
+}
+.facts.two > :nth-child(even) {
+  padding-right: 0;
+}
+.facts.one > * {
+  padding: 0;
+}
+.facts dt,
+.facts .fl {
+  margin: 0;
+  font-size: var(--text-meta);
+  color: var(--muted);
+}
+.facts dd,
+.facts .fv {
+  margin: 0;
+}
+.facts .fv {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.facts .fv.wrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Forms and fields ---------- */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: var(--form-measure);
+}
+:is(.drawer-body, .panel) .form {
+  max-width: none;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.field > label {
+  font-size: var(--text-body);
+}
+.field > :is(input:not([type='checkbox'], [type='radio']), select, textarea, .dd, .filefield) {
+  width: 100%;
+}
+.field > .dd {
+  display: block;
+}
+.pair {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+.pair > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.err-text {
+  margin: 0;
+  font-size: var(--text-meta);
+  color: var(--danger);
+  text-wrap: pretty;
+}
+/* A field the app does not draw with Field: its sentence comes from installFieldErrors. */
+[data-error]::after {
+  content: attr(data-error);
+  display: block;
+  flex-basis: 100%;
+  margin-top: 4px;
+  font-size: var(--text-meta);
+  font-weight: 400;
+  color: var(--danger);
+  text-wrap: pretty;
+}
+.field[data-error]::after {
+  margin-top: 0;
+}
+/* After a refused submit, every field still wrong shows its red edge (not only the ones left). */
+form[data-checked] :is(input, select, textarea):invalid {
+  border-color: var(--danger);
+}
+form[data-checked] .dd:has(.dd-native:invalid) .dd-btn {
+  border-color: var(--danger);
+}
+fieldset.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+fieldset.choices > legend {
+  padding: 0;
+  margin-bottom: 4px;
+}
+label.check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+/* Options as rows split by hairlines, never bordered cards. */
+.choices label.check {
+  min-height: 44px;
+  border-bottom: 1px solid var(--line);
+}
+.choices legend + .check,
+.choices > .check:first-of-type {
+  border-top: 1px solid var(--line);
+}
+/* A field that depends on an option, indented to the option's text (16px box + 8px gap). */
+.check-sub {
+  padding: 8px 0 16px 24px;
+}
+
+/* ---------- FileField ---------- */
+.filefield {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 36px;
+  padding: 0 16px;
+  border: 1px solid var(--control-line);
+  border-radius: 4px;
+  background: var(--surface);
+  transition: background-color var(--t-fast) var(--ease-out);
+}
+.filefield.over {
+  background: var(--fill);
+}
+.filefield.invalid {
+  border-color: var(--danger);
+}
+.filefield.off {
+  background: var(--fill);
+  border-color: var(--line);
+  color: var(--muted);
+}
+form[data-checked] .filefield:has(.filefield-input:invalid),
+.filefield:has(.filefield-input:user-invalid) {
+  border-color: var(--danger);
+}
+.filefield-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  min-height: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.filefield-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* ---------- Dropdown ---------- */
+.dd {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+}
+.dd-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 16px;
+  border: 1px solid var(--control-line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 400;
+  text-align: left;
+}
+/* Compact: 28px for a table cell, filling the cell. */
+.dd.compact {
+  display: block;
+  width: 100%;
+}
+.dd.compact .dd-btn {
+  min-height: 28px;
+  height: 28px;
+  padding: 0 8px;
+  gap: 8px;
+}
+.dd-btn:hover,
+.dd-btn:active {
+  background: var(--surface);
+  transform: none;
+}
+.dd-value {
+  display: grid;
+  min-width: 0;
+}
+.dd-value > * {
+  grid-area: 1 / 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Every choice sits invisibly in the same cell, so the button is as wide as its widest choice. */
+.dd-size {
+  visibility: hidden;
+  height: 0;
+}
+.dd-placeholder {
+  color: var(--muted);
+}
+.dd-chev {
+  flex: none;
+  color: var(--muted);
+  transition: transform var(--t-move) var(--ease-out);
+}
+.dd.open .dd-chev {
+  transform: rotate(180deg);
+}
+.dd:has(.dd-native:user-invalid) .dd-btn,
+.dd-btn[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.dd-native {
+  position: absolute;
+  bottom: 0;
+  left: 16px;
+  width: 1px;
+  min-height: 0;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+/* Inside a ListFilter: no edge or padding; the list is as wide as its widest choice. */
+.dd.bare .dd-btn {
+  width: auto;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+/* Floating lists: the dropdown list, the row menu and hints share one look and one motion. */
+.dd-list,
+.menu,
+.hint {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  opacity: 1;
+  transform: none;
+  transform-origin: top left;
+  transition:
+    opacity var(--t-exit) var(--ease-out),
+    transform var(--t-exit) var(--ease-out),
+    display var(--t-exit) allow-discrete,
+    overlay var(--t-exit) allow-discrete;
+}
+.dd-list:popover-open,
+.menu:popover-open,
+.hint:popover-open {
+  transition-duration: var(--t-move);
+}
+.dd-list:not(:popover-open),
+.menu:not(:popover-open),
+.hint:not(:popover-open) {
+  opacity: 0;
+  transform: translateY(-4px) scale(0.98);
+}
+@starting-style {
+  .dd-list:popover-open,
+  .menu:popover-open,
+  .hint:popover-open {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+/* A list that opens upwards rises 4px instead. */
+.dd-list[data-side='top'],
+.menu[data-side='top'] {
+  transform-origin: bottom left;
+}
+.dd-list[data-side='top']:not(:popover-open),
+.menu[data-side='top']:not(:popover-open) {
+  transform: translateY(4px) scale(0.98);
+}
+@starting-style {
+  .dd-list[data-side='top']:popover-open,
+  .menu[data-side='top']:popover-open {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+.dd-list {
+  position-area: bottom span-right;
+  margin-top: 4px;
+  width: anchor-size(width);
+  max-height: 320px;
+  padding: 8px;
+  overflow: hidden;
+}
+.dd-list[data-side='top'] {
+  position-area: top span-right;
+  margin: 0 0 4px;
+}
+.dd-list:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+.dd.bare .dd-list {
+  position-area: bottom span-left;
+  width: max-content;
+  min-width: anchor-size(width);
+  transform-origin: top right;
+}
+.dd.bare .dd-list[data-side='top'] {
+  position-area: top span-left;
+  transform-origin: bottom right;
+}
+.dd-opts {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.dd-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  padding: 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.dd-opt[data-active] {
+  background: var(--fill);
+}
+.dd-opt[aria-selected='true'] {
+  font-weight: 600;
+}
+.dd-opt[aria-disabled='true'] {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+/* A long choice wraps onto a second line rather than being cut (the list is the button's width). */
+.dd-opt-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dd.bare .dd-opt-label {
+  white-space: nowrap;
+}
+.dd-opt-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+}
+.dd-tick {
+  color: var(--primary);
+}
+.dd-foot {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.dd-foot > :is(a, button.link) {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 8px;
+}
+
+/* Searchable dropdown (Combobox): a search row drawn in lines at the top of the open list. */
+.dd-search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  margin-bottom: 8px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+/* The search holds focus whenever the list is open, so its caret, not an outline, shows it. */
+.dd-search > .dd-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+}
+.dd-search > .dd-search-input:focus-visible {
+  outline: none;
+}
+.dd-opt-note {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  font-weight: 400;
+}
+.dd-status {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  margin: 0;
+  padding: 0 8px;
+  color: var(--muted);
+}
+
+/* ---------- RowMenu ---------- */
+.menu {
+  position-area: bottom span-left;
+  margin-top: 4px;
+  /* As wide as its longest action (never cut), within reason. */
+  width: max-content;
+  min-width: 240px;
+  max-width: 400px;
+  padding: 8px;
+  transform-origin: top right;
+}
+.menu[data-side='top'] {
+  position-area: top span-left;
+  margin: 0 0 4px;
+  transform-origin: bottom right;
+}
+.menu:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+.menu-item {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--ink);
+  font-weight: 400;
+  text-align: left;
+}
+.menu-item:hover,
+.menu-item:focus-visible {
+  background: var(--fill);
+  transform: none;
+}
+.menu-item:focus-visible {
+  outline-offset: -2px;
+}
+.menu-item.danger {
+  color: var(--danger);
+}
+
+/* ---------- Hint ---------- */
+.hint {
+  position-area: bottom span-right;
+  position-try-fallbacks: flip-block, flip-inline;
+  margin-top: 4px;
+  width: max-content;
+  max-width: 320px;
+  padding: 8px 16px;
+  border-color: var(--line);
+  font-size: var(--text-meta);
+  font-weight: 400;
+  line-height: 1.45;
+  white-space: normal;
+  text-wrap: pretty;
+  text-align: left;
+  pointer-events: none;
+}
+.hint[data-align='end'] {
+  position-area: bottom span-left;
+  transform-origin: top right;
+}
+.hint:popover-open {
+  display: block;
+}
+.hint-host {
+  display: inline-flex;
+  max-width: 100%;
+}
+/* A disabled Save whose click goes to the first problem: the wrapper takes the click. */
+.hint-host[data-jump] {
+  cursor: pointer;
+}
+.hint-host[data-jump] > :disabled {
+  pointer-events: none;
+}
+.hint-host:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.hint-host.block {
+  display: block;
+  min-width: 0;
+}
+button.hint-icon {
+  display: inline-flex;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  vertical-align: middle;
+}
+button.hint-icon:hover,
+button.hint-icon:active {
+  background: none;
+  color: var(--ink);
+  transform: none;
+}
+
+/* ---------- Disclosure ---------- */
+.disc {
+  interpolate-size: allow-keywords;
+}
+.disc > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  list-style: none;
+  cursor: pointer;
+  color: var(--primary);
+  text-decoration: underline;
+  text-decoration-color: var(--control-line);
+  text-underline-offset: 3px;
+  transition:
+    color var(--t-fast) var(--ease-out),
+    text-decoration-color var(--t-fast) var(--ease-out);
+}
+.disc > summary:hover {
+  color: var(--primary-hover);
+  text-decoration-color: var(--primary-hover);
+}
+.disc > summary::-webkit-details-marker {
+  display: none;
+}
+.disc > summary > svg {
+  transition: transform var(--t-move) var(--ease-out);
+}
+.disc[open] > summary > svg {
+  transform: rotate(180deg);
+}
+.disc::details-content {
+  block-size: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition:
+    block-size var(--t-move) var(--ease-out),
+    opacity var(--t-move) var(--ease-out),
+    content-visibility var(--t-move) allow-discrete;
+}
+.disc[open]::details-content {
+  block-size: auto;
+  opacity: 1;
+}
+.disc-body {
+  padding-top: 16px;
+}
+
+/* ---------- Error list: "N to fix" opening the problems ---------- */
+.errlist-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.errlist-count > svg {
+  color: var(--muted);
+}
+.errlist.blocking .errlist-count > svg {
+  color: var(--danger);
+}
+.errlist-items {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 0 0 24px;
+  list-style: none;
+}
+.errlist-items > li.muted,
+.errlist-place {
+  color: var(--muted);
+}
+
+/* ---------- StepList ---------- */
+.steplist {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 0 -16px;
+  padding: 0;
+  list-style: none;
+}
+.steplist.across {
+  flex-direction: row;
+  gap: 8px;
+}
+.steplist button {
+  justify-content: space-between;
+  width: 100%;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-weight: 400;
+  text-align: left;
+}
+.steplist button:hover {
+  background: var(--fill);
+}
+.steplist button:active {
+  transform: none;
+}
+.steplist button[aria-current='step'] {
+  background: var(--primary);
+  color: var(--surface);
+}
+.steplist button svg {
+  color: var(--muted);
+}
+.steplist button[aria-current='step'] svg {
+  color: var(--surface);
+}
+
+/* ---------- Drawer ---------- */
+dialog.drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: 650px;
+  max-width: 100%;
+  height: 100%;
+  max-height: 100%;
+  padding: 0;
+  border: 0;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  flex-direction: column;
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--t-exit) var(--ease-out),
+    transform var(--t-exit) var(--ease-out),
+    display var(--t-exit) allow-discrete,
+    overlay var(--t-exit) allow-discrete;
+}
+dialog.drawer[open] {
+  display: flex;
+  transition-duration: var(--t-panel);
+}
+dialog.drawer:not([open]) {
+  opacity: 0;
+  transform: translateX(24px);
+}
+@starting-style {
+  dialog.drawer[open] {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-shrink: 0;
+  padding: 24px;
+}
+.drawer-header h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: 0 24px 24px;
+}
+.drawer-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 24px;
+  border-top: 1px solid var(--line);
+}
+
+/* ---------- Dialog (a question that blocks) ---------- */
+dialog.confirm-dialog {
+  margin: auto;
+  width: min(420px, calc(100% - 32px));
+  height: fit-content;
+  padding: 24px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--t-exit) var(--ease-out),
+    transform var(--t-exit) var(--ease-out),
+    display var(--t-exit) allow-discrete,
+    overlay var(--t-exit) allow-discrete;
+}
+dialog.confirm-dialog[open] {
+  transition-duration: var(--t-panel);
+}
+dialog.confirm-dialog:not([open]) {
+  opacity: 0;
+  transform: scale(0.98);
+}
+@starting-style {
+  dialog.confirm-dialog[open] {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+dialog.confirm-dialog > p {
+  margin: 0;
+  font-size: var(--text-section);
+  font-weight: 600;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+dialog.confirm-dialog > .actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+/* The one dimmed backdrop, fading with its drawer or dialog. */
+:is(dialog.drawer, dialog.confirm-dialog)::backdrop {
+  background: var(--overlay-backdrop);
+  opacity: 1;
+  transition:
+    opacity var(--t-panel) var(--ease-out),
+    display var(--t-panel) allow-discrete,
+    overlay var(--t-panel) allow-discrete;
+}
+@starting-style {
+  :is(dialog.drawer, dialog.confirm-dialog)[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+/* ---------- Scrolling panels keep their gutter, so content does not jump ---------- */
+.drawer-body,
+.dd-opts,
+.steplist,
+.panel,
+.preview {
+  scrollbar-gutter: stable;
+}
+.rail,
+.rail * {
+  scrollbar-color: var(--rail-selected) transparent;
+}
+.rail :focus-visible {
+  outline-color: var(--rail-text);
+}

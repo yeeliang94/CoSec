@@ -1,6 +1,5 @@
 'use client';
 import { canLeaveEditing } from '@/components/edit-guard';
-import { Drawer } from '@/components/resolution/drawer';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -9,7 +8,20 @@ import {
   type ClauseCategory,
   type UsageContext,
 } from '@/domain/resolution/model';
-import { Empty, Icon } from '@/components/workspace';
+import {
+  CutText,
+  Drawer,
+  Dropdown,
+  Empty,
+  Field,
+  ListFilter,
+  RowMenu,
+  ShowMore,
+  useShowMore,
+  SectionHead,
+  type RowMenuItem,
+  ErrorList,
+} from '@/components/ui';
 import {
   newRequestId,
   postJson,
@@ -17,16 +29,31 @@ import {
   type ClauseWithVersions,
   statusOf,
 } from '@/components/resolution/api';
-import { ActionFeedback, useAction } from '@/components/resolution/use-action';
-import { RowMenu } from '@/components/menu';
-import { NoMatches, updatedText, versionText } from './versions';
+import { useAction } from '@/components/resolution/use-action';
+import {
+  formErrorItems,
+  ListFeedback,
+  NoMatches,
+  fieldId,
+  updatedText,
+  versionText,
+} from './versions';
+import { matchesSearch, needsFilter, validateNewWording, type FormErrors } from './library-logic';
 
-/** "Hidden" covers hidden and archived; everything else filters on the latest version's status. */
-function clauseStatus(clause: ClauseWithVersions) {
-  return clause.hidden || clause.archived
-    ? 'hidden'
-    : (statusOf(clause.versions).last?.status ?? '');
-}
+const STATUS_OPTIONS = [
+  { value: '', label: 'All statuses' },
+  { value: 'Draft', label: 'Draft' },
+  { value: 'In review', label: 'In review' },
+  { value: 'Returned', label: 'Returned' },
+  { value: 'Published', label: 'Published' },
+];
+
+const byCategory = (rows: ClauseWithVersions[]) =>
+  CLAUSE_CATEGORIES.flatMap((name) =>
+    rows
+      .filter((c) => c.category === name)
+      .sort((a, b) => a.displayOrder - b.displayOrder || a.name.localeCompare(b.name)),
+  );
 
 export function ClauseLibrary({
   clauses,
@@ -43,26 +70,23 @@ export function ClauseLibrary({
 }) {
   const router = useRouter();
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('');
-  const [act, setAct] = useState('');
   const [status, setStatus] = useState('');
   const action = useAction();
-  const acts = [...new Set(clauses.map((c) => c.governingAct).filter(Boolean))].sort();
-  const rows = useMemo(() => {
-    const term = query.trim().toLowerCase();
+  // Search and the status filter only earn their place on a long list (DESIGN.md Grouping 4).
+  const filterable = needsFilter(clauses.length);
+  const { inUse, putAway } = useMemo(() => {
+    const term = filterable ? query.trim().toLowerCase() : '';
+    const wanted = filterable ? status : '';
     const matching = clauses.filter(
       (c) =>
-        (status ? clauseStatus(c) === status : clauseStatus(c) !== 'hidden') &&
-        (!category || c.category === category) &&
-        (!act || c.governingAct === act) &&
-        (!term || `${c.name} ${c.description}`.toLowerCase().includes(term)),
+        (!wanted || statusOf(c.versions).last?.status === wanted) &&
+        matchesSearch(term, c.name, c.description, c.category, c.governingAct),
     );
-    return CLAUSE_CATEGORIES.flatMap((name) =>
-      matching
-        .filter((c) => c.category === name)
-        .sort((a, b) => a.displayOrder - b.displayOrder || a.name.localeCompare(b.name)),
-    );
-  }, [clauses, query, category, act, status]);
+    return {
+      inUse: byCategory(matching.filter((c) => !c.hidden && !c.archived)),
+      putAway: byCategory(matching.filter((c) => c.hidden || c.archived)),
+    };
+  }, [clauses, query, status, filterable]);
   const update = (clause: ClauseWithVersions, patch: Record<string, unknown>, message: string) =>
     action
       .run(
@@ -79,194 +103,182 @@ export function ClauseLibrary({
       .then(async (ok) => {
         if (ok) await reload();
       });
-  const filtered = Boolean(query || category || act || status);
+  // A long list shows 50 rows, then a count and "Show 50 more" (DESIGN.md "Rows of records").
+  const shown = useShowMore(inUse);
+  const filtered = Boolean(query || status);
   const clearFilters = () => {
     setQuery('');
-    setCategory('');
-    setAct('');
     setStatus('');
   };
-  const showAvailability = status === 'hidden';
+  const menu = (clause: ClauseWithVersions): RowMenuItem[] => [
+    {
+      label: 'Copy',
+      onSelect: async () => {
+        const copy = await action.run(
+          () =>
+            postJson<ClauseWithVersions>('/api/clause-templates', {
+              action: 'copy',
+              requestId: newRequestId(),
+              sourceId: clause.id,
+              name: `Copy of ${clause.name}`.slice(0, 160),
+            }),
+          `Copied ${clause.name}`,
+        );
+        if (copy) router.push('/templates/clauses/' + copy.id);
+      },
+    },
+    ...(!clause.archived
+      ? [
+          {
+            label: clause.hidden ? 'Show in new resolutions' : 'Hide from new resolutions',
+            onSelect: () =>
+              void update(
+                clause,
+                { hidden: !clause.hidden },
+                `${clause.name} ${clause.hidden ? 'shown in' : 'hidden from'} new resolutions`,
+              ),
+          },
+        ]
+      : []),
+    clause.archived
+      ? {
+          label: 'Restore',
+          onSelect: () => void update(clause, { archived: false }, `${clause.name} restored`),
+        }
+      : {
+          label: 'Archive',
+          confirm: { label: `Archive ${clause.name}`, cancelLabel: 'Keep' },
+          onSelect: () =>
+            void update(
+              clause,
+              { archived: true, reason: 'Archived from standard wording' },
+              `${clause.name} archived`,
+            ),
+        },
+  ];
+  const table = (rows: ClauseWithVersions[], caption: string, putAwayRows: boolean) => (
+    <table className="t tl-table">
+      <caption className="sr-only">{caption}</caption>
+      <thead>
+        <tr>
+          <th>Wording</th>
+          <th>Version</th>
+          <th>{putAwayRows ? 'Availability' : 'Category'}</th>
+          <th>Updated</th>
+          {canManage ? (
+            <th className="ctl">
+              <span className="sr-only">Actions</span>
+            </th>
+          ) : null}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((clause) => (
+          <tr key={clause.id}>
+            <td className="name">
+              <Link href={'/templates/clauses/' + clause.id}>{clause.name}</Link>
+            </td>
+            <td>
+              <CutText text={versionText(clause.versions)} />
+            </td>
+            <td>
+              <CutText
+                text={
+                  putAwayRows
+                    ? clause.archived
+                      ? 'Archived'
+                      : 'Hidden from new resolutions'
+                    : clause.category
+                }
+              />
+            </td>
+            <td className="tl-date">{updatedText(clause.versions)}</td>
+            {canManage ? (
+              <td className="ctl">
+                <RowMenu name={clause.name} disabled={action.pending} items={menu(clause)} />
+              </td>
+            ) : null}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
   return (
-    <>
+    <div className="tl">
       {creating ? (
         <CreateClause
           onCancel={() => onCreating(false)}
           onCreated={(id) => router.push('/templates/clauses/' + id)}
         />
       ) : null}
-      <div className="toolbar tl-toolbar">
-        <label className="search">
-          <span className="sr-only">Search wording</span>
-          <Icon kind="search" />
-          <input
-            type="search"
-            placeholder="Search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
-        <label>
-          <span className="sr-only">Category</span>
-          <select value={category} onChange={(event) => setCategory(event.target.value)}>
-            <option value="">All categories</option>
-            {CLAUSE_CATEGORIES.map((name) => (
-              <option key={name}>{name}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span className="sr-only">Governing Act</span>
-          <select value={act} onChange={(event) => setAct(event.target.value)}>
-            <option value="">All Acts</option>
-            {acts.map((name) => (
-              <option key={name}>{name}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span className="sr-only">Status</span>
-          <select value={status} onChange={(event) => setStatus(event.target.value)}>
-            <option value="">All in use</option>
-            <option value="Draft">Draft</option>
-            <option value="Returned">Returned</option>
-            <option value="In review">In review</option>
-            <option value="hidden">Hidden or archived</option>
-          </select>
-        </label>
-        {filtered && rows.length ? (
-          <button type="button" className="quiet" onClick={clearFilters}>
-            Clear filters
-          </button>
-        ) : null}
-      </div>
-      <ActionFeedback
+      <ListFeedback
         error={action.error}
         status={action.status}
         conflict={action.conflict}
         onReload={() => void reload()}
       />
-      {rows.length ? (
-        <div className="table-wrap">
-          <table className="library-table tl-table">
-            <caption className="sr-only">Standard wording</caption>
-            <thead>
-              <tr>
-                <th>Wording</th>
-                <th>Version</th>
-                <th>Category</th>
-                {showAvailability ? <th>Availability</th> : null}
-                <th>Updated</th>
-                {canManage ? (
-                  <th className="tl-actions">
-                    <span className="sr-only">Actions</span>
-                  </th>
-                ) : null}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((clause) => (
-                <tr key={clause.id}>
-                  <td>
-                    <Link href={'/templates/clauses/' + clause.id} title={clause.name}>
-                      {clause.name}
-                    </Link>
-                  </td>
-                  <td>{versionText(clause.versions)}</td>
-                  <td>{clause.category}</td>
-                  {showAvailability ? (
-                    <td>{clause.archived ? 'Archived' : 'Hidden from new resolutions'}</td>
-                  ) : null}
-                  <td className="tl-date">{updatedText(clause.versions)}</td>
-                  {canManage ? (
-                    <td className="tl-actions">
-                      <RowMenu
-                        name={clause.name}
-                        disabled={action.pending}
-                        items={[
-                          {
-                            label: 'Copy',
-                            onSelect: async () => {
-                              const copy = await action.run(
-                                () =>
-                                  postJson<ClauseWithVersions>('/api/clause-templates', {
-                                    action: 'copy',
-                                    requestId: newRequestId(),
-                                    sourceId: clause.id,
-                                    name: `Copy of ${clause.name}`.slice(0, 160),
-                                  }),
-                                `Copied ${clause.name}`,
-                              );
-                              if (copy) router.push('/templates/clauses/' + copy.id);
-                            },
-                          },
-                          ...(!clause.archived
-                            ? [
-                                {
-                                  label: clause.hidden
-                                    ? 'Show in new resolutions'
-                                    : 'Hide from new resolutions',
-                                  onSelect: () =>
-                                    void update(
-                                      clause,
-                                      { hidden: !clause.hidden },
-                                      `${clause.name} ${clause.hidden ? 'shown in' : 'hidden from'} the library`,
-                                    ),
-                                },
-                              ]
-                            : []),
-                          clause.archived
-                            ? {
-                                label: 'Restore',
-                                onSelect: () =>
-                                  void update(
-                                    clause,
-                                    { archived: false },
-                                    `${clause.name} restored`,
-                                  ),
-                              }
-                            : {
-                                label: 'Archive',
-                                confirm: { label: `Archive ${clause.name}`, cancelLabel: 'Keep' },
-                                onSelect: () =>
-                                  void update(
-                                    clause,
-                                    { archived: true, reason: 'Archived from standard wording' },
-                                    `${clause.name} archived`,
-                                  ),
-                              },
-                        ]}
-                      />
-                    </td>
-                  ) : null}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : filtered ? (
+      {filterable ? (
+        <ListFilter
+          search={query}
+          onSearch={setQuery}
+          placeholder="Search wording"
+          filter={{
+            label: 'Status',
+            value: status,
+            onChange: setStatus,
+            options: STATUS_OPTIONS,
+          }}
+        />
+      ) : null}
+      {inUse.length ? (
+        <>
+          {table(shown.visible, 'Standard wording', false)}
+          <ShowMore shown={shown.shown} total={shown.total} noun="wording" onMore={shown.more} />
+        </>
+      ) : filtered && !putAway.length ? (
         <NoMatches onClear={clearFilters} />
-      ) : (
+      ) : !putAway.length ? (
         <Empty>No wording yet</Empty>
-      )}
-    </>
+      ) : null}
+      {putAway.length ? (
+        <section className="tl-putaway" aria-labelledby="wording-put-away">
+          <SectionHead id="wording-put-away" title="Hidden and archived" />
+          {table(putAway, 'Hidden and archived wording', true)}
+        </section>
+      ) : null}
+    </div>
   );
 }
 
+/** "Used for": the resolutions this wording or layout is offered in, as rows of tick boxes. */
 export function UsageChecks({
   value,
   onChange,
+  error,
+  firstId,
+  disabled,
 }: {
   value: UsageContext[];
   onChange: (value: UsageContext[]) => void;
+  error?: string;
+  /** The first tick box's id, so an error in the list at the top can move focus to it. */
+  firstId?: string;
+  disabled?: boolean;
 }) {
+  const errorId = firstId ? `${firstId}-error` : undefined;
   return (
-    <fieldset className="full">
+    <fieldset
+      className="choices"
+      disabled={disabled}
+      aria-invalid={error ? true : undefined}
+      aria-describedby={error ? errorId : undefined}
+    >
       <legend>Used for</legend>
-      {USAGE_CONTEXTS.map((context) => (
-        <label className="inline" key={context.value}>
+      {USAGE_CONTEXTS.map((context, index) => (
+        <label className="check" key={context.value}>
           <input
             type="checkbox"
+            id={index === 0 ? firstId : undefined}
             checked={value.includes(context.value)}
             onChange={(event) =>
               onChange(
@@ -279,9 +291,16 @@ export function UsageChecks({
           {context.label}
         </label>
       ))}
+      {error ? (
+        <p className="err-text" id={errorId}>
+          {error}
+        </p>
+      ) : null}
     </fieldset>
   );
 }
+
+const NEW_WORDING_FORM = 'new-wording';
 
 function CreateClause({
   onCancel,
@@ -301,14 +320,48 @@ function CreateClause({
     usageContexts: ['board'] as UsageContext[],
   };
   const [form, setForm] = useState(initialForm);
+  // Errors show once Create wording has been pressed, then follow each change.
+  const [tried, setTried] = useState(false);
+  const errors: FormErrors = tried ? validateNewWording(form) : {};
+  const id = (name: string) => fieldId(NEW_WORDING_FORM, name);
+  const close = async () => {
+    if (await canLeaveEditing()) onCancel();
+  };
   return (
-    <Drawer title="New wording" onClose={onCancel}>
+    <Drawer
+      title="New wording"
+      onClose={onCancel}
+      footer={
+        <>
+          <button type="button" onClick={() => void close()}>
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="primary"
+            form={NEW_WORDING_FORM}
+            disabled={action.pending}
+          >
+            {action.pending ? 'Creating…' : 'Create wording'}
+          </button>
+        </>
+      }
+    >
       <form
-        className="form-grid"
+        id={NEW_WORDING_FORM}
+        className="form"
+        noValidate
         data-dirty={JSON.stringify(form) !== JSON.stringify(initialForm) ? 'true' : 'false'}
         onChange={() => setRequestId(newRequestId())}
         onSubmit={async (event) => {
           event.preventDefault();
+          setTried(true);
+          const problems = validateNewWording(form);
+          const first = Object.keys(problems)[0];
+          if (first) {
+            document.getElementById(id(first))?.focus();
+            return;
+          }
           const formElement = event.currentTarget;
           const created = await action.run(
             () =>
@@ -330,73 +383,54 @@ function CreateClause({
           }
         }}
       >
-        <label className="full">
-          Name
+        <ListFeedback error={action.error} status="" />
+        <ErrorList items={formErrorItems(errors, NEW_WORDING_FORM)} open alert />
+        <Field label="Name" error={errors.name}>
           <input
-            required
+            id={id('name')}
             maxLength={160}
             value={form.name}
             onChange={(event) => setForm({ ...form, name: event.target.value })}
           />
-        </label>
-        <label>
-          Category
-          <select
+        </Field>
+        <Field label="Category">
+          <Dropdown
+            id={id('category')}
+            name="category"
+            options={CLAUSE_CATEGORIES.map((name) => ({ value: name, label: name }))}
             value={form.category}
-            onChange={(event) =>
-              setForm({ ...form, category: event.target.value as ClauseCategory })
-            }
-          >
-            {CLAUSE_CATEGORIES.map((name) => (
-              <option key={name}>{name}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Governing Act
+            onChange={(category) => setForm({ ...form, category: category as ClauseCategory })}
+          />
+        </Field>
+        <Field label="Governing Act">
           <input
             value={form.governingAct}
             maxLength={160}
             onChange={(event) => setForm({ ...form, governingAct: event.target.value })}
           />
-        </label>
-        <label>
-          Display order
+        </Field>
+        <Field label="Display order" error={errors.displayOrder}>
           <input
+            id={id('displayOrder')}
             type="number"
             min={0}
             value={form.displayOrder}
             onChange={(event) => setForm({ ...form, displayOrder: event.target.value })}
           />
-        </label>
+        </Field>
         <UsageChecks
           value={form.usageContexts}
           onChange={(usageContexts) => setForm({ ...form, usageContexts })}
+          error={errors.usageContexts}
+          firstId={id('usageContexts')}
         />
-        <label className="full">
-          Description
-          <input
+        <Field label="Description">
+          <textarea
             maxLength={1000}
             value={form.description}
             onChange={(event) => setForm({ ...form, description: event.target.value })}
           />
-        </label>
-        <div className="full form-footer">
-          <ActionFeedback error={action.error} status={action.status} />
-          <div className="actions">
-            <button className="primary" disabled={action.pending || !form.usageContexts.length}>
-              Create wording
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                if (await canLeaveEditing()) onCancel();
-              }}
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
+        </Field>
       </form>
     </Drawer>
   );

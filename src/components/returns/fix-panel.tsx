@@ -54,6 +54,7 @@ export function FixPanel({
       <CompanyParticularsEdit
         companyId={view.company.id}
         profile={profile.data}
+        opening={view.company}
         missing={target.keys}
         saveLabel="Save to company record"
         asAt={view.record.returnDate}

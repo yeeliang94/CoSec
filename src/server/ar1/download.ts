@@ -139,7 +139,7 @@ export async function uploadBlank(
       input.expectedRevision,
       'annual_return.blank_uploaded',
       async (next, tx) => {
-        await recordGenerated(actor, doc, tx);
+        await recordGenerated(actor, doc, tx, 'uploaded');
         next.blank = {
           documentId: doc.id,
           sha256: doc.sha256,

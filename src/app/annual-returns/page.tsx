@@ -1,35 +1,92 @@
 'use client';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import type { ReturnRow } from '@/server/ar1/returns';
-import { Empty, Icon, PageHeader, useWorkspace } from '@/components/workspace';
+import { roleOf } from '@/domain/model';
+import { useWorkspace } from '@/components/workspace';
 import { getJson } from '@/components/resolution/api';
-import { LoadState, useLoad } from '@/components/resolution/use-load';
-import { TabPanel, Tabs } from '@/components/tabs';
+import { useLoad } from '@/components/resolution/use-load';
+import {
+  Empty,
+  hasNoCompanyAccess,
+  ListFilter,
+  NoCompanyAccess,
+  PageHeader,
+  TabPanel,
+  Tabs,
+  LoadLine,
+} from '@/components/ui';
 import { ReturnTable } from '@/components/returns/return-list';
+import { replaceParams } from '@/components/returns/address';
 
 const TABS = ['Open', 'Downloaded'] as const;
+/** Search appears only on a list longer than this (DESIGN.md Grouping 4). */
+const SEARCH_FROM = 10;
+
+type Tab = (typeof TABS)[number];
 
 export default function AnnualReturnsPage() {
-  const { data } = useWorkspace();
-  const [tab, setTab] = useState<(typeof TABS)[number]>('Open');
-  const [query, setQuery] = useState('');
-  const load = useLoad(() => getJson<{ returns: ReturnRow[] }>('/api/annual-returns'), []);
-  if (!data) return null;
-  const q = query.trim().toUpperCase();
-  const rows = (load.data?.returns ?? [])
-    .filter((r) => (tab === 'Open' ? r.status !== 'Downloaded' : r.status === 'Downloaded'))
-    .filter(
-      (r) =>
-        !q ||
-        r.companyName.toUpperCase().includes(q) ||
-        r.registrationNumber.toUpperCase().includes(q),
-    );
   return (
-    <>
+    <Suspense fallback={<PageHeader title="Annual returns" />}>
+      <AnnualReturns />
+    </Suspense>
+  );
+}
+
+function AnnualReturns() {
+  const workspace = useWorkspace();
+  const { data } = workspace;
+  // The tab and the search are in the address, so reload and Back return to them (QA3 C4).
+  const params = useSearchParams();
+  const [tab, setTabState] = useState<Tab>(() =>
+    params.get('tab') === 'downloaded' ? 'Downloaded' : 'Open',
+  );
+  const [query, setQueryState] = useState(() => params.get('q') ?? '');
+  const setTab = (next: Tab) => {
+    setTabState(next);
+    replaceParams({ tab: next === 'Open' ? null : 'downloaded' });
+  };
+  const setQuery = (next: string) => {
+    setQueryState(next);
+    replaceParams({ q: next.trim() ? next : null });
+  };
+  const load = useLoad(() => getJson<{ returns: ReturnRow[] }>('/api/annual-returns'), []);
+  // The heading shows at once; one muted line stands for the list while it loads (QA3 D7).
+  if (!data)
+    return (
+      <div className="ar-listpage">
+        <PageHeader title="Annual returns" />
+        <LoadLine
+          className="ar-loading"
+          loading={workspace.loading}
+          error={workspace.error}
+          reload={() => void workspace.refresh()}
+          label="annual returns"
+        />
+      </div>
+    );
+  if (hasNoCompanyAccess(data.actor))
+    return (
+      <div className="ar-listpage">
+        <PageHeader title="Annual returns" />
+        <NoCompanyAccess admin={roleOf(data.actor.capabilities) === 'admin'} />
+      </div>
+    );
+  const inTab = (load.data?.returns ?? []).filter((r) =>
+    tab === 'Open' ? r.status !== 'Downloaded' : r.status === 'Downloaded',
+  );
+  const searchable = inTab.length > SEARCH_FROM;
+  const q = searchable ? query.trim().toUpperCase() : '';
+  const rows = inTab.filter(
+    (r) =>
+      !q ||
+      r.companyName.toUpperCase().includes(q) ||
+      r.registrationNumber.toUpperCase().includes(q),
+  );
+  return (
+    <div className="ar-listpage">
       <PageHeader title="Annual returns" />
       <Tabs
-        className="section-nav"
-        activeClassName="active"
         ariaLabel="Annual returns"
         idPrefix="returns"
         controls="returns-panel"
@@ -37,49 +94,45 @@ export default function AnnualReturnsPage() {
         selected={tab}
         onChange={setTab}
       />
-      <div className="toolbar">
-        <label className="search">
-          <span className="sr-only">Search annual returns</span>
-          <Icon kind="search" />
-          <input
-            type="search"
-            value={query}
-            placeholder="Company or registration no."
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
-        {load.data ? (
-          <p className="results-line">
-            {rows.length} {rows.length === 1 ? 'return' : 'returns'}
-          </p>
-        ) : null}
-      </div>
-      <TabPanel idPrefix="returns" tabKey={tab} id="returns-panel">
-        <LoadState
+      <TabPanel idPrefix="returns" tabKey={tab} id="returns-panel" className="tabpanel">
+        <LoadLine
+          className="ar-loading"
           loading={load.loading && !load.data}
           error={load.error}
           reload={() => void load.reload()}
           label="annual returns"
         />
         {load.data ? (
-          rows.length ? (
-            <ReturnTable rows={rows} tab={tab} showCompany from="list" />
-          ) : (
-            <Empty>
-              {q
-                ? 'No matching returns'
-                : tab === 'Open'
-                  ? 'No open annual returns'
-                  : 'No downloaded annual returns'}
-              {q ? (
-                <button type="button" onClick={() => setQuery('')}>
-                  Clear filters
-                </button>
-              ) : null}
-            </Empty>
-          )
+          <>
+            {searchable ? (
+              <ListFilter
+                search={query}
+                onSearch={setQuery}
+                placeholder="Search company or registration no."
+              />
+            ) : null}
+            {rows.length ? (
+              <ReturnTable rows={rows} tab={tab} showCompany from="list" />
+            ) : (
+              <Empty
+                action={
+                  q ? (
+                    <button type="button" className="link" onClick={() => setQuery('')}>
+                      Clear search
+                    </button>
+                  ) : undefined
+                }
+              >
+                {q
+                  ? 'No matching returns'
+                  : tab === 'Open'
+                    ? 'No open annual returns'
+                    : 'No downloaded annual returns'}
+              </Empty>
+            )}
+          </>
         ) : null}
       </TabPanel>
-    </>
+    </div>
   );
 }

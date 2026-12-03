@@ -18,6 +18,7 @@ import { DECIMAL, LIMITS, wordingFor } from './schema';
 import { sharedFieldConflicts, type Issue } from './validate';
 import {
   ASSEMBLY_KEY,
+  choicesFor,
   compareDecimals,
   formatValue,
   isDate,
@@ -356,7 +357,7 @@ export function validateAnswers(
       const where =
         found.ns === 'case'
           ? `shared questions › field "${def.label}"`
-          : `clause "${unit.name}" › field "${def.label}"`;
+          : `wording "${unit.name}" › field "${def.label}"`;
       const base = { unit: found.ns, fieldId: def.id };
       const isActive = active.has(name);
       if (def.source.kind !== 'question') {
@@ -454,6 +455,27 @@ export function validateAnswers(
   return issues;
 }
 
+/** The question that holds the resolution's own date, matched by id or by its label. */
+export const isResolutionDate = (field: Pick<FormField, 'id' | 'label' | 'valueType'>) =>
+  field.valueType === 'date' &&
+  (field.id === 'resolution_date' || field.label.trim().toLowerCase() === 'resolution date');
+
+/**
+ * The date answered to a resolution date question the user can see and edit, or null. Hidden
+ * questions keep stale answers, so they never count.
+ */
+export function answeredResolutionDate(form: FormModel): string | null {
+  for (const field of [...form.shared, ...form.clauses.flatMap((c) => c.fields)])
+    if (
+      field.active &&
+      !field.readOnly &&
+      isResolutionDate(field) &&
+      typeof field.value === 'string'
+    )
+      if (/^\d{4}-\d{2}-\d{2}$/.test(field.value)) return field.value;
+  return null;
+}
+
 export function buildForm(input: CaseInput): FormModel {
   const resolver = resolverFor(input);
   const { fields: active, activeRows } = activeUsage(input, resolver);
@@ -478,11 +500,11 @@ export function buildForm(input: CaseInput): FormModel {
     if (def.source.kind === 'derived')
       field.sourceLabel =
         def.source.op === 'addDays'
-          ? `${def.source.days} days after another date${def.source.sourceNote.trim() ? ` (${def.source.sourceNote})` : ' — sample rule, no approved source'}`
+          ? `${def.source.days} days after another date${def.source.sourceNote.trim() ? ` (${def.source.sourceNote})` : ' (sample rule, no approved source)'}`
           : 'Calculated';
     if (def.source.kind === 'constant') field.sourceLabel = 'Fixed wording';
     if (def.valueType === 'recordReference' || def.valueType === 'recordList')
-      field.choices = poolFor(input.ctx, def.record?.context);
+      field.choices = choicesFor(input.ctx, def.record?.context, value);
     if (def.repeatScope) {
       field.choices = resolver.people(unitKey, def.repeatScope);
       field.activeItemIds = [...(activeRows.get(`${ns}:${def.id}`) ?? [])];

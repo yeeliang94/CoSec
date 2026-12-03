@@ -127,7 +127,7 @@ export function AssemblyDetails({
               onChange={(event) => onDraft({ source: event.target.value })}
             />
           </label>
-          <label>
+          <label className="full">
             Effective date{editable ? ' (required for review)' : ''}
             <input
               type="date"

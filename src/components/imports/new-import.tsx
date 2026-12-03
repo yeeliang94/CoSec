@@ -1,7 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Drawer } from '@/components/resolution/drawer';
-import { WarningLine } from '@/components/warning-line';
+import { CutText, Drawer, Dropdown, Field, Message } from '@/components/ui';
 import { formatDay, useWorkspace } from '@/components/workspace';
 import { errorText, getJson, postJson } from '@/components/resolution/api';
 import { fileKind, groupFolderFiles, matchFolder } from '@/domain/imports';
@@ -161,11 +160,48 @@ export function NewImport({
   }
 
   const uploading = progress !== null && !error;
+  const total = grouped?.folders.reduce((n, f) => n + f.files.length, 0) ?? 0;
+  const choices = [
+    { value: 'new', label: 'New company' },
+    { value: 'leave_out', label: 'Leave out' },
+    ...companies.map((c) => ({ value: c.id, label: c.name })),
+  ];
   return (
-    <Drawer title="New import" onClose={onClose}>
-      <div className="form-stack" data-dirty={picked ? 'true' : 'false'}>
-        <label>
-          Name
+    <Drawer
+      title="New import"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="primary"
+            disabled={!grouped?.folders.length || clash || uploading || !name.trim()}
+            onClick={() => void start()}
+          >
+            {error && batchId.current ? 'Try again' : uploading ? 'Uploading…' : 'Start import'}
+          </button>
+        </>
+      }
+    >
+      <div className="form" data-dirty={picked ? 'true' : 'false'}>
+        {error ? <Message kind="failure">{error}</Message> : null}
+        {uploading ? (
+          <div className="import-upload" role="status">
+            <span>
+              Uploading {progress.done} of {progress.total} files
+            </span>
+            <span
+              className="import-upload-bar"
+              style={{
+                transform: `scaleX(${progress.total ? progress.done / progress.total : 0})`,
+              }}
+            />
+          </div>
+        ) : null}
+        <Field label="Name">
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -173,70 +209,87 @@ export function NewImport({
             maxLength={120}
             disabled={uploading}
           />
-        </label>
-        <div
-          className={`folder-drop${over ? ' over' : ''}`}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setOver(true);
-          }}
-          onDragLeave={() => setOver(false)}
-          onDrop={async (e) => {
-            e.preventDefault();
-            setOver(false);
-            if (batchId.current) return;
-            const entry = [...e.dataTransfer.items].map((i) => i.webkitGetAsEntry()).find(Boolean);
-            if (!entry?.isDirectory) {
-              setError('Drop one folder, with one folder per company inside.');
-              return;
-            }
-            const out: Picked[] = [];
-            await readEntry(entry, '', out);
-            choose(out);
-          }}
-        >
-          <span>Drop the client folder here, with one folder per company inside</span>
-          <button
-            type="button"
-            onClick={() => input.current?.click()}
-            disabled={Boolean(batchId.current)}
-          >
-            Choose folder
-          </button>
-          <input
-            ref={input}
-            type="file"
-            hidden
-            multiple
-            {...{ webkitdirectory: '', directory: '' }}
-            onChange={(e) => {
-              const files = [...(e.target.files ?? [])].map((file) => ({
-                file,
-                relativePath: file.webkitRelativePath || file.name,
-              }));
-              if (files.length) choose(files);
-              e.target.value = '';
+        </Field>
+        <div className="field">
+          <span className="import-label" id="client-folder-label">
+            Client folder
+          </span>
+          <div
+            className={`filefield${over ? ' over' : ''}${batchId.current ? ' off' : ''}`}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setOver(true);
             }}
-          />
+            onDragLeave={() => setOver(false)}
+            onDrop={async (e) => {
+              e.preventDefault();
+              setOver(false);
+              if (batchId.current) return;
+              const entry = [...e.dataTransfer.items]
+                .map((i) => i.webkitGetAsEntry())
+                .find(Boolean);
+              if (!entry?.isDirectory) {
+                setError('Drop one folder, with one folder per company inside.');
+                return;
+              }
+              const out: Picked[] = [];
+              await readEntry(entry, '', out);
+              choose(out);
+            }}
+          >
+            <span className="filefield-name">
+              {picked ? (
+                <>
+                  <span className="cut">{picked[0]?.relativePath.split('/')[0]}</span>
+                  <span className="muted">
+                    {total} {total === 1 ? 'file' : 'files'}
+                  </span>
+                </>
+              ) : (
+                <span className="muted">One folder per company inside</span>
+              )}
+            </span>
+            {batchId.current ? null : (
+              <button
+                type="button"
+                className="link"
+                aria-describedby="client-folder-label"
+                onClick={() => input.current?.click()}
+              >
+                Choose folder
+              </button>
+            )}
+            <input
+              ref={input}
+              type="file"
+              hidden
+              multiple
+              {...{ webkitdirectory: '', directory: '' }}
+              onChange={(e) => {
+                const files = [...(e.target.files ?? [])].map((file) => ({
+                  file,
+                  relativePath: file.webkitRelativePath || file.name,
+                }));
+                if (files.length) choose(files);
+                e.target.value = '';
+              }}
+            />
+          </div>
         </div>
       </div>
       {grouped ? (
-        <section>
-          <div className="import-section-head">
-            <h3>Company folders</h3>
-            <span>
-              {grouped.folders.length} {grouped.folders.length === 1 ? 'folder' : 'folders'},{' '}
-              {grouped.folders.reduce((n, f) => n + f.files.length, 0)} files
-            </span>
-          </div>
+        <section className="import-folders">
+          <h3>Company folders</h3>
+          {!grouped.folders.length ? <Message>No company folders inside</Message> : null}
+          {grouped.loose ? (
+            <Message>
+              {grouped.loose} {grouped.loose === 1 ? 'loose file' : 'loose files'} will be left out
+            </Message>
+          ) : null}
+          {clash ? <Message kind="blocker">Two folders point to one company</Message> : null}
           {grouped.folders.length ? (
-            <table className="records-table import-table">
+            <table className="t">
               <caption className="sr-only">Company folders and the company each matches</caption>
-              <colgroup>
-                <col style={{ width: '38%' }} />
-                <col style={{ width: '12%' }} />
-                <col />
-              </colgroup>
               <thead>
                 <tr>
                   <th>Folder</th>
@@ -247,69 +300,26 @@ export function NewImport({
               <tbody>
                 {grouped.folders.map((f) => (
                   <tr key={f.name}>
-                    <td title={f.name}>{f.name}</td>
-                    <td className="num">{f.files.length}</td>
                     <td>
-                      <select
+                      <CutText text={f.name} />
+                    </td>
+                    <td className="num">{f.files.length}</td>
+                    <td className="ctl">
+                      <Dropdown
                         aria-label={`Company for ${f.name}`}
+                        options={choices}
                         value={targetOf(f.name)}
                         disabled={uploading || Boolean(batchId.current)}
-                        onChange={(e) => setTargets({ ...targets, [f.name]: e.target.value })}
-                      >
-                        <option value="new">New company</option>
-                        <option value="leave_out">Leave out</option>
-                        {companies.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(value) => setTargets({ ...targets, [f.name]: value })}
+                      />
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          ) : (
-            <WarningLine>
-              This folder has no company folders inside. Put each company&rsquo;s files in its own
-              folder.
-            </WarningLine>
-          )}
-          {grouped.loose ? (
-            <WarningLine>
-              {grouped.loose} {grouped.loose === 1 ? 'file sits' : 'files sit'} outside the company
-              folders and will be left out.
-            </WarningLine>
-          ) : null}
-          {clash ? (
-            <WarningLine blocking>
-              Two folders point to the same company. Choose one, or leave one out.
-            </WarningLine>
           ) : null}
         </section>
       ) : null}
-      <div className="import-drawer-actions">
-        {error ? (
-          <p className="feedback error" role="alert">
-            {error}
-          </p>
-        ) : uploading ? (
-          <p className="feedback" role="status">
-            Uploading {progress.done} of {progress.total} files
-          </p>
-        ) : null}
-        <button type="button" onClick={onClose}>
-          Cancel
-        </button>
-        <button
-          type="button"
-          className="primary"
-          disabled={!grouped?.folders.length || clash || uploading || !name.trim()}
-          onClick={() => void start()}
-        >
-          {error && batchId.current ? 'Try again' : uploading ? 'Uploading…' : 'Start import'}
-        </button>
-      </div>
     </Drawer>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 import { useMemo, useRef, useState } from 'react';
-import { buildForm, signersOf, type CaseInput } from '@/domain/resolution/form';
+import { buildForm, isResolutionDate, signersOf, type CaseInput } from '@/domain/resolution/form';
 import type { AnswerValue, Answers, SignerSelection } from '@/domain/resolution/model';
 import {
   ApiError,
@@ -17,8 +17,10 @@ import {
 } from './api';
 import type { CaseApi } from './case-workspace';
 import { useCaseAutosave } from './use-case-autosave';
-import { LoadState, useLoad } from './use-load';
-import { currentDate, Empty } from '@/components/workspace';
+import { useLoad } from './use-load';
+import { currentDate, formatDate } from '@/components/workspace';
+import { Disclosure, Empty, Message, SectionHead, LoadLine } from '@/components/ui';
+import { datesBeforeAppointment, shortDateLabel } from '@/domain/resolution/director-change';
 import { PerRowTable, Question, SignerList } from './case-question';
 
 type Draft = { shared: Answers; clauses: Record<string, Answers>; signers: SignerSelection };
@@ -41,7 +43,7 @@ export function CaseQuestions({ api, step }: { api: CaseApi; step: QuestionStep 
   );
   if (!load.data)
     return (
-      <LoadState
+      <LoadLine
         loading={load.loading}
         error={load.error}
         reload={() => void load.reload()}
@@ -50,13 +52,14 @@ export function CaseQuestions({ api, step }: { api: CaseApi; step: QuestionStep 
     );
   if (!load.data.selection || !load.data.form || !load.data.formInput)
     return (
-      <Empty>
-        Choose a layout first
-        <div>
-          <button type="button" onClick={() => api.ui.goToWording()}>
+      <Empty
+        action={
+          <button type="button" className="link" onClick={() => api.ui.goToWording()}>
             Go to Wording
           </button>
-        </div>
+        }
+      >
+        Choose a layout first
       </Empty>
     );
   return (
@@ -72,11 +75,6 @@ export function CaseQuestions({ api, step }: { api: CaseApi; step: QuestionStep 
     />
   );
 }
-
-/** The resolution date question takes the date from Details while it is unanswered. */
-const isResolutionDate = (field: FormField) =>
-  field.valueType === 'date' &&
-  (field.id === 'resolution_date' || field.label.trim().toLowerCase() === 'resolution date');
 
 /** Moves answers still holding the previous Details date to the new one. */
 export function refreshCopiedDate(
@@ -334,7 +332,7 @@ function QuestionForm({
               data-unit="@shared"
               aria-labelledby="shared-questions"
             >
-              <h3 id="shared-questions">For the whole resolution</h3>
+              <SectionHead id="shared-questions" title="For the whole resolution" />
               <FieldGroup
                 unit="@shared"
                 fields={sharedAsked}
@@ -345,16 +343,14 @@ function QuestionForm({
               />
             </section>
           ) : null}
-          {clausesAsked.map(({ clause, index, fields }) => (
+          {clausesAsked.map(({ clause, fields }) => (
             <section
               className="question-section"
               key={clause.key}
               data-unit={clause.key}
               aria-labelledby={`clause-${clause.key}`}
             >
-              <h3 id={`clause-${clause.key}`}>
-                {index + 1}. {clause.clauseName}
-              </h3>
+              <SectionHead id={`clause-${clause.key}`} title={clause.clauseName} />
               <FieldGroup
                 unit={clause.key}
                 fields={fields}
@@ -366,8 +362,11 @@ function QuestionForm({
             </section>
           ))}
           {recordFields.length ? (
-            <details className="disclosure from-record" open={missingRecordValue || undefined}>
-              <summary>From the company record</summary>
+            <Disclosure
+              className="from-record"
+              summary="From the company record"
+              open={missingRecordValue || undefined}
+            >
               <div className="question-grid">
                 {recordFields.map(({ field, unit }) => (
                   <div
@@ -385,7 +384,7 @@ function QuestionForm({
                   </div>
                 ))}
               </div>
-            </details>
+            </Disclosure>
           ) : null}
         </div>
         {form.signers.length ? (
@@ -395,7 +394,7 @@ function QuestionForm({
             data-signers
             aria-label="Signers"
           >
-            {step === 'all' ? <h3>Signers</h3> : null}
+            {step === 'all' ? <SectionHead title="Signers" /> : null}
             {form.signers.map((role) => (
               <SignerList
                 key={role.role}
@@ -416,7 +415,7 @@ function QuestionForm({
             ))}
           </section>
         ) : step === 'signers' ? (
-          <Empty>This layout has no signers</Empty>
+          <Empty>No signers in this layout</Empty>
         ) : null}
       </fieldset>
     </form>
@@ -446,8 +445,17 @@ function FieldGroup({
 }) {
   const visible = fields.filter((f) => f.active !== false);
   const perRow = visible.filter((f) => f.repeatScope);
+  // A date before the chosen director's appointment saves, but says so at the top of its group.
+  const early = datesBeforeAppointment(fields, (field) =>
+    field.readOnly ? field.value : values[field.id],
+  );
   return (
     <div className="question-grid">
+      {early.map((warning) => (
+        <Message key={warning.fieldId}>
+          {shortDateLabel(warning.label)} is before appointment ({formatDate(warning.appointedOn)})
+        </Message>
+      ))}
       {visible
         .filter((f) => !f.repeatScope)
         .map((field) => {
@@ -455,14 +463,7 @@ function FieldGroup({
           return (
             <div
               key={field.id}
-              className={
-                field.valueType === 'multiline' ||
-                field.valueType === 'recordList' ||
-                field.valueType === 'multiChoice' ||
-                rows.length
-                  ? 'question full'
-                  : 'question'
-              }
+              className="question"
               data-field-ids={[field.id, ...rows.map((r) => r.id)].join(' ')}
             >
               <Question
@@ -497,8 +498,8 @@ function FieldGroup({
       {perRow
         .filter((f) => !visible.some((v) => v.id === f.repeatScope))
         .map((field) => (
-          <p key={field.id} className="metadata">
-            {field.label} is asked for each selected person once the list is answered.
+          <p key={field.id} className="muted">
+            {field.label}: choose the people first
           </p>
         ))}
     </div>

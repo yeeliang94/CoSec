@@ -1,4 +1,5 @@
 /** Client helpers and response shapes for the resolution builder APIs. */
+import { signInUrl } from '@/components/sign-in-return';
 import type {
   AssemblyVersion,
   ClauseTemplate,
@@ -44,7 +45,7 @@ export class ApiError extends Error {
 
 async function parse<T>(response: Response): Promise<T> {
   if (response.status === 401) {
-    window.location.assign('/login');
+    window.location.assign(signInUrl(window.location.pathname + window.location.search));
     throw new ApiError('Your session has ended. Sign in again.', 401);
   }
   let body: unknown;

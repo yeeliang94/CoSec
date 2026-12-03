@@ -164,6 +164,8 @@ export type AuditEntryView = {
   changes: { path: string; before: unknown; after: unknown }[];
   /** Short structured summary for legacy rows written before before/after auditing. */
   summary: string | null;
+  /** A `document.stored` row for a file the app generated, not one a person uploaded. */
+  generated?: boolean;
 };
 
 /** Quotes a CSV cell and neutralises spreadsheet formulas by prefixing a single quote. */

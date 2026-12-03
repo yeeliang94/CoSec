@@ -15,9 +15,16 @@ import {
   type ImportBatch,
   type ImportCompany,
   type ImportFile,
+  type ImportSettings,
   type ImportTarget,
 } from '../../domain/imports';
-import { checkConnection, gatewayConfig, gatewayProblem, importSettingsOf } from './gateway';
+import {
+  checkConnection,
+  gatewayConfig,
+  gatewayProblem,
+  importSettingsOf,
+  missingSetup,
+} from './gateway';
 import { readProfile } from '../records/profile';
 import { companyRelationships } from '../records/relationships';
 import { readShareEntries } from '../records/shares';
@@ -145,8 +152,12 @@ export async function listImports(actor: Actor) {
           waitingOnYou: mine.filter((r) => ['Needs answer', 'Ready'].includes(r.status)).length,
         };
       }),
-    gatewayProblem: gatewayProblem(importSettingsOf(await getSettings())),
+    ...setupOf(importSettingsOf(await getSettings())),
   };
+}
+/** Bulk import's setup for the screens: the one-line problem and each missing item. */
+function setupOf(settings: ImportSettings) {
+  return { gatewayProblem: gatewayProblem(settings), setupMissing: missingSetup(settings) };
 }
 
 export async function getImport(actor: Actor, id: string) {

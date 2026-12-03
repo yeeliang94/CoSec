@@ -11,3 +11,11 @@ export function formatMyr(value: string | bigint): string {
   const digits = sign ? whole.slice(1) : whole;
   return `${sign}${digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${fraction}`;
 }
+
+/**
+ * An amount as typed ("1,000.50", " 1 000.50 ") made ready to check and store ("1000.50"): drops
+ * grouping commas and spaces, the same way the share allotment form does. It does not validate.
+ */
+export function normaliseAmount(value: string): string {
+  return value.replace(/[,\s]/g, '');
+}

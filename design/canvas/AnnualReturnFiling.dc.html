@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Filing information – Annual return 2026</title>
+<title>Filing information – Annual return 2027</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -10,48 +10,89 @@
 <helmet>
 <style>
 body{margin:0}
-a{color:#284b5c;text-decoration:none}a:hover{color:#1e3b4b;text-decoration:underline}
-th{font-size:12px;font-weight:400;color:#65707a;text-align:left;padding:0 10px 8px 0;border-bottom:1px solid #e0e3e6}
-td{padding:12px 10px 12px 0;border-bottom:1px solid #e7eaed}
-select{width:100%;max-width:320px;height:40px;box-sizing:border-box;padding:0 10px;border:1px solid #b9c2c9;border-radius:4px;font:inherit;color:#252b32;background:#ffffff}
-.nav{display:inline-flex;align-items:center;height:36px;padding:0 14px;box-sizing:border-box;border:1px solid #cbd1d6;border-radius:4px;color:#252b32;text-decoration:none}
-select{-webkit-appearance:none;appearance:none;padding-right:34px !important;background-image:url(/_blob/6de67599c7c5d719bba71e3ae53a6245) !important;background-repeat:no-repeat !important;background-position:right 12px center !important;background-size:12px 12px !important}
+*{box-sizing:border-box}
+a{color:#284b5c;text-decoration:underline;text-decoration-color:#8a949c;text-underline-offset:3px}
+a:hover{color:#1e3b4b;text-decoration-color:#1e3b4b}
+h1{margin:0;font-size:20px;font-weight:600;line-height:1.3;text-wrap:balance}
+h2,h3{margin:0;font-size:16px;font-weight:600;line-height:1.3}
+p,ol,dl{margin:0}
+.back{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#606972;text-decoration:none}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:36px}
+.back+.ph{margin-top:8px}
+.muted{color:#606972}
+.sec+.sec{margin-top:32px}
+.sechead{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:24px}
+.sechead+*{margin-top:16px}
+.sechead+p,.sechead+ol{margin-top:8px}
+.t{width:100%;border-collapse:collapse;table-layout:fixed}
+.t th{height:36px;padding:0 16px;font-size:12px;font-weight:400;color:#606972;text-align:left;border-bottom:1px solid #e0e3e6;white-space:nowrap}
+.t th:first-child{width:50%}
+.t td{height:44px;padding:0 16px;border-bottom:1px solid #e0e3e6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.t th:first-child,.t td:first-child{padding-left:0}
+.t th:last-child,.t td:last-child{padding-right:0}
+.t .num{text-align:right}
+.t td.name{font-weight:600}
+.t td.name a{color:#252b32;text-decoration:none}
+.t td.danger{color:#a83230}
+.t tr.grp td{color:#606972}
+.in{width:100%;height:28px;padding:0 8px;border:1px solid #8a949c;border-radius:4px;font:inherit;color:#252b32;text-align:right;background:#ffffff}
+.in::placeholder{color:#606972}
+.msg{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:36px}
+.msg .f{display:flex;align-items:center;gap:8px;color:#252b32}
+.msg .f svg{color:#606972}
+.msg.blocker .f svg{color:#a83230}
+.disc{display:inline-flex;align-items:center;gap:4px;color:#284b5c;text-decoration:underline;text-decoration-color:#8a949c;text-underline-offset:3px}
+.form{display:flex;flex-direction:column;gap:16px;max-width:640px}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label,.field .lb{font-size:14px}
+.input{width:100%;min-height:36px;padding:0 16px;border:1px solid #8a949c;border-radius:4px;font:inherit;color:#252b32;background:#ffffff;display:flex;align-items:center}
+textarea.input{min-height:72px;padding:8px 16px}
+.dd{display:flex;align-items:center;justify-content:space-between}
+.dd .ph-t{color:#606972}
+.ff{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:36px;padding:0 16px;border:1px solid #8a949c;border-radius:4px}
+.ff .n{display:flex;gap:8px;min-width:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 16px;border:1px solid #8a949c;border-radius:4px;background:#ffffff;color:#252b32;font:inherit;text-decoration:none}
+.btn.primary{border-color:#284b5c;background:#284b5c;color:#ffffff;font-weight:600}
+.btn[disabled]{background:#f5f7f8;border-color:#e0e3e6;color:#606972}
+.hint{position:absolute;padding:8px;border:1px solid #e0e3e6;border-radius:8px;background:#ffffff;box-shadow:0 4px 16px rgba(28,45,57,.08);font-size:12px;color:#252b32;max-width:280px}
+.num-list{display:flex;flex-direction:column;gap:8px;padding:0;list-style:decimal inside}
+.steplist{width:220px;flex:none;margin:0 0 0 -16px;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}
+.steplist a{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;padding:0 16px;border-radius:4px;color:#252b32;text-decoration:none}
+.steplist a svg{color:#606972}
+.steplist a.cur{background:#284b5c;color:#ffffff}
+.steplist a.cur svg{color:#ffffff}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:16px 32px}
+.facts.one{grid-template-columns:1fr}
+.facts dt{font-size:12px;color:#606972}
+.facts dd{margin:4px 0 0}
+.tabs{display:flex;gap:24px;border-bottom:1px solid #e0e3e6}
+.tabs span{min-height:36px;padding:8px 0;color:#606972}
+.tabs span.on{color:#252b32;font-weight:600;border-bottom:2px solid #284b5c;margin-bottom:-1px}
+.drawer{position:absolute;top:0;right:0;width:650px;height:900px;background:#ffffff;display:flex;flex-direction:column}
+.dhead{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:24px}
+.dbody{flex:1;overflow:auto;padding:0 24px}
+.dfoot{display:flex;justify-content:flex-end;gap:8px;padding:24px;border-top:1px solid #e0e3e6}
+.quiet{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;color:#606972}
 </style>
 </helmet>
-<div style="display: flex; width: 1440px; height: 900px; overflow: hidden; background: #ffffff; color: #252b32; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.45">
+<div style="position: relative; display: flex; width: 1440px; height: 900px; overflow: hidden; background: #ffffff; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.45; color: #252b32">
 <dc-import name="Sidebar" current="annual" collapsed="{{yes}}" hint-size="56px,900px"></dc-import>
 <main style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column">
-<dc-import name="AnnualReturnHeader" hint-size="100%,112px"></dc-import>
-<div style="flex: 1 1 0; min-height: 0; display: flex">
-<dc-import name="AnnualReturnSteps" step="filing" hint-size="220px,788px"></dc-import>
-<section style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column">
-<div style="flex: 1 1 0; overflow: auto; padding: 24px 40px; display: flex; flex-direction: column; gap: 24px">
-<h2 style="margin: 0; font-size: 17px; font-weight: 600">Filing information</h2>
-<table style="width: 100%; max-width: 760px; border-collapse: collapse">
-<thead><tr><th style="width: 45%">Field</th><th style="padding-right: 0">Value</th></tr></thead>
-<tbody>
-<tr><td>Company</td><td style="padding-right: 0">Meranti Trading Sdn. Bhd. (202000000002)</td></tr>
-<tr><td>Status of company</td><td style="padding-right: 0">Private company</td></tr>
-<tr><td>Date of annual return</td><td style="padding-right: 0">15 Oct 2026</td></tr>
-<tr><td>Application of submission</td><td style="padding-right: 0"><select aria-label="Application of submission"><option>Annual return</option><option>Rectification</option></select></td></tr>
-<tr><td>Statutory declaration for rectification</td><td style="padding-right: 0"><select aria-label="Statutory declaration for rectification"><option>No</option><option>Yes</option></select></td></tr>
-<tr><td>Court order reference</td><td style="padding-right: 0"><input aria-label="Court order reference" style="width: 100%; max-width: 320px; height: 40px; box-sizing: border-box; padding: 0 10px; border: 1px solid #b9c2c9; border-radius: 4px; font: inherit"></td></tr>
-<tr><td>Shares quoted on a stock exchange</td><td style="padding-right: 0">No</td></tr>
-</tbody>
-</table>
-<button type="button" style="align-self: flex-start; height: 36px; padding: 0 14px; border: 1px solid #cbd1d6; border-radius: 4px; background: #ffffff; font: inherit">Save</button>
-</div>
-<footer style="display: flex; justify-content: flex-end; padding: 14px 40px; border-top: 1px solid #e0e3e6">
-<a href="AnnualReturnCompany.dc.html" class="nav">Continue</a>
-</footer>
+<dc-import name="AnnualReturnHeader" hint-size="100%,84px"></dc-import>
+<div style="flex: 1 1 0; min-height: 0; display: flex; gap: 32px; padding: 24px 32px 0 16px">
+<dc-import name="AnnualReturnSteps" step="filing" hint-size="220px,360px"></dc-import>
+<section style="flex: 1 1 0; min-width: 0; overflow: auto; padding-bottom: 24px">
+<h2>Filing information</h2><div style="margin-top: 16px"><section class="sec"><div class="sechead"><h3>For the blank workbook in mTool</h3></div><table class="t"><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody><tr><td>New registration number</td><td>202001012345</td></tr><tr><td>Old registration number</td><td></td></tr><tr><td>Company name</td><td>Aster Advisory Sdn. Bhd.</td></tr><tr><td>Former name</td><td></td></tr><tr><td>GST registration number</td><td></td></tr><tr><td>Calendar year</td><td>2027</td></tr><tr><td>Date of annual return</td><td>15 Jan 2027</td></tr><tr><td>Origin of company</td><td>Incorporated in Malaysia</td></tr><tr><td>Status of company</td><td>Private company</td></tr><tr><td>Type of company</td><td>Company limited by shares</td></tr><tr><td>Application of submission</td><td>Ordinary filing</td></tr><tr><td>Type of submission</td><td>Annual return</td></tr><tr><td>First annual return since incorporation</td><td>No</td></tr><tr><td>Number of members</td><td>2</td></tr></tbody></table></section><section class="sec"><div class="sechead"><h3>Answers</h3></div><div class="form"><div class="field"><span class="lb">Application of submission</span><div class="input dd"><span class="">Ordinary filing</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></div></div><div><button type="button" class="btn" disabled>Save</button></div></div></section></div>
 </section>
 </div>
+<div style="display: flex; justify-content: flex-end; gap: 8px; padding: 16px 32px; border-top: 1px solid #e0e3e6"><a class="btn primary" href="AnnualReturnCompany.dc.html">Continue</a></div>
 </main>
+
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
-  renderVals() { return { yes: true }; }
+  renderVals() { return { yes: true, no: false }; }
 }
 </script>
 </body>

@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import type {
   FieldDefinition,
   FieldSource,
@@ -12,6 +12,17 @@ import { BINDINGS } from '@/domain/resolution/bindings';
 import { RECORD_PROPERTIES } from '@/domain/resolution/model';
 import { isRecord, optionId, RECORD_CONTEXTS, sourceSummary, VALUE_TYPES } from './fields';
 import { PROPERTY_LABELS } from './nodes';
+import {
+  Disclosure,
+  Dropdown,
+  Facts,
+  Field,
+  Hint,
+  Icon,
+  Message,
+  Pair,
+  confirmAction,
+} from '@/components/ui';
 
 export function FieldEditor({
   field,
@@ -30,7 +41,6 @@ export function FieldEditor({
   onChange: (change: (field: FieldDefinition) => FieldDefinition) => void;
   onDelete: () => void;
 }) {
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const optionCounter = useRef(field.options?.length ?? 0);
   const set = (patch: Partial<FieldDefinition>) =>
     onChange((current) => clean({ ...current, ...patch }));
@@ -83,29 +93,26 @@ export function FieldEditor({
   return (
     <fieldset className="field-editor plain-fieldset" disabled={readOnly}>
       <legend className="sr-only">Settings for {field.label}</legend>
-      <div className="form-stack">
-        <label>
-          Label
+      <div className="form">
+        <Field label="Label" error={field.label.trim() ? undefined : 'Enter a label.'}>
           <input
             value={field.label}
             onChange={(event) => set({ label: event.target.value })}
             maxLength={200}
-            required
           />
-        </label>
-        <label>
-          Help for the preparer
+        </Field>
+        <Field label="Help for the preparer">
           <input
             value={field.help || ''}
             onChange={(event) => set({ help: event.target.value || undefined })}
           />
-        </label>
-        <label>
-          Answer type
-          <select
+        </Field>
+        <Field label="Answer type">
+          <Dropdown
+            options={VALUE_TYPES.map((type) => ({ value: type.value, label: type.label }))}
             value={field.valueType}
-            onChange={(event) => {
-              const valueType = event.target.value as ValueType;
+            onChange={(next) => {
+              const valueType = next as ValueType;
               set({
                 valueType,
                 options:
@@ -119,81 +126,51 @@ export function FieldEditor({
                   : undefined,
               });
             }}
-          >
-            {VALUE_TYPES.map((type) => (
-              <option key={type.value} value={type.value}>
-                {type.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Asked
-          <select
+          />
+        </Field>
+        <Field label="Asked">
+          <Dropdown
+            options={SCOPE_OPTIONS}
             value={field.scope}
-            onChange={(event) => set({ scope: event.target.value as 'case' | 'clause' })}
-          >
-            <option value="clause">For this wording only</option>
-            <option value="case">Once per resolution (shared)</option>
-          </select>
-        </label>
-        <label>
-          Value comes from
-          <select value={sourceKind} onChange={(event) => setSource(event.target.value)}>
-            <option value="question">A question for the preparer</option>
-            <option value="binding">Company or case records</option>
-            <option value="constant">A fixed value</option>
-            <option value="addDays">A date plus days</option>
-            <option value="sum">Total of a per-person number</option>
-            <option value="join">Names from a list</option>
-            <option value="count">Number of people in a list</option>
-          </select>
-        </label>
+            onChange={(next) => set({ scope: next as 'case' | 'clause' })}
+          />
+        </Field>
+        <Field label="Value comes from">
+          <Dropdown options={SOURCE_OPTIONS} value={sourceKind} onChange={setSource} />
+        </Field>
         {source.kind === 'binding' ? (
-          <label>
-            Record value
-            <select
+          <Field label="Record value">
+            <Dropdown
+              options={[
+                ...(!bindingPaths.some((item) => item.path === source.path)
+                  ? [{ value: source.path, label: source.path }]
+                  : []),
+                ...bindingPaths.map((item) => ({ value: item.path, label: item.label })),
+              ]}
               value={source.path}
-              onChange={(event) => set({ source: { kind: 'binding', path: event.target.value } })}
-            >
-              {!bindingPaths.some((item) => item.path === source.path) ? (
-                <option value={source.path}>{source.path}</option>
-              ) : null}
-              {bindingPaths.map((item) => (
-                <option key={item.path} value={item.path}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </label>
+              onChange={(path) => set({ source: { kind: 'binding', path } })}
+            />
+          </Field>
         ) : source.kind === 'constant' ? (
-          <label>
-            Fixed value
+          <Field label="Fixed value">
             <input
               value={source.value}
               onChange={(event) => set({ source: { kind: 'constant', value: event.target.value } })}
             />
-          </label>
+          </Field>
         ) : source.kind === 'derived' ? (
           <>
-            <label>
-              Based on
-              <select
+            <Field label="Based on">
+              <Dropdown
+                placeholder="Choose a field"
+                options={others.map((item) => ({ value: item.id, label: item.label }))}
                 value={source.fieldId}
-                onChange={(event) => set({ source: { ...source, fieldId: event.target.value } })}
-              >
-                <option value="">Choose a field…</option>
-                {others.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+                onChange={(fieldId) => set({ source: { ...source, fieldId } })}
+              />
+            </Field>
             {source.op === 'addDays' ? (
               <>
-                <label>
-                  Days to add
+                <Field label="Days to add">
                   <input
                     type="number"
                     inputMode="numeric"
@@ -204,135 +181,124 @@ export function FieldEditor({
                       })
                     }
                   />
-                </label>
-                <label>
-                  Approved source for this period
+                </Field>
+                {!source.sourceNote.trim() ? (
+                  <Message>Sample date until a source is entered</Message>
+                ) : null}
+                <Field label="Approved source for this period">
                   <input
                     value={source.sourceNote}
                     onChange={(event) =>
                       set({ source: { ...source, sourceNote: event.target.value } })
                     }
                   />
-                </label>
-                {!source.sourceNote.trim() ? (
-                  <p className="warning">
-                    Without an approved source, the calculated date is shown as a sample value.
-                  </p>
-                ) : null}
+                </Field>
               </>
             ) : null}
             {source.op === 'join' ? (
-              <label>
-                Show
-                <select
+              <Field label="Show">
+                <Dropdown
+                  options={Object.entries(PROPERTY_LABELS).map(([value, text]) => ({
+                    value,
+                    label: text,
+                  }))}
                   value={source.property}
-                  onChange={(event) =>
-                    set({ source: { ...source, property: event.target.value as RecordProperty } })
+                  onChange={(property) =>
+                    set({ source: { ...source, property: property as RecordProperty } })
                   }
-                >
-                  {Object.entries(PROPERTY_LABELS).map(([value, text]) => (
-                    <option key={value} value={value}>
-                      {text}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                />
+              </Field>
             ) : null}
           </>
         ) : null}
         {field.options ? (
-          <fieldset>
+          <fieldset className="choices">
             <legend>Choices</legend>
             <ul className="option-list">
               {field.options.map((option, index) => (
                 <li key={option.id}>
-                  <label>
-                    <span className="sr-only">Choice {index + 1} label</span>
-                    <input
-                      value={option.label}
-                      onChange={(event) =>
-                        set({
-                          options: field.options!.map((item) =>
-                            item.id === option.id ? { ...item, label: event.target.value } : item,
-                          ),
-                        })
-                      }
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    className="quiet"
-                    aria-label={`Remove choice ${option.label}`}
-                    disabled={field.options!.length < 2}
-                    onClick={() =>
-                      set({ options: field.options!.filter((item) => item.id !== option.id) })
+                  <input
+                    aria-label={`Choice ${index + 1} label`}
+                    value={option.label}
+                    onChange={(event) =>
+                      set({
+                        options: field.options!.map((item) =>
+                          item.id === option.id ? { ...item, label: event.target.value } : item,
+                        ),
+                      })
                     }
-                  >
-                    Remove
-                  </button>
+                  />
+                  {field.options!.length > 1 ? (
+                    <Hint text={`Remove ${option.label}`}>
+                      <button
+                        type="button"
+                        className="quiet icon"
+                        aria-label={`Remove choice ${option.label}`}
+                        onClick={() =>
+                          set({ options: field.options!.filter((item) => item.id !== option.id) })
+                        }
+                      >
+                        <Icon kind="close" />
+                      </button>
+                    </Hint>
+                  ) : null}
                 </li>
               ))}
             </ul>
-            <button
-              type="button"
-              onClick={() => {
-                optionCounter.current += 1;
-                const text = `Option ${field.options!.length + 1}`;
-                set({
-                  options: [
-                    ...field.options!,
-                    {
-                      id: optionId(
-                        text,
-                        field.options!.map((item) => item.id),
-                      ),
-                      label: text,
-                    },
-                  ],
-                });
-              }}
-            >
-              Add choice
-            </button>
+            <div>
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  optionCounter.current += 1;
+                  const text = `Option ${field.options!.length + 1}`;
+                  set({
+                    options: [
+                      ...field.options!,
+                      {
+                        id: optionId(
+                          text,
+                          field.options!.map((item) => item.id),
+                        ),
+                        label: text,
+                      },
+                    ],
+                  });
+                }}
+              >
+                Add choice
+              </button>
+            </div>
           </fieldset>
         ) : null}
         {isRecord(field.valueType) ? (
-          <label>
-            People offered
-            <select
+          <Field label="People offered">
+            <Dropdown
+              options={RECORD_CONTEXTS.map((context) => ({
+                value: context.value,
+                label: context.label,
+              }))}
               value={field.record?.context || 'currentDirectors'}
-              onChange={(event) =>
-                set({ record: { context: event.target.value as RecordContext } })
-              }
-            >
-              {RECORD_CONTEXTS.map((context) => (
-                <option key={context.value} value={context.value}>
-                  {context.label}
-                </option>
-              ))}
-            </select>
-          </label>
+              onChange={(context) => set({ record: { context: context as RecordContext } })}
+            />
+          </Field>
         ) : null}
         {!isRecord(field.valueType) ? (
-          <label>
-            Ask for each person in
-            <select
+          <Field label="Ask for each person in">
+            <Dropdown
+              options={[
+                { value: '', label: 'Not per person' },
+                ...others
+                  .filter((item) => item.valueType === 'recordList')
+                  .map((item) => ({ value: item.id, label: item.label })),
+              ]}
               value={field.repeatScope || ''}
-              onChange={(event) => set({ repeatScope: event.target.value || undefined })}
-            >
-              <option value="">Not per person</option>
-              {others
-                .filter((item) => item.valueType === 'recordList')
-                .map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.label}
-                  </option>
-                ))}
-            </select>
-          </label>
+              onChange={(repeatScope) => set({ repeatScope: repeatScope || undefined })}
+            />
+          </Field>
         ) : null}
         {source.kind === 'question' ? (
-          <label className="inline">
+          <label className="check">
             <input
               type="checkbox"
               checked={Boolean(field.required)}
@@ -342,74 +308,75 @@ export function FieldEditor({
           </label>
         ) : null}
         <ValidationAndFormat field={field} set={set} />
-        <details className="file-details">
-          <summary>Field references</summary>
-          <dl className="record-meta">
-            <div>
-              <dt>Stable ID</dt>
-              <dd>
-                <code>{field.id}</code>
-              </dd>
-            </div>
-            <div>
-              <dt>Source</dt>
-              <dd>{sourceSummary(field)}</dd>
-            </div>
-            <div>
-              <dt>References</dt>
-              <dd>{usages.length}</dd>
-            </div>
-          </dl>
-          {field.options?.length ? (
-            <dl className="record-meta">
-              {field.options.map((option) => (
-                <div key={option.id}>
-                  <dt>{option.label}</dt>
-                  <dd>
-                    <code>{option.id}</code>
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          ) : null}
-        </details>
-        <div className="field-delete">
-          {usages.length ? (
-            <div className="metadata">
-              Remove these references before deleting:
-              <ul>
-                {usages.map((usage) => (
-                  <li key={usage}>{usage}</li>
-                ))}
-              </ul>
-            </div>
-          ) : confirmDelete ? (
-            <div className="confirmation">
-              <p>Delete {field.label}? It is not used anywhere.</p>
-              <div className="actions">
-                <button type="button" className="primary" onClick={onDelete}>
-                  Delete {field.label}
+        <Disclosure summary="Field references">
+          <Facts
+            columns={1}
+            items={[
+              { label: 'Stable ID', value: <code>{field.id}</code> },
+              { label: 'Source', value: sourceSummary(field) },
+              {
+                label: 'Used in',
+                value: usages.length ? usages.join(', ') : 'Not used',
+                wrap: true,
+              },
+              ...(field.options ?? []).map((option) => ({
+                label: option.label,
+                value: <code>{option.id}</code>,
+              })),
+            ]}
+          />
+        </Disclosure>
+        {readOnly ? null : (
+          <div>
+            {usages.length ? (
+              <Hint
+                text={`Remove its ${usages.length === 1 ? 'use' : `${usages.length} uses`} first`}
+              >
+                <button type="button" disabled>
+                  Delete field
                 </button>
-                <button type="button" onClick={() => setConfirmDelete(false)}>
-                  Keep field
-                </button>
-              </div>
-            </div>
-          ) : null}
-          {!confirmDelete ? (
-            <button
-              type="button"
-              disabled={usages.length > 0}
-              onClick={() => setConfirmDelete(true)}
-            >
-              Delete field
-            </button>
-          ) : null}
-        </div>
+              </Hint>
+            ) : (
+              <button
+                type="button"
+                onClick={async () => {
+                  if (
+                    await confirmAction({
+                      message: `Delete ${field.label}?`,
+                      confirmLabel: `Delete ${field.label}`,
+                      cancelLabel: 'Keep field',
+                    })
+                  )
+                    onDelete();
+                }}
+              >
+                Delete field
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </fieldset>
   );
 }
+
+const SCOPE_OPTIONS = [
+  { value: 'clause', label: 'This wording only' },
+  { value: 'case', label: 'Whole resolution' },
+];
+const SOURCE_OPTIONS = [
+  { value: 'question', label: 'Asked when preparing' },
+  { value: 'binding', label: 'From the records' },
+  { value: 'constant', label: 'Fixed value' },
+  { value: 'addDays', label: 'Date plus days' },
+  { value: 'sum', label: 'Total per person' },
+  { value: 'join', label: 'Names from a list' },
+  { value: 'count', label: 'Number of people' },
+];
+const DATE_FORMATS = [
+  { value: 'long', label: '1 August 2026' },
+  { value: 'iso', label: '2026-08-01' },
+];
 
 function ValidationAndFormat({
   field,
@@ -425,35 +392,32 @@ function ValidationAndFormat({
   const setFormat = (patch: Partial<NonNullable<FieldDefinition['format']>>) =>
     set({ format: { ...format, ...patch } });
   const type = field.valueType;
+  const range = (
+    <>
+      <Field label="Minimum">
+        <input
+          type={type === 'date' ? 'date' : 'text'}
+          inputMode={type === 'number' ? 'decimal' : undefined}
+          value={validation.min || ''}
+          onChange={(event) => setValidation({ min: event.target.value || undefined })}
+        />
+      </Field>
+      <Field label="Maximum">
+        <input
+          type={type === 'date' ? 'date' : 'text'}
+          inputMode={type === 'number' ? 'decimal' : undefined}
+          value={validation.max || ''}
+          onChange={(event) => setValidation({ max: event.target.value || undefined })}
+        />
+      </Field>
+    </>
+  );
   return (
-    <details className="disclosure compact">
-      <summary>Validation and format</summary>
-      <div className="form-stack">
-        {type === 'number' || type === 'date' ? (
-          <div className={'form-grid' + (type === 'number' ? ' form-pair' : '')}>
-            <label>
-              Minimum
-              <input
-                type={type === 'date' ? 'date' : 'text'}
-                inputMode={type === 'number' ? 'decimal' : undefined}
-                value={validation.min || ''}
-                onChange={(event) => setValidation({ min: event.target.value || undefined })}
-              />
-            </label>
-            <label>
-              Maximum
-              <input
-                type={type === 'date' ? 'date' : 'text'}
-                inputMode={type === 'number' ? 'decimal' : undefined}
-                value={validation.max || ''}
-                onChange={(event) => setValidation({ max: event.target.value || undefined })}
-              />
-            </label>
-          </div>
-        ) : null}
+    <Disclosure summary="Validation and format">
+      <div className="form">
+        {type === 'number' ? <Pair>{range}</Pair> : type === 'date' ? range : null}
         {type === 'text' || type === 'multiline' ? (
-          <label>
-            Maximum length
+          <Field label="Maximum length">
             <input
               type="number"
               inputMode="numeric"
@@ -465,10 +429,10 @@ function ValidationAndFormat({
                 })
               }
             />
-          </label>
+          </Field>
         ) : null}
         {type === 'boolean' ? (
-          <label className="inline">
+          <label className="check">
             <input
               type="checkbox"
               checked={Boolean(validation.mustBeChecked)}
@@ -480,21 +444,17 @@ function ValidationAndFormat({
           </label>
         ) : null}
         {type === 'date' || type === 'recordReference' || type === 'recordList' ? (
-          <label>
-            Date format
-            <select
+          <Field label="Date format">
+            <Dropdown
+              options={DATE_FORMATS}
               value={format.date || 'long'}
-              onChange={(event) => setFormat({ date: event.target.value as 'long' | 'iso' })}
-            >
-              <option value="long">1 August 2026</option>
-              <option value="iso">2026-08-01</option>
-            </select>
-          </label>
+              onChange={(date) => setFormat({ date: date as 'long' | 'iso' })}
+            />
+          </Field>
         ) : null}
         {type === 'number' ? (
-          <div className="form-grid">
-            <label>
-              Decimal places
+          <>
+            <Field label="Decimal places">
               <input
                 type="number"
                 min={0}
@@ -506,18 +466,17 @@ function ValidationAndFormat({
                   })
                 }
               />
-            </label>
-            <label>
-              Prefix
+            </Field>
+            <Field label="Prefix">
               <input
                 value={format.prefix || ''}
                 maxLength={20}
                 onChange={(event) => setFormat({ prefix: event.target.value || undefined })}
               />
-            </label>
-          </div>
+            </Field>
+          </>
         ) : null}
-        <label className="inline">
+        <label className="check">
           <input
             type="checkbox"
             checked={format.case === 'upper'}
@@ -526,7 +485,7 @@ function ValidationAndFormat({
           Show in capitals
         </label>
       </div>
-    </details>
+    </Disclosure>
   );
 }
 

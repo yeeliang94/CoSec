@@ -13,8 +13,43 @@ import { findFieldUsages, slugId, VALUE_TYPES, isRecord } from './fields';
 import { PredicateEditor } from './predicate-editor';
 import { PROPERTY_LABELS, ROLE_LABELS } from './nodes';
 import { omit } from '@/domain/objects';
-import { Icon } from '@/components/workspace';
+import { CutText, Disclosure, Dropdown, Field, Hint, Icon, Message } from '@/components/ui';
+import { FILTER_MIN_ROWS } from '@/components/template-library/library-logic';
 import { FieldEditor } from './field-editor';
+
+const CHOICE_STYLES = [
+  { value: 'field', label: 'Chosen answer' },
+  { value: 'strikeOthers', label: 'All options, others struck' },
+  { value: 'omitOthers', label: 'Chosen option, others left out' },
+];
+const TICK_STYLES = [
+  { value: 'field', label: 'Yes or No' },
+  { value: 'checkbox', label: 'Tick box' },
+];
+const ORIENTATIONS = [
+  { value: 'landscape', label: 'Landscape' },
+  { value: 'portrait', label: 'Portrait' },
+];
+const NUMBERING = [
+  { value: 'decimal', label: 'Numbered 1, 2, 3' },
+  { value: 'none', label: 'Not numbered' },
+];
+
+/** The quiet plus beside a field: inserts it at the cursor in the wording. */
+function InsertButton({ label, onInsert }: { label: string; onInsert: () => void }) {
+  return (
+    <Hint text={`Insert ${label}`} align="end">
+      <button
+        type="button"
+        className="quiet icon compact tb-field-insert"
+        aria-label={`Insert ${label}`}
+        onClick={onInsert}
+      >
+        <Icon kind="plus" />
+      </button>
+    </Hint>
+  );
+}
 
 export type WordingRef = { key: string; name: string; blocks: BlockNode[] };
 
@@ -94,25 +129,19 @@ export function FieldInspector({
     setNotice(`Inserted ${field.label}`);
   };
   const sharedList = (
-    <ul className="field-pick-list" aria-label="Shared fields">
+    <ul className="tb-field-list" aria-label="Shared fields">
       {shared.slice(0, 30).map((field) => (
         <li key={field.from + field.id}>
-          <span className="tb-field-name" title={`Shared from ${field.from}`}>
-            {field.label}
+          <span className="tb-field-row">
+            <CutText className="tb-field-name" text={field.label} />
           </span>
-          <button
-            type="button"
-            className="tb-field-insert"
-            aria-label={`Insert ${field.label}`}
-            title={`Insert ${field.label}`}
-            onClick={() => insertShared(field)}
-          >
-            <Icon kind="plus" />
-          </button>
+          <InsertButton label={field.label} onInsert={() => insertShared(field)} />
         </li>
       ))}
     </ul>
   );
+  // Finding a field only earns its place on a long list (DESIGN.md Grouping 4).
+  const searchable = fields.length + (readOnly ? 0 : reusable.length) > FILTER_MIN_ROWS;
 
   const recordFields = fields.filter((field) => field.valueType === 'recordList');
   const chip =
@@ -147,60 +176,61 @@ export function FieldInspector({
         <details className="tb-new-field">
           <summary>New field</summary>
           <form
-            className="form-stack"
+            className="form"
             onSubmit={(event) => {
               event.preventDefault();
               create();
             }}
           >
-            <label>
-              New question label
+            <Field label="Question">
               <input
                 ref={newQuestionRef}
                 value={label}
                 onChange={(event) => setLabel(event.target.value)}
                 maxLength={200}
               />
-            </label>
-            <label>
-              Answer type
-              <select
+            </Field>
+            <Field label="Answer type">
+              <Dropdown
+                options={VALUE_TYPES.map((type) => ({ value: type.value, label: type.label }))}
                 value={valueType}
-                onChange={(event) => setValueType(event.target.value as ValueType)}
-              >
-                {VALUE_TYPES.map((type) => (
-                  <option key={type.value} value={type.value}>
-                    {type.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="inline">
+                onChange={(next) => setValueType(next as ValueType)}
+              />
+            </Field>
+            <label className="check">
               <input
                 type="checkbox"
                 checked={scope === 'case'}
                 onChange={(event) => setScope(event.target.checked ? 'case' : 'clause')}
               />
-              Shared across wording (asked once)
+              Ask once per resolution
             </label>
-            <div className="actions">
-              <button type="submit" disabled={!label.trim()}>
-                Create and insert
-              </button>
+            <div>
+              {label.trim() ? (
+                <button type="submit">Create and insert</button>
+              ) : (
+                <Hint text="Enter the question first">
+                  <button type="submit" disabled>
+                    Create and insert
+                  </button>
+                </Hint>
+              )}
             </div>
           </form>
         </details>
       )}
-      {fields.length || reusable.length ? (
-        <label className="tb-field-search">
-          <span className="sr-only">Find an existing field</span>
+      {searchable ? (
+        <div className="lf tb-field-search">
+          <Icon kind="search" />
           <input
             type="search"
+            className="lf-search"
+            aria-label="Find a field"
             placeholder="Find a field"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
-        </label>
+        </div>
       ) : null}
       {own.length ? (
         <ul className="tb-field-list" aria-labelledby={id + '-fields'}>
@@ -216,41 +246,34 @@ export function FieldInspector({
                   aria-label={`${open ? 'Close' : readOnly ? 'View' : 'Edit'} ${field.label}${unused ? ', not used' : ''}`}
                   onClick={() => setEditing(open ? null : field.id)}
                 >
-                  <span className="tb-field-name" title={field.label}>
-                    {field.label}
-                  </span>
+                  <span className="tb-field-name">{field.label}</span>
                   {unused ? <span className="tb-field-unused">Not used</span> : null}
                 </button>
-                <button
-                  type="button"
-                  className="tb-field-insert"
-                  aria-label={`Insert ${field.label}`}
-                  title={`Insert ${field.label}`}
-                  disabled={readOnly}
-                  onClick={() => {
-                    editor.current?.insertField(
-                      field.id,
-                      isRecord(field.valueType) ? 'name' : null,
-                    );
-                    setNotice(`Inserted ${field.label}`);
-                  }}
-                >
-                  <Icon kind="plus" />
-                </button>
+                {readOnly ? null : (
+                  <InsertButton
+                    label={field.label}
+                    onInsert={() => {
+                      editor.current?.insertField(
+                        field.id,
+                        isRecord(field.valueType) ? 'name' : null,
+                      );
+                      setNotice(`Inserted ${field.label}`);
+                    }}
+                  />
+                )}
               </li>
             );
           })}
         </ul>
       ) : (
-        <p className="metadata">{term ? 'No matching fields' : 'No fields yet'}</p>
+        <p className="tb-field-none">{term ? 'No matching fields' : 'No fields yet'}</p>
       )}
       {readOnly || !shared.length ? null : term ? (
         sharedList
       ) : (
-        <details className="tb-disclosure">
-          <summary>Shared fields</summary>
+        <Disclosure summary="Shared fields" className="tb-shared">
           {sharedList}
-        </details>
+        </Disclosure>
       )}
 
       {selection ? (
@@ -275,19 +298,18 @@ export function FieldInspector({
           </h3>
           <fieldset disabled={readOnly} className="plain-fieldset">
             {chip ? (
-              <div className="form-stack">
+              <div className="form">
                 {!selectedField ? (
-                  <p className="feedback error" role="alert">
-                    Field {chip.fieldId} is missing. Remove this chip or create the field.
-                  </p>
+                  <Message kind="blocker" role="alert">
+                    Field {chip.fieldId} no longer exists
+                  </Message>
                 ) : null}
                 {selectedField?.valueType === 'choice' || chip.kind === 'choiceText' ? (
-                  <label>
-                    Show as
-                    <select
+                  <Field label="Show as">
+                    <Dropdown
+                      options={CHOICE_STYLES}
                       value={showAs}
-                      onChange={(event) => {
-                        const value = event.target.value;
+                      onChange={(value) => {
                         if (value === 'field') editor.current?.setChipKind(chip.pos, 'field');
                         else {
                           if (chip.kind !== 'choiceText')
@@ -295,16 +317,11 @@ export function FieldInspector({
                           editor.current?.updateNode(chip.pos, { style: value });
                         }
                       }}
-                    >
-                      <option value="field">Chosen answer</option>
-                      <option value="strikeOthers">All options, others struck</option>
-                      <option value="omitOthers">Chosen option, others left out</option>
-                    </select>
-                  </label>
+                    />
+                  </Field>
                 ) : null}
                 {chip.kind === 'choiceText' && chip.style === 'strikeOthers' ? (
-                  <label>
-                    Between options
+                  <Field label="Between options">
                     <input
                       value={chip.separator ?? '/'}
                       maxLength={20}
@@ -314,47 +331,41 @@ export function FieldInspector({
                         })
                       }
                     />
-                  </label>
+                  </Field>
                 ) : null}
                 {selectedField?.valueType === 'boolean' || chip.kind === 'checkbox' ? (
-                  <label>
-                    Show as
-                    <select
+                  <Field label="Show as">
+                    <Dropdown
+                      options={TICK_STYLES}
                       value={showAs}
-                      onChange={(event) =>
+                      onChange={(value) =>
                         editor.current?.setChipKind(
                           chip.pos,
-                          event.target.value === 'checkbox' ? 'checkbox' : 'field',
+                          value === 'checkbox' ? 'checkbox' : 'field',
                         )
                       }
-                    >
-                      <option value="field">Yes or No</option>
-                      <option value="checkbox">Tick box</option>
-                    </select>
-                  </label>
+                    />
+                  </Field>
                 ) : null}
                 {selection.kind === 'field' &&
                 selectedField &&
                 isRecord(selectedField.valueType) ? (
-                  <label>
-                    Show
-                    <select
+                  <Field label="Show">
+                    <Dropdown
+                      options={Object.entries(PROPERTY_LABELS).map(([value, text]) => ({
+                        value,
+                        label: text[0].toUpperCase() + text.slice(1),
+                      }))}
                       value={selection.property || 'name'}
-                      onChange={(event) =>
+                      onChange={(value) =>
                         editor.current?.updateNode(selection.pos, {
-                          property: event.target.value as RecordProperty,
+                          property: value as RecordProperty,
                         })
                       }
-                    >
-                      {Object.entries(PROPERTY_LABELS).map(([value, text]) => (
-                        <option key={value} value={value}>
-                          {text[0].toUpperCase() + text.slice(1)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                    />
+                  </Field>
                 ) : null}
-                <div className="actions">
+                <div className="btnrow">
                   {selectedField && editing !== selectedField.id ? (
                     <button type="button" onClick={() => setEditing(selectedField.id)}>
                       Edit {selectedField.label}
@@ -366,70 +377,48 @@ export function FieldInspector({
                 </div>
               </div>
             ) : selection.kind === 'section' ? (
-              <div className="form-stack">
-                <label>
-                  Orientation of the new page
-                  <select
+              <div className="form">
+                <Field label="Orientation of the new page">
+                  <Dropdown
+                    options={ORIENTATIONS}
                     value={selection.orientation}
-                    onChange={(event) =>
-                      editor.current?.updateNode(selection.pos, {
-                        orientation: event.target.value,
-                      })
+                    onChange={(orientation) =>
+                      editor.current?.updateNode(selection.pos, { orientation })
                     }
-                  >
-                    <option value="landscape">Landscape</option>
-                    <option value="portrait">Portrait</option>
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => editor.current?.deleteNode(selection.pos)}
-                >
-                  Remove new page section
-                </button>
+                  />
+                </Field>
+                <div className="btnrow">
+                  <button type="button" onClick={() => editor.current?.deleteNode(selection.pos)}>
+                    Remove new page section
+                  </button>
+                </div>
               </div>
             ) : selection.kind === 'condition' ? (
-              <div className="form-stack">
+              <div className="form">
                 <PredicateEditor
                   idPrefix={id + '-condition'}
                   value={selection.when}
                   fields={fields}
                   onChange={(when) => editor.current?.updateNode(selection.pos, { when })}
                 />
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => editor.current?.unwrapNode(selection.pos)}
-                >
-                  Remove condition and keep its text
-                </button>
+                <div className="btnrow">
+                  <button type="button" onClick={() => editor.current?.unwrapNode(selection.pos)}>
+                    Remove condition, keep text
+                  </button>
+                </div>
               </div>
             ) : selection.kind === 'repeat' ? (
-              <div className="form-stack">
-                <label>
-                  Repeat for each person in
-                  <select
+              <div className="form">
+                {!recordFields.length ? <Message>No list of people to repeat over</Message> : null}
+                <Field label="Repeat for each person in">
+                  <Dropdown
+                    placeholder="Choose a list field"
+                    options={recordFields.map((field) => ({ value: field.id, label: field.label }))}
                     value={selection.fieldId}
-                    onChange={(event) =>
-                      editor.current?.updateNode(selection.pos, { fieldId: event.target.value })
-                    }
-                  >
-                    <option value="">Choose a list field…</option>
-                    {recordFields.map((field) => (
-                      <option key={field.id} value={field.id}>
-                        {field.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {!recordFields.length ? (
-                  <p className="metadata">
-                    Create a field of type &ldquo;People from records&rdquo; to repeat over.
-                  </p>
-                ) : null}
-                <label>
-                  Text when nobody is selected
+                    onChange={(fieldId) => editor.current?.updateNode(selection.pos, { fieldId })}
+                  />
+                </Field>
+                <Field label="Text when nobody is selected">
                   <input
                     value={selection.emptyText || ''}
                     onChange={(event) =>
@@ -438,58 +427,45 @@ export function FieldInspector({
                       })
                     }
                   />
-                </label>
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => editor.current?.unwrapNode(selection.pos)}
-                >
-                  Remove repeat and keep its text
-                </button>
+                </Field>
+                <div className="btnrow">
+                  <button type="button" onClick={() => editor.current?.unwrapNode(selection.pos)}>
+                    Remove repeat, keep text
+                  </button>
+                </div>
               </div>
             ) : selection.kind === 'clauseSlot' ? (
-              <div className="form-stack">
-                <label>
-                  Wording numbering
-                  <select
+              <div className="form">
+                <Field label="Wording numbering">
+                  <Dropdown
+                    options={NUMBERING}
                     value={selection.numbering}
-                    onChange={(event) =>
-                      editor.current?.updateNode(selection.pos, { numbering: event.target.value })
+                    onChange={(numbering) =>
+                      editor.current?.updateNode(selection.pos, { numbering })
                     }
-                  >
-                    <option value="decimal">Numbered 1, 2, 3</option>
-                    <option value="none">Not numbered</option>
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => editor.current?.deleteNode(selection.pos)}
-                >
-                  Remove wording slot
-                </button>
+                  />
+                </Field>
+                <div className="btnrow">
+                  <button type="button" onClick={() => editor.current?.deleteNode(selection.pos)}>
+                    Remove wording slot
+                  </button>
+                </div>
               </div>
             ) : selection.kind === 'signatureBlock' ? (
-              <div className="form-stack">
-                <label>
-                  Signer role
-                  <select
+              <div className="form">
+                <Field label="Signer role">
+                  <Dropdown
+                    options={Object.entries(ROLE_LABELS).map(([value, text]) => ({
+                      value,
+                      label: text,
+                    }))}
                     value={selection.role}
-                    onChange={(event) =>
-                      editor.current?.updateNode(selection.pos, {
-                        role: event.target.value as SignerRole,
-                      })
+                    onChange={(role) =>
+                      editor.current?.updateNode(selection.pos, { role: role as SignerRole })
                     }
-                  >
-                    {Object.entries(ROLE_LABELS).map(([value, text]) => (
-                      <option key={value} value={value}>
-                        {text}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Heading above signatures
+                  />
+                </Field>
+                <Field label="Heading above signatures">
                   <input
                     value={selection.heading || ''}
                     onChange={(event) =>
@@ -498,14 +474,12 @@ export function FieldInspector({
                       })
                     }
                   />
-                </label>
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => editor.current?.deleteNode(selection.pos)}
-                >
-                  Remove signature block
-                </button>
+                </Field>
+                <div className="btnrow">
+                  <button type="button" onClick={() => editor.current?.deleteNode(selection.pos)}>
+                    Remove signature block
+                  </button>
+                </div>
               </div>
             ) : null}
           </fieldset>

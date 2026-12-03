@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>B Share capital – Annual return 2026</title>
+<title>B Share capital – Annual return 2027</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -10,72 +10,89 @@
 <helmet>
 <style>
 body{margin:0}
-a{color:#284b5c;text-decoration:none}a:hover{color:#1e3b4b;text-decoration:underline}
-th{font-size:12px;font-weight:400;color:#65707a;text-align:left;padding:0 10px 8px 0;border-bottom:1px solid #e0e3e6}
-td{padding:11px 10px 11px 0;border-bottom:1px solid #e7eaed;font-variant-numeric:tabular-nums}
-.num{text-align:right}
-label{display:block;font-size:13px;font-weight:500;margin-bottom:6px}
-input{width:100%;height:40px;box-sizing:border-box;padding:0 10px;border:1px solid #b9c2c9;border-radius:4px;font:inherit;color:#252b32}
-.nav{display:inline-flex;align-items:center;height:36px;padding:0 14px;box-sizing:border-box;border:1px solid #cbd1d6;border-radius:4px;color:#252b32;text-decoration:none}
+*{box-sizing:border-box}
+a{color:#284b5c;text-decoration:underline;text-decoration-color:#8a949c;text-underline-offset:3px}
+a:hover{color:#1e3b4b;text-decoration-color:#1e3b4b}
+h1{margin:0;font-size:20px;font-weight:600;line-height:1.3;text-wrap:balance}
+h2,h3{margin:0;font-size:16px;font-weight:600;line-height:1.3}
+p,ol,dl{margin:0}
+.back{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#606972;text-decoration:none}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:36px}
+.back+.ph{margin-top:8px}
+.muted{color:#606972}
+.sec+.sec{margin-top:32px}
+.sechead{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:24px}
+.sechead+*{margin-top:16px}
+.sechead+p,.sechead+ol{margin-top:8px}
+.t{width:100%;border-collapse:collapse;table-layout:fixed}
+.t th{height:36px;padding:0 16px;font-size:12px;font-weight:400;color:#606972;text-align:left;border-bottom:1px solid #e0e3e6;white-space:nowrap}
+.t th:first-child{width:50%}
+.t td{height:44px;padding:0 16px;border-bottom:1px solid #e0e3e6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.t th:first-child,.t td:first-child{padding-left:0}
+.t th:last-child,.t td:last-child{padding-right:0}
+.t .num{text-align:right}
+.t td.name{font-weight:600}
+.t td.name a{color:#252b32;text-decoration:none}
+.t td.danger{color:#a83230}
+.t tr.grp td{color:#606972}
+.in{width:100%;height:28px;padding:0 8px;border:1px solid #8a949c;border-radius:4px;font:inherit;color:#252b32;text-align:right;background:#ffffff}
+.in::placeholder{color:#606972}
+.msg{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:36px}
+.msg .f{display:flex;align-items:center;gap:8px;color:#252b32}
+.msg .f svg{color:#606972}
+.msg.blocker .f svg{color:#a83230}
+.disc{display:inline-flex;align-items:center;gap:4px;color:#284b5c;text-decoration:underline;text-decoration-color:#8a949c;text-underline-offset:3px}
+.form{display:flex;flex-direction:column;gap:16px;max-width:640px}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label,.field .lb{font-size:14px}
+.input{width:100%;min-height:36px;padding:0 16px;border:1px solid #8a949c;border-radius:4px;font:inherit;color:#252b32;background:#ffffff;display:flex;align-items:center}
+textarea.input{min-height:72px;padding:8px 16px}
+.dd{display:flex;align-items:center;justify-content:space-between}
+.dd .ph-t{color:#606972}
+.ff{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:36px;padding:0 16px;border:1px solid #8a949c;border-radius:4px}
+.ff .n{display:flex;gap:8px;min-width:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 16px;border:1px solid #8a949c;border-radius:4px;background:#ffffff;color:#252b32;font:inherit;text-decoration:none}
+.btn.primary{border-color:#284b5c;background:#284b5c;color:#ffffff;font-weight:600}
+.btn[disabled]{background:#f5f7f8;border-color:#e0e3e6;color:#606972}
+.hint{position:absolute;padding:8px;border:1px solid #e0e3e6;border-radius:8px;background:#ffffff;box-shadow:0 4px 16px rgba(28,45,57,.08);font-size:12px;color:#252b32;max-width:280px}
+.num-list{display:flex;flex-direction:column;gap:8px;padding:0;list-style:decimal inside}
+.steplist{width:220px;flex:none;margin:0 0 0 -16px;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}
+.steplist a{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;padding:0 16px;border-radius:4px;color:#252b32;text-decoration:none}
+.steplist a svg{color:#606972}
+.steplist a.cur{background:#284b5c;color:#ffffff}
+.steplist a.cur svg{color:#ffffff}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:16px 32px}
+.facts.one{grid-template-columns:1fr}
+.facts dt{font-size:12px;color:#606972}
+.facts dd{margin:4px 0 0}
+.tabs{display:flex;gap:24px;border-bottom:1px solid #e0e3e6}
+.tabs span{min-height:36px;padding:8px 0;color:#606972}
+.tabs span.on{color:#252b32;font-weight:600;border-bottom:2px solid #284b5c;margin-bottom:-1px}
+.drawer{position:absolute;top:0;right:0;width:650px;height:900px;background:#ffffff;display:flex;flex-direction:column}
+.dhead{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:24px}
+.dbody{flex:1;overflow:auto;padding:0 24px}
+.dfoot{display:flex;justify-content:flex-end;gap:8px;padding:24px;border-top:1px solid #e0e3e6}
+.quiet{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;color:#606972}
 </style>
 </helmet>
-<div style="display: flex; width: 1440px; height: 900px; overflow: hidden; background: #ffffff; color: #252b32; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.45">
+<div style="position: relative; display: flex; width: 1440px; height: 900px; overflow: hidden; background: #ffffff; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.45; color: #252b32">
 <dc-import name="Sidebar" current="annual" collapsed="{{yes}}" hint-size="56px,900px"></dc-import>
 <main style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column">
-<dc-import name="AnnualReturnHeader" hint-size="100%,112px"></dc-import>
-<div style="flex: 1 1 0; min-height: 0; display: flex">
-<dc-import name="AnnualReturnSteps" step="b" hint-size="220px,788px"></dc-import>
-<section style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column">
-<div style="flex: 1 1 0; overflow: auto; padding: 24px 40px; display: flex; flex-direction: column; gap: 40px">
-<h2 style="margin: 0; font-size: 17px; font-weight: 600">B Share capital</h2>
-<section style="margin-top: -16px">
-<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px"><h3 style="margin: 0; font-size: 15px; font-weight: 600">From the share register at 15 Oct 2026</h3><a href="CompanyShares.dc.html" style="display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border: 1px solid #cbd1d6; border-radius: 4px; color: #252b32; font-size: 13px; text-decoration: none">Open share register</a></div>
-<table style="width: 100%; border-collapse: collapse">
-<thead><tr><th style="width: 46%">Item</th><th class="num">Ordinary</th><th class="num">Preference</th><th class="num" style="padding-right: 0">Other kinds</th></tr></thead>
-<tbody>
-<tr><td>Shares issued for cash</td><td class="num">105,000</td><td class="num">0</td><td class="num" style="padding-right: 0">0</td></tr>
-<tr><td>Shares issued otherwise than cash</td><td class="num">0</td><td class="num">0</td><td class="num" style="padding-right: 0">0</td></tr>
-<tr><td>Treasury shares</td><td class="num">0</td><td class="num">0</td><td class="num" style="padding-right: 0">0</td></tr>
-<tr><td>Amount fully paid (MYR)</td><td class="num">105,000.00</td><td class="num">0.00</td><td class="num" style="padding-right: 0">0.00</td></tr>
-<tr><td>Amount paid on partly paid shares (MYR)</td><td class="num">0.00</td><td class="num">0.00</td><td class="num" style="padding-right: 0">0.00</td></tr>
-</tbody>
-</table>
-</section>
-<fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 20px">
-<legend style="font-size: 15px; font-weight: 600; padding: 0; margin-bottom: 12px">For this return only</legend>
-<table style="width: 100%; border-collapse: collapse">
-<thead><tr><th style="width: 52%">Item</th><th class="num">Ordinary</th><th class="num">Preference</th><th class="num" style="padding-right: 0">Other kinds</th></tr></thead>
-<tbody>
-<tr><td style="white-space: normal">Shares forfeited</td><td class="num"><input aria-label="Shares forfeited, Ordinary" value="0" style="width: 110px; height: 32px; text-align: right"></td><td class="num"><input aria-label="Shares forfeited, Preference" value="0" style="width: 110px; height: 32px; text-align: right"></td><td class="num" style="padding-right: 0"><input aria-label="Shares forfeited, Other kinds" value="0" style="width: 110px; height: 32px; text-align: right"></td></tr>
-<tr><td style="white-space: normal">Amount called up (MYR)</td><td class="num"><input aria-label="Amount called up (MYR), Ordinary" value="0" style="width: 110px; height: 32px; text-align: right"></td><td class="num"><input aria-label="Amount called up (MYR), Preference" value="0" style="width: 110px; height: 32px; text-align: right"></td><td class="num" style="padding-right: 0"><input aria-label="Amount called up (MYR), Other kinds" value="0" style="width: 110px; height: 32px; text-align: right"></td></tr>
-<tr><td style="white-space: normal">Calls received, including on application and allotment (MYR)</td><td class="num"><input aria-label="Calls received, including on application and allotment (MYR), Ordinary" value="0" style="width: 110px; height: 32px; text-align: right"></td><td class="num"><input aria-label="Calls received, including on application and allotment (MYR), Preference" value="0" style="width: 110px; height: 32px; text-align: right"></td><td class="num" style="padding-right: 0"><input aria-label="Calls received, including on application and allotment (MYR), Other kinds" value="0" style="width: 110px; height: 32px; text-align: right"></td></tr>
-<tr><td style="white-space: normal">Considered as paid on fully paid shares issued otherwise than cash (MYR)</td><td class="num"><input aria-label="Considered as paid on fully paid shares issued otherwise than cash (MYR), Ordinary" value="0" style="width: 110px; height: 32px; text-align: right"></td><td class="num"><input aria-label="Considered as paid on fully paid shares issued otherwise than cash (MYR), Preference" value="0" style="width: 110px; height: 32px; text-align: right"></td><td class="num" style="padding-right: 0"><input aria-label="Considered as paid on fully paid shares issued otherwise than cash (MYR), Other kinds" value="0" style="width: 110px; height: 32px; text-align: right"></td></tr>
-<tr><td style="white-space: normal">Considered as paid on partly paid shares issued otherwise than cash (MYR)</td><td class="num"><input aria-label="Considered as paid on partly paid shares issued otherwise than cash (MYR), Ordinary" value="0" style="width: 110px; height: 32px; text-align: right"></td><td class="num"><input aria-label="Considered as paid on partly paid shares issued otherwise than cash (MYR), Preference" value="0" style="width: 110px; height: 32px; text-align: right"></td><td class="num" style="padding-right: 0"><input aria-label="Considered as paid on partly paid shares issued otherwise than cash (MYR), Other kinds" value="0" style="width: 110px; height: 32px; text-align: right"></td></tr>
-<tr><td style="white-space: normal">Calls unpaid (MYR)</td><td class="num"><input aria-label="Calls unpaid (MYR), Ordinary" value="0" style="width: 110px; height: 32px; text-align: right"></td><td class="num"><input aria-label="Calls unpaid (MYR), Preference" value="0" style="width: 110px; height: 32px; text-align: right"></td><td class="num" style="padding-right: 0"><input aria-label="Calls unpaid (MYR), Other kinds" value="0" style="width: 110px; height: 32px; text-align: right"></td></tr>
-<tr><td style="white-space: normal">Amount paid on shares forfeited (MYR)</td><td class="num"><input aria-label="Amount paid on shares forfeited (MYR), Ordinary" value="0" style="width: 110px; height: 32px; text-align: right"></td><td class="num"><input aria-label="Amount paid on shares forfeited (MYR), Preference" value="0" style="width: 110px; height: 32px; text-align: right"></td><td class="num" style="padding-right: 0"><input aria-label="Amount paid on shares forfeited (MYR), Other kinds" value="0" style="width: 110px; height: 32px; text-align: right"></td></tr>
-</tbody>
-</table>
-<div style="max-width: 640px; display: flex; flex-direction: column; gap: 20px">
-<div><label for="co">Commission paid on shares or debentures since the last return (MYR)</label><input id="co" value="0.00"></div>
-<div><label for="di">Discount allowed on debentures since the last return (MYR)</label><input id="di" value="0.00"></div>
-<div><label for="ns">Explanatory notes on shares (optional)</label><textarea id="ns" rows="3" style="width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #b9c2c9; border-radius: 4px; font: inherit; resize: vertical"></textarea></div>
-<div><label for="nd">Explanatory notes on debentures (optional)</label><textarea id="nd" rows="3" style="width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #b9c2c9; border-radius: 4px; font: inherit; resize: vertical"></textarea></div>
-<button type="button" style="align-self: flex-start; height: 36px; padding: 0 14px; border: 1px solid #cbd1d6; border-radius: 4px; background: #ffffff; font: inherit">Save</button>
-</div>
-</fieldset>
-</div>
-<footer style="display: flex; justify-content: space-between; padding: 14px 40px; border-top: 1px solid #e0e3e6">
-<a href="AnnualReturnCompany.dc.html" class="nav">Back</a>
-<a href="AnnualReturnCharges.dc.html" class="nav">Continue</a>
-</footer>
+<dc-import name="AnnualReturnHeader" hint-size="100%,84px"></dc-import>
+<div style="flex: 1 1 0; min-height: 0; display: flex; gap: 32px; padding: 24px 32px 0 16px">
+<dc-import name="AnnualReturnSteps" step="b" hint-size="220px,360px"></dc-import>
+<section style="flex: 1 1 0; min-width: 0; overflow: auto; padding-bottom: 24px">
+<h2>B Share capital</h2><div style="margin-top: 16px"><section class="sec"><div class="sechead"><h3>From the share register at 15 Jan 2027</h3><a href="CompanyShares.dc.html">Open share register</a></div><table class="t"><thead><tr><th>Item</th><th class="num">Ordinary</th><th class="num">Preference</th><th class="num">Other kinds</th></tr></thead><tbody><tr><td>Shares issued for cash</td><td class="num">105,000</td><td class="num">0</td><td class="num">0</td></tr><tr><td>Shares issued otherwise than cash</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr><tr><td>Treasury shares</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr><tr><td>Amount fully paid (MYR)</td><td class="num">105,000.00</td><td class="num">0.00</td><td class="num">0.00</td></tr><tr><td>Amount paid on partly paid shares (MYR)</td><td class="num">0.00</td><td class="num">0.00</td><td class="num">0.00</td></tr></tbody></table></section><section class="sec"><div class="sechead"><h3>Shares for this return</h3></div><table class="t"><thead><tr><th>Item</th><th class="num">Ordinary</th><th class="num">Preference</th><th class="num">Other kinds</th></tr></thead><tbody><tr><td>Shares forfeited</td><td class="num"><input class="in" aria-label="Shares forfeited, Ordinary" placeholder="0"></td><td class="num"><input class="in" aria-label="Shares forfeited, Preference" placeholder="0"></td><td class="num"><input class="in" aria-label="Shares forfeited, Other kinds" placeholder="0"></td></tr></tbody></table></section><section class="sec"><div class="sechead"><h3>Amounts for this return</h3></div><table class="t"><thead><tr><th>Amount (MYR)</th><th class="num">Ordinary</th><th class="num">Preference</th><th class="num">Other kinds</th></tr></thead><tbody><tr><td>Amount called up</td><td class="num"><input class="in" aria-label="Amount called up, Ordinary" placeholder="0.00"></td><td class="num"><input class="in" aria-label="Amount called up, Preference" placeholder="0.00"></td><td class="num"><input class="in" aria-label="Amount called up, Other kinds" placeholder="0.00"></td></tr><tr><td>Calls received, including on application and allotment</td><td class="num"><input class="in" aria-label="Calls received, including on application and allotment, Ordinary" placeholder="0.00"></td><td class="num"><input class="in" aria-label="Calls received, including on application and allotment, Preference" placeholder="0.00"></td><td class="num"><input class="in" aria-label="Calls received, including on application and allotment, Other kinds" placeholder="0.00"></td></tr><tr class="grp"><td colspan="4">Considered as paid on shares issued otherwise than cash</td></tr><tr><td><span title="Considered as paid on fully paid shares issued otherwise than cash">On fully paid shares</span></td><td class="num"><input class="in" aria-label="Considered as paid on fully paid shares issued otherwise than cash, Ordinary" placeholder="0.00"></td><td class="num"><input class="in" aria-label="Considered as paid on fully paid shares issued otherwise than cash, Preference" placeholder="0.00"></td><td class="num"><input class="in" aria-label="Considered as paid on fully paid shares issued otherwise than cash, Other kinds" placeholder="0.00"></td></tr><tr><td><span title="Considered as paid on partly paid shares issued otherwise than cash">On partly paid shares</span></td><td class="num"><input class="in" aria-label="Considered as paid on partly paid shares issued otherwise than cash, Ordinary" placeholder="0.00"></td><td class="num"><input class="in" aria-label="Considered as paid on partly paid shares issued otherwise than cash, Preference" placeholder="0.00"></td><td class="num"><input class="in" aria-label="Considered as paid on partly paid shares issued otherwise than cash, Other kinds" placeholder="0.00"></td></tr><tr><td>Calls unpaid</td><td class="num"><input class="in" aria-label="Calls unpaid, Ordinary" placeholder="0.00"></td><td class="num"><input class="in" aria-label="Calls unpaid, Preference" placeholder="0.00"></td><td class="num"><input class="in" aria-label="Calls unpaid, Other kinds" placeholder="0.00"></td></tr><tr><td>Amount paid on shares forfeited</td><td class="num"><input class="in" aria-label="Amount paid on shares forfeited, Ordinary" placeholder="0.00"></td><td class="num"><input class="in" aria-label="Amount paid on shares forfeited, Preference" placeholder="0.00"></td><td class="num"><input class="in" aria-label="Amount paid on shares forfeited, Other kinds" placeholder="0.00"></td></tr></tbody></table></section><section class="sec"><div class="form"><div class="field"><span class="lb">Commission paid on shares or debentures since the last return (MYR)</span><div class="input"></div></div><div class="field"><span class="lb">Discount allowed on debentures since the last return (MYR)</span><div class="input"></div></div><div class="field"><span class="lb">Explanatory notes on shares</span><div class="input" style="min-height: 72px"></div></div><div class="field"><span class="lb">Explanatory notes on debentures</span><div class="input" style="min-height: 72px"></div></div><div><button type="button" class="btn" disabled>Save</button></div></div></section></div>
 </section>
 </div>
+<div style="display: flex; justify-content: flex-end; gap: 8px; padding: 16px 32px; border-top: 1px solid #e0e3e6"><a class="btn" href="AnnualReturnCompany.dc.html">Back</a><a class="btn primary" href="AnnualReturnCharges.dc.html">Continue</a></div>
 </main>
+<div class="hint" style="left: 330px; top: 640px">Considered as paid on fully paid shares issued otherwise than cash</div>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
-  renderVals() { return { yes: true }; }
+  renderVals() { return { yes: true, no: false }; }
 }
 </script>
 </body>

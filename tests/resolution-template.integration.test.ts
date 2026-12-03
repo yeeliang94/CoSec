@@ -38,7 +38,9 @@ import {
 } from '../src/server/resolution/generation-records';
 import { readZip } from '../src/server/resolution/render-docx';
 import { canonical, sha256 } from '../src/server/resolution/templates';
-import { listCompanyRelationships } from '../src/server/records/relationships';
+import { changeRelationship, listCompanyRelationships } from '../src/server/records/relationships';
+import { applyCaseToRegister, caseRegisterStatus } from '../src/server/resolution/register';
+import { generationView, pruneSnapshot } from '../src/server/resolution/generation';
 import { loadResolutionContext } from '../src/server/records/context';
 import { insertDocument } from '../src/server/repository';
 import { DOCX_MIME, safeStoragePath, validateFile } from '../src/server/storage';
@@ -77,6 +79,7 @@ const directors = [
   { id: `tt-d3-${tag}`, name: 'Ravichandran a/l Subramaniam Pillai (fictional)' },
 ];
 const outputTypeId = `tt_${tag}`;
+const extraPeople: string[] = [];
 const templateIds: { kind: Kind; id: string }[] = [];
 let storageDirectory = '';
 const previousStorage = process.env.STORAGE_DIR;
@@ -431,7 +434,7 @@ describe('resolution templates, selection and generation against SQLite', () => 
       .where(inArray(s.companyRelationships.companyId, [X, Y]));
     await writerDb
       .delete(s.people)
-      .where(inArray(s.people.id, [...directors.map((d) => d.id), yPersonId]));
+      .where(inArray(s.people.id, [...directors.map((d) => d.id), yPersonId, ...extraPeople]));
     await writerDb.delete(s.companyProfiles).where(eq(s.companyProfiles.companyId, X));
     await writerDb.delete(s.officerEvents).where(eq(s.officerEvents.companyId, X));
     await writerDb.delete(s.companies).where(inArray(s.companies.id, [X, Y]));
@@ -462,7 +465,7 @@ describe('resolution templates, selection and generation against SQLite', () => 
       effectiveDate: null,
     });
     // A13: the draft is saved with its issues; submission is blocked with the location.
-    expect(saved.issues.some((i) => i.location.endsWith('block 1 › field "nope"'))).toBe(true);
+    expect(saved.issues.some((i) => i.location.endsWith('paragraph 1 › field "nope"'))).toBe(true);
     v = saved.version;
     const blocked = await errorOf(
       applyVersionAction(author, 'clause', created.id, v.id, {
@@ -474,9 +477,9 @@ describe('resolution templates, selection and generation against SQLite', () => 
     expect(blocked.code).toBe('INCOMPLETE');
     expect(blocked.issues!.map((i) => i.location)).toEqual(
       expect.arrayContaining([
-        `clause "Lifecycle ${tag}" › wording "Directors' written resolution" › block 1 › field "nope"`,
-        `clause "Lifecycle ${tag}" › source`,
-        `clause "Lifecycle ${tag}" › effective date`,
+        `wording "Lifecycle ${tag}" › document type "Directors' written resolution" › paragraph 1 › field "nope"`,
+        `wording "Lifecycle ${tag}" › source`,
+        `wording "Lifecycle ${tag}" › effective date`,
       ]),
     );
     v = (
@@ -641,6 +644,38 @@ describe('resolution templates, selection and generation against SQLite', () => 
       }),
     );
     expect(twice.status).toBe(409);
+  });
+
+  it('keeps the resolution date from Details when Answers is opened and saved again', async () => {
+    let rc = await select(await newCase(), []);
+    rc = await answer(rc, {});
+    rc = await changeCase(author, rc.id, {
+      action: 'update_details',
+      expectedRevision: rc.revision,
+      requestId: rid(),
+      resolutionDate: '2026-10-30',
+    });
+    const form = (await getCaseClauses(author, rc.id)).form!;
+    expect(form.shared.find((f) => f.id === 'resolution_date')?.value).toBe('2026-10-30');
+    rc = await applyClauseAction(author, rc.id, {
+      action: 'save_answers',
+      expectedRevision: rc.revision,
+      requestId: rid(),
+      selectionRevision: rc.selection!.revision,
+      shared: Object.fromEntries(
+        form.shared.filter((f) => !f.readOnly).map((f) => [f.id, f.value]),
+      ),
+      clauses: {},
+      signers: rc.signers,
+    });
+    expect(rc.resolutionDate).toBe('2026-10-30');
+    rc = await changeCase(author, rc.id, {
+      action: 'update_details',
+      expectedRevision: rc.revision,
+      requestId: rid(),
+      resolutionDate: null,
+    });
+    expect(rc.answers.shared.resolution_date).toBeNull();
   });
 
   it('A27/A28/A09/A11/A22: generates numbered clauses, is idempotent and keeps stored bytes', async () => {
@@ -1452,6 +1487,382 @@ describe('resolution templates, selection and generation against SQLite', () => 
     expect(stored.data.snapshotHash).toBe(sha256(canonical(snapshot)));
   });
 
+  it('offers only individuals as proposed directors, and keeps people a resolution already names', async () => {
+    const created = new Date().toISOString();
+    const addPerson = async (name: string, by: Actor, kind?: 'organisation') => {
+      const id = `tt-p-${randomBytes(4).toString('hex')}`;
+      extraPeople.push(id);
+      await writerDb.insert(s.people).values({
+        id,
+        fullName: name,
+        revision: 1,
+        data: {
+          id,
+          fullName: name,
+          ...(kind ? { kind } : {}),
+          nameHistory: [],
+          email: null,
+          notes: '',
+          customValues: {},
+          createdBy: by.id,
+          createdAt: created,
+          updatedAt: created,
+          revision: 1,
+        },
+      });
+      return id;
+    };
+    const organisation = await addPerson(
+      `Holdings ${tag} Sdn. Bhd. (fictional)`,
+      author,
+      'organisation',
+    );
+    const newcomer = await addPerson(`Newcomer ${tag} (fictional)`, author);
+    // The extract contributes its resolution date before the appointment wording's date.
+    const extract = await publish(
+      'assembly',
+      {
+        name: `Register extract (${tag})`,
+        outputTypeId: 'directors_written',
+        usageContexts: ['director_appointment'],
+      },
+      {
+        ...STARTER_ASSEMBLIES.find((a) => a.key === 'certified_extract')!.content,
+        starterClauseIds: [],
+      },
+    );
+    let rc = await select(
+      await newCase('director_appointment'),
+      [pin('appointment')],
+      extract.versionId,
+    );
+    const own = await loadResolutionContext(author, rc.id, '2026-10-26');
+    expect(own.proposedPeople.some((p) => p.id === newcomer)).toBe(true);
+    expect(own.proposedPeople.some((p) => p.id === organisation)).toBe(false);
+    // Only the creator sees a new unlinked person, until a resolution of the company names them.
+    expect(
+      (await loadResolutionContext(both, rc.id, '2026-10-26')).proposedPeople.some(
+        (p) => p.id === newcomer,
+      ),
+    ).toBe(false);
+    rc = await applyClauseAction(author, rc.id, {
+      action: 'save_answers',
+      expectedRevision: rc.revision,
+      requestId: rid(),
+      selectionRevision: rc.selection!.revision,
+      shared: {
+        resolution_date: '2026-10-26',
+        appointee: newcomer,
+        appointment_date: '2026-11-01',
+      },
+      clauses: {},
+      signers: { directors: directors.map((d) => d.id), members: [], certifiers: [] },
+    });
+    expect(
+      (await loadResolutionContext(both, rc.id, '2026-10-26')).proposedPeople.some(
+        (p) => p.id === newcomer,
+      ),
+    ).toBe(true);
+    expect(
+      (await getCaseClauses(both, rc.id)).form!.shared.find((f) => f.id === 'appointee'),
+    ).toMatchObject({
+      value: newcomer,
+    });
+
+    // Updating the director list: one action on the completed resolution, never twice.
+    const manager: Actor = { ...author, capabilities: [...author.capabilities, 'manage_people'] };
+    expect(await caseRegisterStatus(manager, rc.id)).toEqual({ change: null, matches: true });
+    await expect(applyCaseToRegister(manager, rc.id, { requestId: rid() })).rejects.toMatchObject({
+      status: 400,
+    });
+    rc = await mutateCase(author, rc.id, rc.revision, rid(), 'complete', async (current) => ({
+      next: { ...current, state: 'Complete' },
+      detail: 'Completed (test)',
+    }));
+    expect(await caseRegisterStatus(manager, rc.id)).toEqual({
+      change: {
+        kind: 'appointment',
+        personId: newcomer,
+        personName: `Newcomer ${tag} (fictional)`,
+        date: '2026-11-01',
+      },
+      matches: false,
+    });
+    await expect(applyCaseToRegister(author, rc.id, { requestId: rid() })).rejects.toMatchObject({
+      status: 403,
+    });
+    const requestId = rid();
+    const once = await applyCaseToRegister(manager, rc.id, { requestId, date: '2026-11-15' });
+    expect(once.change?.date).toBe('2026-11-15');
+    expect((await caseRegisterStatus(manager, rc.id)).matches).toBe(true);
+    expect((await applyCaseToRegister(manager, rc.id, { requestId })).matches).toBe(true);
+    expect(once.matches).toBe(true);
+    const twice = await applyCaseToRegister(manager, rc.id, { requestId: rid() });
+    expect(twice.matches).toBe(true);
+    const rows = (await listCompanyRelationships(manager, X, '2026-12-01')).relationships.filter(
+      (r) => r.personId === newcomer && r.role === 'director',
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].startDate).toBe('2026-11-15');
+    const [officerEvent] = (
+      await db.select().from(s.officerEvents).where(eq(s.officerEvents.companyId, X))
+    )
+      .map((r) => r.data)
+      .filter((e) => e.personId === newcomer);
+    expect(officerEvent.basis).toBe(`Resolution: ${rc.title}`);
+    const savedCase = await readCase(manager, rc.id);
+    expect(savedCase.answers.shared.appointment_date).toBe('2026-11-01');
+    expect(savedCase.registerUpdate).toMatchObject({
+      sourceDate: '2026-11-01',
+      date: '2026-11-15',
+    });
+    // A changed resolution date must not inherit an earlier register confirmation.
+    let revised = await mutateCase(
+      author,
+      rc.id,
+      savedCase.revision,
+      rid(),
+      'reopen',
+      async (current) => ({
+        next: { ...current, state: 'Open' },
+        detail: 'Reopened (test)',
+      }),
+    );
+    revised = await saveAs(author, revised, {
+      appointee: newcomer,
+      appointment_date: '2026-11-02',
+    });
+    revised = await completeCase(revised);
+    expect(await caseRegisterStatus(manager, rc.id)).toMatchObject({
+      change: { date: '2026-11-02' },
+      matches: false,
+    });
+    // Explicitly confirming the existing term clears the warning without another officer event.
+    expect(
+      (await applyCaseToRegister(manager, rc.id, { requestId: rid(), date: '2026-11-15' })).matches,
+    ).toBe(true);
+    expect((await caseRegisterStatus(manager, rc.id)).matches).toBe(true);
+    expect(
+      (await listCompanyRelationships(manager, X, '2026-12-01')).relationships.filter(
+        (r) => r.personId === newcomer && r.role === 'director',
+      ),
+    ).toHaveLength(1);
+  });
+
+  // Saves answers as `who`, mapping clause answers by library name to the case's entry keys.
+  const saveAs = (
+    who: Actor,
+    rc: ResolutionCase,
+    shared: Record<string, unknown>,
+    byClause: Record<string, Record<string, unknown>> = {},
+  ) => {
+    const clauses: Record<string, Record<string, unknown>> = {};
+    for (const entry of rc.selection!.clauses) {
+      const name = Object.entries(lib).find(([, v]) => v.templateId === entry.clauseId)?.[0];
+      if (name && byClause[name]) clauses[entry.key] = byClause[name];
+    }
+    return applyClauseAction(who, rc.id, {
+      action: 'save_answers',
+      expectedRevision: rc.revision,
+      requestId: rid(),
+      selectionRevision: rc.selection!.revision,
+      shared: { resolution_date: '2026-10-26', ...shared },
+      clauses,
+      signers: { directors: directors.map((d) => d.id), members: [], certifiers: [] },
+    });
+  };
+  const completeCase = (rc: ResolutionCase) =>
+    mutateCase(author, rc.id, rc.revision, rid(), 'complete', async (current) => ({
+      next: { ...current, state: 'Complete' },
+      detail: 'Completed (test)',
+    }));
+  const manager = (): Actor => ({
+    ...author,
+    capabilities: [...author.capabilities, 'manage_people'],
+  });
+
+  it('reads proposed people only from person questions and shows people reached through the case by name only', async () => {
+    await writerDb
+      .update(s.people)
+      .set({
+        data: {
+          id: yPersonId,
+          fullName: `Y-only person ${tag} (fictional)`,
+          nameHistory: [],
+          email: 'y-only@example.invalid',
+          notes: '',
+          customValues: {},
+          createdBy: author.id,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          revision: 1,
+        },
+      })
+      .where(eq(s.people.id, yPersonId));
+    let rc = await select(
+      await newCase('director_appointment'),
+      [],
+      lib.appointmentAssembly.versionId,
+    );
+    // Free text naming another company's person, in a question or an unknown answer, is never an id.
+    rc = await saveAs(
+      author,
+      rc,
+      { appointment_date: '2026-11-01', [`note_${tag}`]: yPersonId },
+      { authority: { authorised_director: directors[0].id, documents_to_sign: yPersonId } },
+    );
+    const ctx = await loadResolutionContext(author, rc.id, '2026-10-26');
+    expect(ctx.proposedPeople.some((p) => p.id === yPersonId)).toBe(false);
+    expect(JSON.stringify(ctx)).not.toContain('y-only@example.invalid');
+    // Nor can the id then be chosen: a save checks it against the saver's offered list.
+    const refused = await errorOf(saveAs(author, rc, { appointee: yPersonId }));
+    expect(refused.message).toMatch(/Choose a person from the list offered/);
+
+    // A participant who may see the person chooses them; others see the name and nothing else.
+    rc = await saveAs(both, rc, { appointee: yPersonId, appointment_date: '2026-11-01' });
+    const forBoth = (await loadResolutionContext(both, rc.id, '2026-10-26')).proposedPeople.find(
+      (p) => p.id === yPersonId,
+    );
+    expect(forBoth?.email).toBe('y-only@example.invalid');
+    const forAuthor = (
+      await loadResolutionContext(author, rc.id, '2026-10-26')
+    ).proposedPeople.find((p) => p.id === yPersonId);
+    expect(forAuthor).toEqual({
+      id: yPersonId,
+      name: `Y-only person ${tag} (fictional)`,
+      capacity: '',
+      appointedOn: null,
+      ceasedOn: null,
+    });
+    // The director list will not appoint someone the actor may not see.
+    rc = await completeCase(rc);
+    const blocked = await errorOf(applyCaseToRegister(manager(), rc.id, { requestId: rid() }));
+    expect(blocked.message).toMatch(/Only someone who can open this person/);
+    const rows = (await listCompanyRelationships(manager(), X, '2026-12-01')).relationships;
+    expect(rows.some((r) => r.personId === yPersonId)).toBe(false);
+  });
+
+  it('records a resignation on a corrected date once, and accepts one the register already shows', async () => {
+    lib.resignation = await publish(
+      'clause',
+      clauseMeta('resignation', { displayOrder: 0 }),
+      starter('resignation').content,
+    );
+    lib.resignationAssembly = await publish(
+      'assembly',
+      {
+        name: `Resignation starter (${tag})`,
+        outputTypeId: 'directors_written',
+        usageContexts: ['director_resignation'],
+      },
+      assemblyContent('directors', [lib.resignation.templateId]),
+    );
+    const addDirector = async (name: string) => {
+      const id = `tt-r-${randomBytes(4).toString('hex')}`;
+      extraPeople.push(id);
+      const at = new Date().toISOString();
+      await writerDb.insert(s.people).values({
+        id,
+        fullName: name,
+        revision: 1,
+        data: {
+          id,
+          fullName: name,
+          nameHistory: [],
+          email: null,
+          notes: '',
+          customValues: {},
+          createdBy: author.id,
+          createdAt: at,
+          updatedAt: at,
+          revision: 1,
+        },
+      });
+      return changeRelationship(manager(), X, {
+        action: 'add',
+        requestId: rid(),
+        personId: id,
+        role: 'director',
+        capacity: '',
+        startDate: '2020-01-01',
+        evidenceIds: [],
+      });
+    };
+    const resignationCase = async (personId: string) => {
+      let rc = await select(
+        await newCase('director_resignation'),
+        [],
+        lib.resignationAssembly.versionId,
+      );
+      rc = await saveAs(
+        author,
+        rc,
+        {},
+        {
+          resignation: { resigning_director: personId, resignation_date: '2026-11-01' },
+        },
+      );
+      return completeCase(rc);
+    };
+    const cessations = async (personId: string) =>
+      (await db.select().from(s.officerEvents).where(eq(s.officerEvents.companyId, X)))
+        .map((r) => r.data)
+        .filter((e) => e.personId === personId && e.route !== 'appointment');
+
+    // Recorded on a corrected, later date: the warning clears and a second update adds nothing.
+    const leaving = await addDirector(`Leaving ${tag} (fictional)`);
+    let rc = await resignationCase(leaving.personId);
+    expect(await caseRegisterStatus(manager(), rc.id)).toMatchObject({
+      change: { kind: 'resignation', personId: leaving.personId, date: '2026-11-01' },
+      matches: false,
+    });
+    const applied = await applyCaseToRegister(manager(), rc.id, {
+      requestId: rid(),
+      date: '2026-11-15',
+    });
+    expect(applied.matches).toBe(true);
+    expect((await caseRegisterStatus(manager(), rc.id)).matches).toBe(true);
+    expect(
+      (await applyCaseToRegister(manager(), rc.id, { requestId: rid(), date: '2026-11-15' }))
+        .matches,
+    ).toBe(true);
+    expect((await applyCaseToRegister(manager(), rc.id, { requestId: rid() })).matches).toBe(true);
+    expect(await cessations(leaving.personId)).toHaveLength(1);
+    expect((await cessations(leaving.personId))[0].effectiveDate).toBe('2026-11-15');
+
+    // Already ended on the register on another date: it matches, and nothing more is recorded.
+    const ended = await addDirector(`Already ended ${tag} (fictional)`);
+    rc = await resignationCase(ended.personId);
+    await changeRelationship(manager(), X, {
+      action: 'end',
+      id: ended.id,
+      expectedRevision: ended.revision,
+      requestId: rid(),
+      endDate: '2026-10-30',
+      reason: 'Entered on the company record (test)',
+      cessation: 'resignation',
+    });
+    expect((await caseRegisterStatus(manager(), rc.id)).matches).toBe(true);
+    expect((await applyCaseToRegister(manager(), rc.id, { requestId: rid() })).matches).toBe(true);
+    expect(await cessations(ended.personId)).toHaveLength(1);
+  });
+
+  it('never stores or returns a People record email in a generation snapshot', async () => {
+    const rc = await select(await newCase(), [pin('authority')]);
+    const ctx = await loadResolutionContext(author, rc.id, '2026-10-26');
+    const withEmail = {
+      ...ctx,
+      directors: ctx.directors.map((d) => ({ ...d, email: 'same-name@example.invalid' })),
+    };
+    const signers = { directors: directors.map((d) => d.id), members: [], certifiers: [] };
+    const answers = { shared: {}, clauses: {} };
+    const stored = pruneSnapshot(withEmail, answers, signers);
+    expect(stored.directors).toHaveLength(directors.length);
+    expect(JSON.stringify(stored)).not.toContain('same-name@example.invalid');
+    const older = { snapshot: withEmail, answers, signers } as unknown as DocumentGeneration;
+    expect(JSON.stringify(generationView(older))).not.toContain('same-name@example.invalid');
+  });
+
   it('a reviewer who edited a draft cannot publish it', async () => {
     const created = await templateAction(author, 'clause', {
       action: 'create',
@@ -1586,7 +1997,7 @@ describe('resolution templates, selection and generation against SQLite', () => 
       draft: assemblyContent('directors', [lineage.templateId]),
     });
     const previewText = JSON.stringify(preview.resolved);
-    expect(previewText).not.toContain('The clauses chosen for the case appear here.');
+    expect(previewText).not.toContain('The wording chosen for the resolution appears here.');
     expect(previewText).not.toContain(`Future wording ${tag}`);
 
     // A case dated after the version took effect is moved back before it.
@@ -1633,7 +2044,7 @@ describe('resolution templates, selection and generation against SQLite', () => 
       versionId: lib.appointmentAssembly.versionId,
     });
     const text = JSON.stringify(preview.resolved);
-    expect(text).toContain('SAMPLE — fictional values');
+    expect(text).toContain('SAMPLE: fictional values');
     expect(text).toContain('EXAMPLE HOLDINGS SDN. BHD. (FICTIONAL)');
     expect(text).not.toContain(`Template test ${tag}`);
     expect(preview.resolved.containsSamples).toBe(true);

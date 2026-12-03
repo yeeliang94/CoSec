@@ -2,6 +2,7 @@ import { signIn as authenticate } from './sign-in';
 import { test, expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { answerPrompt } from './prompt';
+import { choose, chosen, chosenValue } from './dropdown';
 
 // Fictional data only. Records created here are prefixed "E2E" so they can be identified;
 // published template versions are immutable and cannot be removed afterwards.
@@ -42,24 +43,29 @@ async function noOverflow(page: Page, width: number) {
 }
 
 async function createQuestion(page: Page, label: string, type?: string) {
-  await page.locator('.inspector-disclosure').evaluate((el) => el.setAttribute('open', ''));
-  const inspector = page.locator('.template-inspector');
+  // "New field" is a fold at the top of the field inspector.
+  const newField = page.locator('.template-inspector .tb-new-field');
+  await newField.evaluate((el) => el.setAttribute('open', ''));
   if (type)
-    await inspector.getByRole('combobox', { name: 'Answer type' }).first().selectOption(type);
-  await inspector.getByLabel('New question label').fill(label);
-  await inspector.getByRole('button', { name: 'Create and insert' }).click();
+    await choose(newField.getByRole('combobox', { name: 'Answer type', exact: true }), type);
+  await newField.getByLabel('Question', { exact: true }).fill(label);
+  await newField.getByRole('button', { name: 'Create and insert' }).click();
   await expect(
     page.locator('.template-canvas .field-chip', { hasText: label }).first(),
   ).toBeVisible();
 }
 
 async function insertExisting(page: Page, label: string) {
-  await page.locator('.inspector-disclosure').evaluate((el) => el.setAttribute('open', ''));
   const inspector = page.locator('.template-inspector');
-  await inspector.getByLabel('Find an existing field').fill(label);
+  // The search shows only once the list is long enough to need it.
+  const search = inspector.getByLabel('Find a field', { exact: true });
+  if (await search.count()) await search.fill(label);
   await inspector.getByRole('button', { name: `Insert ${label}`, exact: true }).click();
 }
 
+// TODO(design-migration): /resolutions/companies/:id now redirects to the company's "Resolution
+// settings" tab (src/components/company/resolution-settings.tsx), which has no `.citation-list`.
+// The steps below need rewriting against that tab.
 test('preparer company has the constitution citations the assemblies cite', async ({ page }) => {
   await as(page, 'executive');
   const workspace = await (await page.request.get('/api/workspace')).json();
@@ -86,11 +92,11 @@ test('author writes a clause with a bound value, reused question and two wording
   await as(page, 'owner');
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/templates');
-  await page.getByRole('button', { name: 'New paragraph' }).click();
-  const form = page.getByRole('dialog', { name: 'New paragraph', exact: true });
-  await form.getByLabel('Name').fill(clauseName);
-  await form.getByLabel('Category').selectOption('Dividend');
-  await form.getByRole('button', { name: 'Create paragraph' }).click();
+  await page.getByRole('button', { name: 'New wording', exact: true }).click();
+  const form = page.getByRole('dialog', { name: 'New wording', exact: true });
+  await form.getByLabel('Name', { exact: true }).fill(clauseName);
+  await choose(form.getByRole('combobox', { name: 'Category', exact: true }), 'Dividend');
+  await form.getByRole('button', { name: 'Create wording', exact: true }).click();
   await page.waitForURL(/\/templates\/clauses\//);
   clauseUrl = new URL(page.url()).pathname;
   await expect(page.getByRole('heading', { name: clauseName })).toBeVisible();
@@ -113,20 +119,29 @@ test('author writes a clause with a bound value, reused question and two wording
 
   // Bind the company name to the company record instead of asking for it.
   await page.getByRole('button', { name: 'Edit Company name' }).click();
-  await page.locator('.field-editor').getByLabel('Value comes from').selectOption('binding');
-  await expect(page.locator('.field-editor').getByLabel('Record value')).toHaveValue(
-    'company.name',
+  const fieldEditor = page.locator('.field-editor');
+  await choose(
+    fieldEditor.getByRole('combobox', { name: 'Value comes from', exact: true }),
+    'binding',
   );
+  await expect
+    .poll(() =>
+      chosenValue(fieldEditor.getByRole('combobox', { name: 'Record value', exact: true })),
+    )
+    .toBe('company.name');
 
   // Members' written wording reuses the same question; it is still one field.
   await page.getByRole('tab', { name: /Members' written resolution/ }).click();
   await page.locator('.template-canvas .tiptap').click();
   await page.keyboard.type('The members note a fee of ');
   await insertExisting(page, 'Fee amount');
-  await expect(page.locator('.template-inspector .field-list > li')).toHaveCount(4);
+  await expect(page.locator('.template-inspector .tb-field-list > li')).toHaveCount(4);
 
   await page.getByLabel('Source or basis of wording').fill('Fictional E2E wording, not approved');
   await page.getByLabel('Effective date').fill(today);
+  // TODO(design-migration): wording drafts now autosave (useDraftAutosave in template-page.tsx);
+  // there is no "Save draft" button. Replace these two lines with a wait for the autosave to
+  // finish (its saved status, or the draft on the server) before the reload below.
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.locator('.save-bar [role=status]')).toHaveText('Draft saved');
 
@@ -149,7 +164,7 @@ test('author writes a clause with a bound value, reused question and two wording
   await noOverflow(page, 1280);
   await page.setViewportSize({ width: 1440, height: 1000 });
 
-  await page.getByRole('button', { name: 'Submit v1 for review' }).click();
+  await page.getByRole('button', { name: 'Submit version 1 for review' }).click();
   await expect(page.locator('.lifecycle-state')).toContainText('Version 1, In review');
   await expect(page.getByText('Waiting for review by a different person.')).toBeVisible();
 });
@@ -159,10 +174,10 @@ test('a different admin publishes the clause', async ({ page }) => {
   // Templates are Admin-only; the second admin account publishes the owner's draft.
   await as(page, 'admin');
   await page.goto(clauseUrl);
-  await page.getByRole('button', { name: 'Publish v1' }).click();
+  await page.getByRole('button', { name: 'Publish version 1' }).click();
   await expect(page.locator('.diff-summary')).toContainText('First version');
   await page.getByLabel('I have reviewed these changes and the sample preview').check();
-  await page.getByRole('button', { name: 'Publish v1' }).click();
+  await page.getByRole('button', { name: 'Publish version 1' }).click();
   await expect(page.locator('.lifecycle-state')).toContainText('Version 1, Published');
 });
 
@@ -173,35 +188,38 @@ test('preparer assembles, answers, previews and generates a Word document', asyn
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/resolutions');
   await page.getByRole('button', { name: 'New resolution' }).first().click();
+  // New resolution is one drawer: company, kind, document type, layout and title together.
   const form = page.getByRole('dialog', { name: 'New resolution', exact: true });
-  await form.getByLabel('Company').selectOption(companyId);
-  await form.getByLabel('Title').fill(caseTitle);
-  await form.getByRole('button', { name: 'Continue', exact: true }).click();
-  await form.getByRole('button', { name: 'Review details', exact: true }).click();
-  await form.getByRole('button', { name: 'Create resolution' }).click();
-  await page.waitForURL(/\/resolutions\/[^/]+$/);
+  await choose(form.getByRole('combobox', { name: 'Company', exact: true }), companyId);
+  await choose(form.getByRole('combobox', { name: 'Document type', exact: true }), {
+    label: "Directors' written resolution",
+  });
+  const layout = form.getByRole('combobox', { name: 'Layout', exact: true });
+  if (!/^Directors' written resolution, version /.test(await chosen(layout))) {
+    // TODO(design-migration): pick the "Directors' written resolution" layout by its words
+    // ("<name>, version <n>"); the version number is not known here.
+    await choose(layout, { index: 0 });
+  }
+  await form.getByLabel('Title', { exact: true }).fill(caseTitle);
+  await form.getByRole('button', { name: 'Create and start writing', exact: true }).click();
+  await page.waitForURL(/\/resolutions\/[^/?]+(\?.*)?$/);
   await expect(page.getByRole('heading', { name: caseTitle })).toBeVisible();
 
-  // Everything is prepared on one page: details, wording, answers and preview.
-  await page.getByLabel('Document type').selectOption({ label: "Directors' written resolution" });
-  const assembly = page.getByLabel('Layout');
-  const option = await assembly
-    .locator('option', { hasText: /^Directors' written resolution v/ })
-    .first()
-    .getAttribute('value');
-  await assembly.selectOption(option!);
-  await page.getByRole('button', { name: 'Use this layout' }).click();
-  await expect(page.getByRole('heading', { name: /Paragraphs in this resolution/ })).toBeVisible();
-
+  // The resolution is prepared in steps: Details, Wording, Answers, Signers, Finish.
+  const steps = page.getByRole('list', { name: 'Steps', exact: true });
+  const step = (name: string) => steps.getByRole('button', { name: new RegExp(`^${name}`) });
+  await step('Wording').click();
   const selected = page.locator('.selected-clause-list > li');
+  await page.getByRole('button', { name: 'Add wording', exact: true }).click();
   for (const name of [clauseName, 'Appointment of auditors', 'General business']) {
-    const before = await selected.count();
-    await page.getByLabel('Search wording').fill(name);
+    // The search shows only once the library is long enough to need it.
+    const search = page.getByLabel('Search wording', { exact: true });
+    if (await search.count()) await search.fill(name);
     await page.getByRole('button', { name: `Add ${name}`, exact: true }).click();
-    await expect(selected).toHaveCount(before + 1);
+    await expect(page.getByRole('button', { name: `${name} added`, exact: true })).toBeVisible();
   }
-  await page.getByLabel('Search wording').fill('');
-  const names = () => selected.locator('.clause-meta strong').allTextContents();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  const names = () => selected.locator('.clause-meta .clause-name').allTextContents();
   const order = await names();
   expect(order.slice(-3)).toEqual([clauseName, 'Appointment of auditors', 'General business']);
   await page.getByRole('button', { name: 'Move General business up' }).click();
@@ -210,6 +228,7 @@ test('preparer assembles, answers, previews and generates a Word document', asyn
     .toEqual([clauseName, 'General business', 'Appointment of auditors']);
 
   // Answers: the reused fee question is asked once; the bound company name is read only.
+  await step('Answers').click();
   const questions = page.locator('.question-form');
   const ours = questions.locator('.question-section', { hasText: clauseName });
   await expect(ours.getByLabel(/Fee amount/)).toHaveCount(1);
@@ -224,19 +243,14 @@ test('preparer assembles, answers, previews and generates a Word document', asyn
     if (await input.isEditable()) await input.fill(today);
   for (const area of await questions.locator('textarea').all())
     if (await area.isEditable()) await area.fill('Fictional E2E business text.');
-  for (const add of await questions.locator('.add-person').all()) {
-    const select = add.locator('select');
-    const value = await select.locator('option').nth(1).getAttribute('value');
-    if (value) {
-      await select.selectOption(value);
-      await add.getByRole('button', { name: 'Add' }).click();
-    }
-  }
-  await questions.getByLabel('Fees payable', { exact: false }).selectOption('false');
-  await questions.getByRole('button', { name: 'Save answers' }).first().click();
-  await expect(questions.locator('.question-save [aria-live]')).toHaveText('Answers saved');
+  // Choosing in "Add a person to …" adds that person at once; there is no Add button.
+  for (const add of await questions.getByRole('combobox', { name: /^Add a person to / }).all())
+    if (await add.isEnabled()) await choose(add, { index: 0 });
+  await choose(questions.getByRole('combobox', { name: /Fees payable/ }), 'false');
+  // TODO(design-migration): answers now autosave (no "Save answers" button). If the steps below
+  // race the save, wait for the case's answers on the server here.
 
-  await page.getByRole('button', { name: 'Refresh preview' }).click();
+  // The preview is live now (no "Refresh preview" button).
   await expect(page.locator('.document-page')).toContainText('approves a fee of');
   await expect(page.locator('.document-page')).toContainText('Payable: No');
   await page.getByText('Preview details', { exact: true }).click();
@@ -244,9 +258,10 @@ test('preparer assembles, answers, previews and generates a Word document', asyn
     page.getByRole('definition').filter({ hasText: 'Final page breaks are set by Word' }),
   ).toBeVisible();
 
-  await page.getByRole('button', { name: 'Word documents', exact: true }).click();
+  // Word documents are on the Finish step; each version's link reads "Version 1".
+  await step('Finish').click();
   await page.getByRole('button', { name: 'Generate Word document' }).click();
-  const link = page.getByRole('link', { name: 'Download version 1' });
+  const link = page.getByRole('link', { name: 'Version 1', exact: true });
   await expect(link).toBeVisible({ timeout: 45000 });
   const response = await page.request.get((await link.getAttribute('href'))!);
   expect(response.ok()).toBe(true);
@@ -256,35 +271,44 @@ test('preparer assembles, answers, previews and generates a Word document', asyn
   expect((await response.body()).length).toBeGreaterThan(1000);
 
   // Switch document type: each paragraph now uses its members' wording.
-  await page.getByRole('button', { name: 'Prepare', exact: true }).click();
-  await page.getByLabel('Document type').selectOption({ label: "Members' written resolution" });
+  // Once a layout is chosen, document type and layout sit in a fold on the Wording step.
+  await step('Wording').click();
+  const layoutChoice = page.locator('details.case-layout-choice');
+  if (!(await layoutChoice.evaluate((element) => (element as HTMLDetailsElement).open)))
+    await layoutChoice.locator('summary').click();
+  await choose(page.getByRole('combobox', { name: 'Document type', exact: true }), {
+    label: "Members' written resolution",
+  });
   await page.getByRole('button', { name: 'Apply document type and layout' }).click();
   await expect(page.getByRole('button', { name: 'Apply document type and layout' })).toHaveCount(0);
-  await expect(page.locator('.clause-picker [role=alert], section > .feedback.error')).toHaveCount(
-    0,
-  );
-  await page.getByRole('button', { name: 'Refresh preview' }).click();
+  await expect(
+    page.getByRole('region', { name: 'Wording', exact: true }).getByRole('alert'),
+  ).toHaveCount(0);
   await expect(page.locator('.document-page')).toContainText('The members note a fee of');
 
-  for (const section of ['Prepare', 'Word documents']) {
-    await page.getByRole('button', { name: section, exact: true }).click();
+  for (const name of ['Wording', 'Finish']) {
+    await step(name).click();
     await noOverflow(page, 1440);
     await noOverflow(page, 1280);
     await page.setViewportSize({ width: 1440, height: 1000 });
   }
 
   // Hand-off: drafting pauses with the reviewer, who approves it.
-  await page.getByRole('button', { name: 'Prepare', exact: true }).click();
-  await page.getByLabel('Reviewer').selectOption({ label: 'Daniel Tan' });
+  await step('Finish').click();
+  await choose(page.getByRole('combobox', { name: 'Reviewer', exact: true }), {
+    label: 'Daniel Tan',
+  });
   await page.getByRole('button', { name: 'Send for review', exact: true }).click();
-  await expect(page.locator('.facts.stacked')).toContainText('With Daniel Tan for review');
+  await expect(page.getByText(/With Daniel Tan for review/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Send for review', exact: true })).toHaveCount(0);
   // Without the ?section= part, so the reviewer's visit is a full page load.
   const url = page.url().split(/[?#]/)[0];
   await as(page, 'reviewer');
   await page.goto(url);
+  // TODO(design-migration): the reviewer's view is now "Your review" (case-workspace.tsx
+  // YourReview / case-documents.tsx); check the Approve control and the approved wording there.
   await page.getByRole('button', { name: 'Approve', exact: true }).click();
-  await expect(page.locator('.facts.stacked')).toContainText('Approved by Daniel Tan');
+  await expect(page.getByText(/Approved by Daniel Tan/).first()).toBeVisible();
 });
 
 test('version-history links preserve a dirty draft when discard is cancelled', async ({ page }) => {

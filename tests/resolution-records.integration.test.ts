@@ -562,8 +562,20 @@ describe('firm-level audit rows', () => {
     // Unlinked people: hidden from user and template administrators without manage_people.
     for (const actor of [auditor, userAdmin, templateAdmin])
       expect((await queryAudit(actor, { entityId: person.id })).total).toBe(0);
-    // A people manager who did not create the person sees the row without email or notes.
-    const redacted = await queryAudit(limited, { entityId: person.id });
+    // A people manager who cannot open the person (not its creator, not linked to their
+    // companies) sees nothing about them (QA4 F1).
+    expect((await queryAudit(limited, { entityId: person.id })).total).toBe(0);
+    // Once linked to one of their companies, they see the row without email or notes.
+    await changeRelationship(admin, A, {
+      action: 'add',
+      requestId: randomUUID(),
+      personId: person.id,
+      role: 'secretary',
+      capacity: 'Company secretary',
+      startDate: '2026-01-01',
+      evidenceIds: [],
+    });
+    const redacted = await queryAudit(limited, { entityId: person.id, action: 'person.created' });
     expect(redacted.total).toBe(1);
     const text = JSON.stringify(redacted.entries);
     expect(text).toContain(`Private ${tag}`);

@@ -1,98 +1,30 @@
-/* Redesign of 3 November 2026: templates and the template builder. See DESIGN.md. */
+/* Templates and the template builder, on the design system of 2 December 2026. See DESIGN.md. */
 
-/* Templates list: one line per cell, one icon menu per row */
-.tl-toolbar {
-  align-items: center;
-  gap: var(--space-sm);
+/* Templates list: a table per group, one line per cell, one row menu per row */
+.tl > .msg,
+.tl > .status-line {
+  margin-bottom: 16px;
 }
-.tl-toolbar .search {
-  flex: none;
-  width: 280px;
+.tl .tl-table th.ctl {
+  width: 52px;
 }
-.tl-toolbar label:not(.search) {
-  width: 180px;
-}
-.tl-table {
-  width: 100%;
-  table-layout: fixed;
-}
-.tl-table th:first-child {
-  width: 32%;
-}
-.tl-table td {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.tl-table td a:focus-visible {
-  outline-offset: -2px;
-}
-.tl-table .tl-date {
+.tl .tl-date {
   font-variant-numeric: tabular-nums;
 }
-.tl-table .tl-actions {
-  width: 56px;
-  padding-right: 0;
-  overflow: visible;
-  text-align: right;
-}
-.tl-more {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  min-height: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  color: var(--action-text);
-}
-.tl-more:hover,
-.tl-more[aria-expanded='true'] {
-  background: var(--selection);
-}
-.tl-menu {
-  position: fixed;
-  z-index: 40;
-  display: flex;
-  flex-direction: column;
-  width: 216px;
-  padding: 6px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  box-shadow: var(--shadow-menu);
-  font-weight: 400;
-  text-align: left;
-  white-space: normal;
-}
-.tl-menu button {
-  display: block;
-  width: 100%;
-  min-height: 0;
-  padding: var(--space-sm) 10px;
-  border: 0;
-  border-radius: 3px;
-  background: none;
-  color: var(--ink);
-  font-size: var(--text-small);
-  font-weight: 400;
-  text-align: left;
-}
-.tl-menu button:hover,
-.tl-menu button:focus-visible {
-  background: var(--row-hover);
-}
-.tl-menu button:focus-visible {
+.tl .tl-table td.name a:focus-visible {
   outline-offset: -2px;
 }
-.tl-menu .danger-item {
-  color: var(--danger);
+.tl-putaway {
+  margin-top: 32px;
 }
-.empty p {
+.tl-loading {
+  min-height: 44px;
   margin: 0;
+  color: var(--muted);
+}
+
+.form [aria-invalid='true']:is(input, textarea) {
+  border-color: var(--danger);
 }
 
 /* Template builder: fills the focus layout, with three panes that scroll on their own */
@@ -113,24 +45,19 @@
   flex: 1;
 }
 .tb-loading {
-  padding: var(--space-lg) var(--space-section);
+  padding: 24px 32px;
   overflow-y: auto;
 }
 .tb .lifecycle {
-  padding: var(--space-lg) var(--space-section) 14px;
+  padding: 24px 32px 16px;
 }
 .tb .editor-header {
   align-items: flex-end;
-  gap: var(--space-section);
+  gap: 24px;
   margin: 0;
 }
 .tb .editor-header > :first-child {
   min-width: 0;
-}
-.tb .editor-header .back-link {
-  margin: 0 0 var(--space-xs);
-  font-size: var(--text-meta);
-  color: var(--muted);
 }
 .tb .editor-header h1 {
   font-size: var(--text-section);
@@ -139,11 +66,11 @@
   text-overflow: ellipsis;
 }
 .tb .editor-actions {
-  gap: var(--space-lg);
+  gap: 16px;
 }
 .tb .lifecycle-state {
   margin: 0;
-  font-size: var(--text-small);
+  font-size: var(--text-body);
   white-space: nowrap;
 }
 .tb-save-state {
@@ -155,7 +82,7 @@
   color: var(--danger);
 }
 .tb .lifecycle .warning {
-  margin: var(--space-sm) 0 0;
+  margin: 8px 0 0;
   padding: 0;
   border: 0;
   background: none;
@@ -163,11 +90,11 @@
 }
 .tb .lifecycle .feedback,
 .tb .lifecycle > .success {
-  margin: var(--space-sm) 0 0;
+  margin: 8px 0 0;
 }
 .tb .lifecycle form.confirmation {
   max-height: 40vh;
-  margin: var(--space-md) 0 0;
+  margin: 16px 0 0;
   overflow-y: auto;
 }
 
@@ -176,53 +103,28 @@
 .tb-read-only {
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
+  gap: 8px;
   margin: 0;
 }
 .tb-notice svg,
-.tb-read-only svg,
-.tb-issues svg {
+.tb-read-only svg {
   flex: none;
 }
 .tb > .tb-notice {
-  padding: 0 var(--space-section) var(--space-md);
+  padding: 0 32px 16px;
   color: var(--danger);
 }
 .tb-read-only {
-  padding: 14px var(--space-section) 0;
+  padding: 16px 32px 0;
 }
 .tb-read-only svg {
-  color: var(--warning-text);
+  color: var(--muted);
 }
 .tb-issues {
   max-height: 180px;
   margin: 0;
-  padding: 0 var(--space-section) var(--space-md);
+  padding: 0 32px 16px;
   overflow-y: auto;
-}
-.tb-issues > summary {
-  gap: var(--space-sm);
-  color: var(--ink);
-  font-size: var(--text-body);
-  font-weight: 400;
-}
-.tb-issues > summary svg {
-  color: var(--warning-text);
-}
-.tb-issues.blocking > summary svg {
-  color: var(--danger);
-}
-.tb-issues ul {
-  margin: var(--space-sm) 0 0;
-  padding-left: 25px;
-}
-.tb-issues .text-button {
-  display: inline;
-  min-height: 0;
-  padding: 0;
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 .tb-link {
   display: inline-flex;
@@ -232,8 +134,8 @@
   border: 0;
   background: none;
   color: var(--primary);
-  font-size: var(--text-small);
-  font-weight: 500;
+  font-size: var(--text-body);
+  font-weight: 400;
   white-space: nowrap;
 }
 .tb-link:hover:not(:disabled) {
@@ -250,14 +152,14 @@
 .tb-panes {
   display: flex;
   min-height: 0;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--line);
 }
 .tb-fields {
   flex: none;
   width: 264px;
   min-height: 0;
-  padding: 14px var(--space-md) var(--space-lg);
-  border-right: 1px solid var(--border);
+  padding: 16px 16px 24px;
+  border-right: 1px solid var(--line);
   overflow-y: auto;
 }
 .tb-centre {
@@ -283,13 +185,13 @@
   flex-direction: column;
   width: 480px;
   min-height: 0;
-  border-left: 1px solid var(--border);
-  background: var(--table-header);
+  border-left: 1px solid var(--line);
+  background: var(--fill);
 }
 .tb-side-panel {
   flex: 1;
   min-height: 0;
-  padding: var(--space-lg) var(--space-xl) var(--space-section);
+  padding: 16px 24px 24px;
   overflow-y: auto;
 }
 .tb-side-panel[hidden] {
@@ -301,13 +203,13 @@
 .tb .wording-tabs {
   display: flex;
   flex: none;
-  gap: var(--space-section);
+  gap: 24px;
   max-width: none;
   margin: 0;
-  padding: 0 var(--space-section);
+  padding: 0 24px;
   overflow-x: auto;
   border: 0;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--line);
   border-radius: 0;
   background: var(--surface);
 }
@@ -315,19 +217,21 @@
 .tb .wording-tabs [role='tab'] {
   flex: none;
   min-height: 0;
-  padding: 13px 0 11px;
+  min-height: 44px;
+  padding: 0;
   border: 0;
   border-bottom: 2px solid transparent;
   border-radius: 0;
   background: none;
   color: var(--muted);
-  font-size: var(--text-small);
-  font-weight: 500;
+  font-size: var(--text-body);
+  font-weight: 400;
   white-space: nowrap;
 }
 .tb .tb-tabs [role='tab'][aria-selected='true'],
 .tb .wording-tabs [role='tab'][aria-selected='true'] {
   border-bottom-color: var(--primary);
+  font-weight: 600;
   background: none;
   color: var(--ink);
 }
@@ -335,37 +239,60 @@
   outline-offset: -2px;
 }
 
-/* Fields pane */
+/* Fields pane: the heading with "New field" at its right end, then the list. Row text, the
+   heading and the forms below share one left edge 8px inside the pane's padding. */
 .tb-fields .template-inspector {
   position: relative;
-  gap: var(--space-md);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 .tb-fields .template-inspector > h2 {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
   margin: 0;
-  padding: 0 var(--space-sm);
-  font-size: var(--text-small);
+  padding: 0 8px;
+  font-size: var(--text-section);
   font-weight: 600;
 }
 .tb-new-field > summary {
   position: absolute;
   top: 0;
-  right: var(--space-sm);
+  right: 8px;
+  display: flex;
+  align-items: center;
+  min-height: 36px;
   color: var(--primary);
-  font-size: var(--text-small);
-  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--control-line);
+  text-underline-offset: 3px;
+  cursor: pointer;
+  list-style: none;
 }
-.tb-new-field > .form-stack {
-  padding: 0 var(--space-sm);
+.tb-new-field > summary::-webkit-details-marker {
+  display: none;
 }
-.tb-field-search {
-  padding: 0 var(--space-sm);
+.tb-new-field > summary:hover {
+  color: var(--primary-hover);
+  text-decoration-color: var(--primary-hover);
 }
-.tb-field-search input {
-  min-height: 32px;
-  padding: var(--space-xs) var(--space-sm);
-  font-size: var(--text-small);
+.tb-new-field > .form,
+.tb-fields .tb-field-none,
+.tb-fields .tb-shared,
+.tb-fields .inspector-section {
+  padding: 0 8px;
+}
+.tb-fields .tb-field-search {
+  margin: 0 8px;
+}
+.tb-fields .tb-field-none {
+  margin: 0;
+  color: var(--muted);
 }
 .tb-field-list {
+  display: flex;
+  flex-direction: column;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -373,28 +300,29 @@
 .tb-field-list li {
   display: flex;
   align-items: center;
-  border-radius: 3px;
+  gap: 4px;
+  border-radius: 4px;
 }
 .tb-field-list li.selected {
-  background: var(--selection);
+  background: var(--fill-strong);
 }
 .tb-field-row {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: var(--space-sm);
+  gap: 8px;
   min-width: 0;
-  min-height: 0;
-  padding: 9px var(--space-sm);
+  min-height: 36px;
+  padding: 0 8px;
   border: 0;
+  border-radius: 4px;
   background: none;
   color: inherit;
-  font-size: var(--text-small);
   font-weight: 400;
   text-align: left;
 }
-.tb-field-row:hover {
-  background: var(--row-hover);
+button.tb-field-row:hover {
+  background: var(--fill);
 }
 .tb-field-list li.selected .tb-field-row:hover {
   background: none;
@@ -415,56 +343,55 @@
   color: var(--muted);
   font-size: var(--text-meta);
 }
-.tb-field-insert {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  min-height: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  color: var(--action-text);
-}
-.tb-field-insert:hover:not(:disabled) {
-  background: var(--selection);
-  color: var(--ink);
-}
-.tb-field-insert:disabled {
-  background: none;
-  color: var(--input-border);
-}
-.tb-field-insert svg {
-  width: 13px;
-  height: 13px;
-}
-.tb-fields .field-pick-list li {
-  padding: 2px 0 2px var(--space-sm);
-  border-bottom: 0;
-  font-size: var(--text-small);
-}
-.tb-fields .tb-disclosure {
-  padding: 0 var(--space-sm);
+.tb-fields .tb-shared .disc-body {
+  padding-top: 8px;
 }
 .tb-fields .inspector-section {
-  margin-top: var(--space-md);
-  padding: 0 var(--space-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
   border-bottom: 0;
 }
+.tb-fields .inspector-section > h3 {
+  margin: 0;
+}
 .tb-fields .field-editor {
-  margin-top: 0;
+  min-width: 0;
+  margin: 0;
   padding: 0;
+  border: 0;
   background: none;
+}
+.tb-fields .option-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.tb-fields .option-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tb-fields .option-list input {
+  flex: 1;
+  min-width: 0;
+}
+.tb-fields .predicate-rule {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 /* Centre pane: the toolbar stays visible while the wording scrolls beneath it */
 .tb-centre .wording-actions {
   margin: 0;
-  padding: var(--space-md) var(--space-section) 0;
-  font-size: var(--text-small);
+  padding: 16px 24px 0;
+  font-size: var(--text-body);
 }
 .tb-centre .wording-actions label {
   width: 200px;
@@ -475,26 +402,29 @@
   background: var(--surface);
 }
 .tb-centre .template-toolbar {
-  gap: 2px var(--space-sm);
-  padding: 6px var(--space-xl);
+  gap: 4px 8px;
+  padding: 4px 32px;
   border-radius: 0;
-  border-bottom: 1px solid var(--row-border);
+  border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
 .tb-centre .template-toolbar button {
   min-height: 28px;
-  padding: 0 7px;
-  color: var(--action-text);
+  padding: 0 8px;
+  color: var(--muted);
 }
 .tb-centre .template-toolbar button:hover:not(:disabled) {
-  background: var(--selection);
+  background: var(--fill-strong);
   color: var(--ink);
 }
-.tb-centre .template-toolbar select {
+/* Compact controls in an editor toolbar are 28px (DESIGN.md "Heights"). */
+.tb-centre .template-toolbar .dd-btn,
+.inline-editor-toolbar .dd-btn {
   min-height: 28px;
+  height: 28px;
 }
 .tb-centre .template-canvas {
-  padding: var(--space-section);
+  padding: 24px;
 }
 .tb-centre .template-canvas .tiptap {
   max-width: 680px;
@@ -503,47 +433,47 @@
   border: 0;
 }
 .tb-parts .template-main {
-  padding: var(--space-lg) var(--space-section);
+  padding: 16px 24px;
 }
 .tb-parts .template-editor {
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-radius: 4px;
 }
 .tb-parts .template-toolbar {
-  padding: 6px var(--space-sm);
+  padding: 4px 8px;
 }
 .tb-parts .template-canvas {
-  padding: var(--space-lg);
+  padding: 16px;
 }
 .tb-parts .canvas-label {
-  color: var(--table-header-text);
+  color: var(--muted);
   font-size: var(--text-meta);
   font-weight: 400;
 }
 .tb-parts .canvas-label[data-active='true'] {
   color: var(--ink);
-  font-weight: 500;
+  font-weight: 400;
 }
 .tb-parts .selected-wording-slot {
-  margin-top: var(--space-lg);
+  margin-top: 16px;
 }
 .tb-parts > section {
-  padding: var(--space-section);
+  padding: 24px;
 }
 .tb-parts .add-starter {
-  margin: var(--space-lg) 0 0;
+  margin: 16px 0 0;
 }
 
 /* Right pane */
 .tb-preview > .tb-disclosure {
-  margin-bottom: var(--space-md);
+  margin-bottom: 16px;
 }
 .tb-preview .tb-notice {
-  margin-bottom: var(--space-md);
+  margin-bottom: 16px;
   color: var(--danger);
 }
 .tb-preview .document-scroll {
-  margin-top: var(--space-md);
+  margin-top: 16px;
   padding: 0;
   border: 0;
   background: none;
@@ -552,27 +482,27 @@
 /* The page reflows to the pane; its true margins apply in the downloaded sample. */
 .tb-preview .document-page {
   min-height: 420px;
-  padding: var(--space-page) !important;
-  border-color: var(--border);
+  padding: 32px !important;
+  border-color: var(--line);
 }
 .tb-preview-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-md);
-  margin: var(--space-md) 0 0;
+  gap: 16px;
+  margin: 16px 0 0;
 }
 .tb-settings {
   display: flex;
   flex-direction: column;
-  gap: 40px;
+  gap: 32px;
 }
 .tb-settings .plain-fieldset {
   min-width: 0;
 }
 .tb-settings .form-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-xl) var(--space-lg);
+  gap: 24px 16px;
   max-width: none;
 }
 .tb-settings .form-grid > label:not(.full) {
@@ -582,18 +512,18 @@
   grid-column: 1 / -1;
 }
 .tb-settings fieldset.full > label.inline {
-  padding: 9px 0;
-  border-bottom: 1px solid var(--row-border);
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
 }
 .tb-settings .section {
   margin: 0;
 }
 .tb-settings .section + .section {
-  margin-top: 40px;
+  margin-top: 32px;
 }
 .tb-settings .section h2 {
-  margin: 0 0 var(--space-lg);
-  font-size: var(--text-small);
+  margin: 0 0 16px;
+  font-size: var(--text-body);
   font-weight: 600;
 }
 .tb-side-panel .version-list {
@@ -604,15 +534,15 @@
 .running-line {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
 }
 .running-line-label {
-  font-size: var(--text-small);
-  font-weight: 500;
+  font-size: var(--text-body);
+  font-weight: 400;
 }
 .inline-editor {
-  border: 1px solid var(--input-border);
+  border: 1px solid var(--control-line);
   border-radius: 4px;
   background: var(--surface);
   min-width: 0;
@@ -624,18 +554,13 @@
   align-items: center;
   border-radius: 4px 4px 0 0;
 }
-.inline-editor-toolbar select {
-  width: auto;
-  min-height: 32px;
-  padding-top: 4px;
-  padding-bottom: 4px;
+.inline-editor-toolbar .dd {
   margin-left: auto;
-  font-size: var(--text-meta);
 }
 .inline-editor-canvas .tiptap {
   min-height: 0;
   max-width: none;
-  padding: 8px 10px;
+  padding: 8px 16px;
 }
 .inline-editor-canvas .tiptap p {
   margin: 0;

@@ -1,32 +1,58 @@
 'use client';
 import { useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
-import { flushSync } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { formatDate } from './workspace';
+import { StepList } from './ui';
 
 type Step = { title: string; content: ReactNode };
 type SummaryRow = { label: string; value: string };
 type Summary = { title: string; rows: SummaryRow[] }[];
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
+function controlValue(control: Control) {
+  let value = control.value;
+  if (control instanceof HTMLSelectElement)
+    value = control.value
+      ? Array.from(control.selectedOptions, (option) => option.text).join(', ')
+      : '';
+  if (control instanceof HTMLInputElement && control.type === 'checkbox')
+    value = control.checked ? 'Selected' : 'Not selected';
+  if (control.type === 'date' && value) value = formatDate(value);
+  return value || control.dataset.reviewEmpty || 'Not provided';
+}
+
+/**
+ * The review rows of one step: each shared `Field` (its label and its input, textarea or
+ * Dropdown) and each older label that wraps its control (person fields, tick boxes).
+ */
 function readSummary(panel: HTMLElement): SummaryRow[] {
-  return Array.from(panel.querySelectorAll('label')).flatMap((label) => {
-    const control = label.querySelector<Control>('input, select, textarea');
+  const legendOf = (el: Element) =>
+    el.closest('fieldset')?.querySelector('legend')?.textContent?.trim();
+  return Array.from(panel.querySelectorAll<HTMLElement>('.field, label')).flatMap((el) => {
+    if (el.matches('.field')) {
+      const caption = el.querySelector(':scope > label')?.textContent?.trim() ?? '';
+      const label = [legendOf(el), caption].filter(Boolean).join(', ');
+      const control = el.querySelector<Control>(
+        // A Combobox's search box is not its value: its hidden select holds the choice.
+        'select.dd-native, input:not(.filefield-input, .dd-search-input), select, textarea',
+      );
+      if (control) {
+        if (control.disabled || control.type === 'hidden') return [];
+        return [{ label, value: controlValue(control) }];
+      }
+      // A Dropdown without a name has no hidden select; its button shows the choice.
+      const chosen = el.querySelector('.dd-label:not(.dd-placeholder)')?.textContent?.trim();
+      return el.querySelector('.dd') ? [{ label, value: chosen || 'Not provided' }] : [];
+    }
+    if (el.closest('.field')) return [];
+    const control = el.querySelector<Control>('input, select, textarea');
     if (!control || control.disabled || control.type === 'hidden') return [];
-    const caption = label.cloneNode(true) as HTMLElement;
-    caption.querySelectorAll('input, select, textarea, datalist').forEach((el) => el.remove());
-    const legend = label.closest('fieldset')?.querySelector('legend')?.textContent?.trim();
-    const text = [legend, caption.textContent?.trim() || control.getAttribute('aria-label')]
+    const caption = el.cloneNode(true) as HTMLElement;
+    caption.querySelectorAll('input, select, textarea, datalist').forEach((c) => c.remove());
+    const text = [legendOf(el), caption.textContent?.trim() || control.getAttribute('aria-label')]
       .filter(Boolean)
       .join(', ');
-    let value = control.value;
-    if (control instanceof HTMLSelectElement)
-      value = control.value
-        ? Array.from(control.selectedOptions, (option) => option.text).join(', ')
-        : '';
-    if (control instanceof HTMLInputElement && control.type === 'checkbox')
-      value = control.checked ? 'Selected' : 'Not selected';
-    if (control.type === 'date' && value) value = formatDate(value);
-    return [{ label: text, value: value || control.dataset.reviewEmpty || 'Not provided' }];
+    return [{ label: text, value: controlValue(control) }];
   });
 }
 
@@ -39,15 +65,19 @@ export function GuidedForm({
   children,
   onSubmit,
   className,
+  footer,
   ...props
 }: Omit<ComponentProps<'form'>, 'onSubmit'> & {
   steps: Step[];
   submitLabel: string;
   pending: boolean;
   secondaryAction?: ReactNode;
+  /** A drawer's action bar: the buttons go there (Cancel, Back, then the primary). */
+  footer?: HTMLElement | null;
   onSubmit: NonNullable<ComponentProps<'form'>['onSubmit']>;
 }) {
   const id = useId();
+  const formId = `guided-${id.replace(/:/g, '')}`;
   const form = useRef<HTMLFormElement>(null);
   const [active, setActive] = useState(0);
   const [summary, setSummary] = useState<Summary>([]);
@@ -60,14 +90,18 @@ export function GuidedForm({
       for (let index = 0; index < target; index++) {
         const invalid = Array.from(
           panels[index].querySelectorAll<Control>('input, select, textarea'),
-        ).find((control) => !control.disabled && !control.checkValidity());
-        if (invalid) {
+        ).filter((control) => !control.disabled && !control.checkValidity());
+        if (invalid.length) {
           flushSync(() => setActive(index));
-          invalid.reportValidity();
+          // Every wrong field on the step gets its sentence; focus goes to the first.
+          for (const control of [...invalid].reverse()) control.reportValidity();
           return false;
         }
       }
     }
+    // A refused step marks the form as tried (`data-checked`), which would turn every empty
+    // field of the next step red before anything is typed there (QA4 F10). The step is right now.
+    delete form.current.dataset.checked;
     if (target === review)
       setSummary(
         panels.map((panel, index) => ({ title: steps[index].title, rows: readSummary(panel) })),
@@ -76,10 +110,49 @@ export function GuidedForm({
     form.current.querySelector<HTMLElement>(`#${CSS.escape(id + '-heading-' + target)}`)?.focus();
     return true;
   }
+  const actions = (
+    <>
+      {footer ? secondaryAction : null}
+      {active > 0 ? (
+        <button type="button" onClick={() => move(active - 1)}>
+          Back
+        </button>
+      ) : null}
+      <button
+        type="submit"
+        form={formId}
+        className="primary"
+        disabled={pending}
+        onClick={(event) => {
+          // Before Review the button only moves on. A real submit would mark every field of the
+          // later steps as tried, so they would open red before anything is typed (QA4 F10).
+          // Enter in a field clicks this button too, so it still moves on.
+          if (active !== review) {
+            event.preventDefault();
+            move(active + 1);
+            return;
+          }
+          // "Review details" becomes the final button in place, so the second click of a
+          // double-click must not count as confirming the Review step.
+          if (event.detail > 1) event.preventDefault();
+        }}
+      >
+        {pending
+          ? 'Saving…'
+          : active === review
+            ? submitLabel
+            : active === review - 1
+              ? 'Review details'
+              : 'Continue'}
+      </button>
+      {footer ? null : secondaryAction}
+    </>
+  );
   return (
     <form
       {...props}
       ref={form}
+      id={formId}
       className={`guided-form ${className || ''}`}
       noValidate
       inert={pending}
@@ -104,21 +177,12 @@ export function GuidedForm({
         onSubmit(event);
       }}
     >
-      <nav className="guided-steps" aria-label="Form steps">
-        <ol>
-          {titles.map((title, index) => (
-            <li key={title}>
-              <button
-                type="button"
-                aria-current={active === index ? 'step' : undefined}
-                onClick={() => move(index)}
-              >
-                <span aria-hidden="true">{index + 1}.</span> {title}
-              </button>
-            </li>
-          ))}
-        </ol>
-      </nav>
+      <StepList
+        ariaLabel="Form steps"
+        steps={titles.map((title, index) => ({ id: String(index), label: title }))}
+        current={String(active)}
+        onSelect={(index) => move(Number(index))}
+      />
       <div className="guided-content">
         {steps.map((step, index) => (
           <section
@@ -130,7 +194,7 @@ export function GuidedForm({
             <h2 id={`${id}-heading-${index}`} tabIndex={-1}>
               {step.title}
             </h2>
-            <div className="form-stack">{step.content}</div>
+            <div className="form">{step.content}</div>
           </section>
         ))}
         <section hidden={active !== review} aria-labelledby={`${id}-heading-${review}`}>
@@ -140,11 +204,11 @@ export function GuidedForm({
           <div className="guided-review">
             {summary.map(({ title, rows }, index) => (
               <section key={title}>
-                <div className="section-header">
+                <div className="sechead">
                   <h3>{title}</h3>
                   <button
                     type="button"
-                    className="section-link"
+                    className="link"
                     onClick={() => move(index)}
                     aria-label={`Change ${title.toLowerCase()}`}
                   >
@@ -152,11 +216,11 @@ export function GuidedForm({
                   </button>
                 </div>
                 {rows.length ? (
-                  <dl>
+                  <dl className="facts one">
                     {rows.map((row, rowIndex) => (
-                      <div key={rowIndex}>
-                        <dt>{row.label}</dt>
-                        <dd>{row.value}</dd>
+                      <div className="fact-i" key={rowIndex}>
+                        <dt className="fl">{row.label}</dt>
+                        <dd className="fv wrap">{row.value}</dd>
                       </div>
                     ))}
                   </dl>
@@ -168,32 +232,7 @@ export function GuidedForm({
           </div>
         </section>
         {children}
-        <div className="actions">
-          {active > 0 ? (
-            <button type="button" onClick={() => move(active - 1)}>
-              Back
-            </button>
-          ) : null}
-          <button
-            type="submit"
-            className="primary"
-            disabled={pending}
-            onClick={(event) => {
-              // "Review details" becomes the final button in place, so the second click of a
-              // double-click must not count as confirming the Review step.
-              if (active === review && event.detail > 1) event.preventDefault();
-            }}
-          >
-            {pending
-              ? 'Saving…'
-              : active === review
-                ? submitLabel
-                : active === review - 1
-                  ? 'Review details'
-                  : 'Continue'}
-          </button>
-          {secondaryAction}
-        </div>
+        {footer ? createPortal(actions, footer) : <div className="actions">{actions}</div>}
       </div>
     </form>
   );

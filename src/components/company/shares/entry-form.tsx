@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { ResolutionCase } from '@/domain/resolution/model';
 import {
   CONSIDERATIONS,
@@ -13,10 +13,17 @@ import {
 import { TRUSTEE_TYPES } from '@/domain/ar1/mtool-lists';
 import { useWorkspace } from '@/components/workspace';
 import { getJson, newRequestId, postJson } from '@/components/resolution/api';
-import { Drawer } from '@/components/resolution/drawer';
 import { useLoad } from '@/components/resolution/use-load';
-import { ActionFeedback, useAction } from '@/components/resolution/use-action';
-import { canLeaveEditing } from '@/components/edit-guard';
+import { useAction } from '@/components/resolution/use-action';
+import {
+  Drawer,
+  Dropdown,
+  Field,
+  Pair,
+  SectionHead,
+  DrawerActions,
+  SaveError,
+} from '@/components/ui';
 import { HolderPicker } from './holder-picker';
 
 type HolderForm = {
@@ -66,9 +73,21 @@ function HolderFields({
   allowTrust: boolean;
 }) {
   return (
-    <fieldset className="form-group">
-      <legend>{legend}</legend>
-      <div className="form-stack">
+    <section className="sec">
+      <SectionHead
+        level={3}
+        title={legend}
+        action={
+          <button
+            type="button"
+            className="link"
+            onClick={() => onChange({ ...value, partyIds: [...value.partyIds, ''] })}
+          >
+            Add joint holder
+          </button>
+        }
+      />
+      <div className="form">
         {value.partyIds.map((id, i) => (
           <HolderPicker
             key={i}
@@ -87,16 +106,9 @@ function HolderFields({
             }}
           />
         ))}
-        <button
-          type="button"
-          className="text-button section-link"
-          onClick={() => onChange({ ...value, partyIds: [...value.partyIds, ''] })}
-        >
-          Add joint holder
-        </button>
         {allowTrust ? (
           <>
-            <label className="inline">
+            <label className="check">
               <input
                 type="checkbox"
                 checked={value.trustee}
@@ -105,59 +117,51 @@ function HolderFields({
               Held as trustee
             </label>
             {value.trustee ? (
-              <div className="form-stack dependent">
-                <label>
-                  Type of trustee
-                  <select
+              <div className="form check-sub">
+                <Field label="Type of trustee">
+                  <Dropdown
                     required
+                    placeholder="Choose"
                     value={value.trusteeType}
-                    onChange={(e) => onChange({ ...value, trusteeType: e.target.value })}
-                  >
-                    <option value="">Select…</option>
-                    {TRUSTEE_TYPES.map((t) => (
-                      <option key={t}>{t}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Held for (name)
+                    options={TRUSTEE_TYPES.map((t) => ({ value: t, label: t }))}
+                    onChange={(trusteeType) => onChange({ ...value, trusteeType })}
+                  />
+                </Field>
+                <Field label="Held for (name)">
                   <input
                     required
                     value={value.subjectName}
                     onChange={(e) => onChange({ ...value, subjectName: e.target.value })}
                   />
-                </label>
-                <label>
-                  Their ID type
+                </Field>
+                <Field label="Their ID type">
                   <input
                     value={value.subjectIdType}
                     onChange={(e) => onChange({ ...value, subjectIdType: e.target.value })}
                   />
-                </label>
-                <label>
-                  Their ID number
+                </Field>
+                <Field label="Their ID number">
                   <input
                     value={value.subjectIdNumber}
                     onChange={(e) => onChange({ ...value, subjectIdNumber: e.target.value })}
                   />
-                </label>
-                <label>
-                  Their nationality
+                </Field>
+                <Field label="Their nationality">
                   <input
                     value={value.subjectNationality}
                     onChange={(e) => onChange({ ...value, subjectNationality: e.target.value })}
                   />
-                </label>
+                </Field>
               </div>
             ) : null}
           </>
         ) : null}
       </div>
-    </fieldset>
+    </section>
   );
 }
 
-/** Side panel that records, or corrects, one share register entry as a draft for review. */
+/** Drawer that records, or corrects, one share register entry as a draft for review. */
 export function ShareEntryEdit({
   companyId,
   kind: initialKind,
@@ -207,6 +211,7 @@ export function ShareEntryEdit({
         : '',
   );
   const [note, setNote] = useState('');
+  const formId = useId();
   const adds = kind === 'opening' || kind === 'allotment';
   const moves = kind === 'transfer' || kind === 'buyback';
   const documents = (data?.documents ?? []).filter(
@@ -217,10 +222,26 @@ export function ShareEntryEdit({
   const title = correcting
     ? `Correct ${SHARE_ENTRY_LABELS[kind].toLowerCase()}`
     : `Record ${SHARE_ENTRY_LABELS[kind].toLowerCase()}`;
+  const sources = [
+    ...companyCases.map((c) => ({ value: `case:${c.id}`, label: c.title, note: 'Resolution' })),
+    ...documents.map((d) => ({ value: `doc:${d.id}`, label: d.title, note: 'Document' })),
+  ];
   return (
-    <Drawer title={title} onClose={onClose}>
+    <Drawer
+      title={title}
+      onClose={onClose}
+      footer={
+        <DrawerActions
+          form={formId}
+          label="Save draft for review"
+          pending={edit.pending}
+          onClose={onClose}
+        />
+      }
+    >
       <form
-        className="form-stack grouped-form"
+        id={formId}
+        className="company-form"
         data-dirty={date || shares || note ? 'true' : 'false'}
         onSubmit={async (event) => {
           event.preventDefault();
@@ -249,47 +270,44 @@ export function ShareEntryEdit({
           }
         }}
       >
+        <SaveError error={edit.error} />
         {correcting ? (
-          <label className="inline">
+          <label className="check">
             <input type="checkbox" checked={voids} onChange={(e) => setVoids(e.target.checked)} />
             Remove this entry from the register instead
           </label>
         ) : null}
         {voids ? null : (
           <>
-            <fieldset className="form-group">
-              <legend>Entry</legend>
-              <div className="form-stack">
-                <label>
-                  Date
+            <section className="sec">
+              <SectionHead level={3} title="Entry" />
+              <div className="form">
+                <Field label="Date">
                   <input
                     type="date"
                     required
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
                   />
-                </label>
-                <label>
-                  Share class
-                  <select required value={classId} onChange={(e) => setClassId(e.target.value)}>
-                    {classes.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Number of shares
+                </Field>
+                <Field label="Share class">
+                  <Dropdown
+                    required
+                    value={classId}
+                    options={classes.map((c) => ({ value: c.id, label: c.name }))}
+                    onChange={setClassId}
+                  />
+                </Field>
+                <Field label="Number of shares">
                   <input
                     required
                     inputMode="numeric"
                     value={shares}
                     onChange={(e) => setShares(e.target.value)}
                   />
-                </label>
+                </Field>
               </div>
-            </fieldset>
+            </section>
             {moves ? (
               <HolderFields
                 legend={kind === 'buyback' ? 'Bought back from' : 'From'}
@@ -311,85 +329,61 @@ export function ShareEntryEdit({
               />
             ) : null}
             {adds ? (
-              <fieldset className="form-group">
-                <legend>Payment</legend>
-                <div className="form-stack">
-                  <label>
-                    Amount payable (MYR)
-                    <input
-                      required
-                      inputMode="decimal"
-                      value={amountPayable}
-                      onChange={(e) => setPayable(e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    Amount paid (MYR)
-                    <input
-                      required
-                      inputMode="decimal"
-                      value={amountPaid}
-                      onChange={(e) => setPaid(e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    Consideration
-                    <select
+              <section className="sec">
+                <SectionHead level={3} title="Payment" />
+                <div className="form">
+                  <Pair>
+                    <Field label="Amount payable (MYR)">
+                      <input
+                        required
+                        inputMode="decimal"
+                        value={amountPayable}
+                        onChange={(e) => setPayable(e.target.value)}
+                      />
+                    </Field>
+                    <Field label="Amount paid (MYR)">
+                      <input
+                        required
+                        inputMode="decimal"
+                        value={amountPaid}
+                        onChange={(e) => setPaid(e.target.value)}
+                      />
+                    </Field>
+                  </Pair>
+                  <Field label="Consideration">
+                    <Dropdown
                       value={consideration}
-                      onChange={(e) => setConsideration(e.target.value)}
-                    >
-                      {CONSIDERATIONS.map((c) => (
-                        <option key={c}>{c}</option>
-                      ))}
-                    </select>
-                  </label>
+                      options={CONSIDERATIONS.map((c) => ({ value: c, label: c }))}
+                      onChange={setConsideration}
+                    />
+                  </Field>
                 </div>
-              </fieldset>
+              </section>
             ) : null}
-            <label>
-              Source
-              <select value={source} onChange={(e) => setSource(e.target.value)}>
-                <option value="">Select…</option>
-                {companyCases.length ? (
-                  <optgroup label="Resolutions">
-                    {companyCases.map((c) => (
-                      <option key={c.id} value={`case:${c.id}`}>
-                        {c.title}
-                      </option>
-                    ))}
-                  </optgroup>
-                ) : null}
-                {documents.length ? (
-                  <optgroup label="Documents">
-                    {documents.map((d) => (
-                      <option key={d.id} value={`doc:${d.id}`}>
-                        {d.title}
-                      </option>
-                    ))}
-                  </optgroup>
-                ) : null}
-              </select>
-            </label>
           </>
         )}
-        <label>
-          Note (optional)
-          <input value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} />
-        </label>
-        <ActionFeedback error={edit.error} status={edit.status} conflict={edit.conflict} />
-        <div className="actions">
-          <button className="primary" disabled={edit.pending}>
-            Save draft for review
-          </button>
-          <button
-            type="button"
-            onClick={async () => {
-              if (await canLeaveEditing()) onClose();
-            }}
-          >
-            Cancel
-          </button>
-        </div>
+        <section className="sec">
+          <SectionHead level={3} title="Source" />
+          <div className="form">
+            {voids ? null : (
+              <Field label="Resolution or document">
+                <Dropdown
+                  placeholder="Choose a resolution or document"
+                  value={source}
+                  options={
+                    sources.length
+                      ? sources
+                      : [{ value: '', label: 'No resolutions or documents', disabled: true }]
+                  }
+                  onChange={setSource}
+                />
+              </Field>
+            )}
+            <Field label="Note (optional)">
+              <input value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} />
+            </Field>
+          </div>
+        </section>
       </form>
     </Drawer>
   );

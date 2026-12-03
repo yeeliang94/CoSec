@@ -50,6 +50,28 @@ describe('controlled settings', () => {
     expect(result.selfApproval).toBe(false);
     expect(result.revision).toBe(2);
   });
+  it('names a bulk import limit by its label and says what is wrong', async () => {
+    const limits = {
+      action: 'import',
+      expectedRevision: 1,
+      requestId: requestId(),
+      companiesAtOnce: 4,
+      maxTurns: 60,
+      maxMinutes: 30,
+      maxTokensPerCompany: 3_000_000,
+      dailyTokenLimit: 50_000_000,
+    };
+    await expect(applySettingsAction(actor, { ...limits, companiesAtOnce: 0 })).rejects.toThrow(
+      'Companies read at a time: use at least 1.',
+    );
+    await expect(applySettingsAction(actor, { ...limits, companiesAtOnce: -5 })).rejects.toThrow(
+      'Companies read at a time: use a whole number of at least 1.',
+    );
+    await expect(applySettingsAction(actor, { ...limits, maxTurns: 500 })).rejects.toThrow(
+      'Turns per company: use at most 200.',
+    );
+    expect((await applySettingsAction(actor, limits)).revision).toBe(2);
+  });
   it('requires firm settings permission', async () => {
     await expect(
       applySettingsAction(

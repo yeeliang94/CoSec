@@ -302,7 +302,7 @@ describe('template schema and validation', () => {
     expect(issues).toContainEqual(
       expect.objectContaining({
         message: 'This field does not exist.',
-        location: `clause "Broken" › wording "Directors' written resolution" › block 2 › field "missing_field"`,
+        location: `wording "Broken" › document type "Directors' written resolution" › paragraph 2 › field "missing_field"`,
       }),
     );
   });
@@ -374,13 +374,13 @@ describe('template schema and validation', () => {
         ...a.version,
         header: a.version.header.filter((b) => b.type !== 'clauseSlot'),
       }).map((i) => i.message),
-    ).toContain('Add a clause slot where the clauses go.');
+    ).toContain('Add a wording slot where the wording goes.');
     const members = assembly('members');
     const warnings = validateAssembly(members.name, members.version);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toMatchObject({
       severity: 'warning',
-      location: 'assembly "Members\' written resolution" › field "lapse_date"',
+      location: 'layout "Members\' written resolution" › field "lapse_date"',
     });
   });
 
@@ -640,7 +640,7 @@ describe('forms and answers', () => {
       { name: 'Clause C', fields: conflicting.version.fields },
     ]);
     expect(conflicts[0].location).toBe(
-      'clause "Clause A" › field "meeting_place"; clause "Clause C" › field "meeting_place"',
+      'wording "Clause A" › field "meeting_place"; wording "Clause C" › field "meeting_place"',
     );
     const compiled = compileDocument(
       caseInput('directors', [mk('a', 'Clause A'), conflicting], {}),
@@ -816,7 +816,7 @@ describe('compiler', () => {
     expect(errors(missing.issues)).toContainEqual(
       expect.objectContaining({
         itemId: 'sample-d2',
-        location: `clause "Directors' fees" › field "Fee" › row "Tan Wei Ming 陈伟明 (fictional)"`,
+        location: `wording "Directors' fees" › field "Fee" › row "Tan Wei Ming 陈伟明 (fictional)"`,
       }),
     );
     const guessed = validateAnswers(
@@ -999,7 +999,7 @@ describe('compiler', () => {
       'final',
     );
     expect(resignation.issues.map((i) => i.message)).toContain(
-      "This clause has no wording for Members' written resolution.",
+      "This wording has no text for Members' written resolution.",
     );
   });
 

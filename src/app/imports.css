@@ -1,102 +1,66 @@
 /* Bulk import: imports list, the import page, and the company review screen. See DESIGN.md. */
 
-.import-status-line {
-  margin: var(--space-md) 0 0;
+/* The progress lines sit 16px under the page header, 16px above the tabs. */
+.import-lines {
+  margin-top: 16px;
 }
-.import-status-line + .warning-line {
-  margin-top: var(--space-sm);
-}
-.import-tabs {
+.import-lines {
   display: flex;
-  gap: 28px;
-  margin-top: var(--space-section);
-  border-bottom: 1px solid var(--border);
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
 }
-.import-tabs button {
-  height: auto;
-  padding: 10px 0;
-  margin-bottom: -1px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: none;
-  color: var(--muted);
-}
-.import-tabs button[aria-selected='true'] {
-  color: var(--ink);
-  font-weight: 500;
-  border-bottom-color: var(--primary);
-}
-.import-table {
-  width: 100%;
-  margin-top: var(--space-sm);
-}
-.import-table .num {
-  text-align: right;
+.import-progress {
+  margin: 0;
   font-variant-numeric: tabular-nums;
 }
-.import-table .blocked {
+/* A blocked or failed row reads red, the one status colour. */
+.t td.danger {
   color: var(--danger);
 }
-.import-filters {
-  display: flex;
-  gap: var(--space-sm);
-  margin-top: var(--space-section);
+/* A dropdown in a table cell fills the cell. */
+.t td.ctl .dd {
+  display: block;
 }
-.import-filters .search {
-  width: 340px;
+/* Words with an information icon in a message. */
+.import-hinted {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 /* New import drawer */
-.folder-drop {
+.import-label {
+  font-size: var(--text-body);
+}
+.import-folders {
+  margin-top: 32px;
+}
+.import-folders > h3 {
+  margin: 0;
+}
+.import-folders > h3 + * {
+  margin-top: 16px;
+}
+.import-folders > .msg + * {
+  margin-top: 16px;
+}
+/* A long job: its count in words, and a 2px slate line for how far it has got. */
+.import-upload {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-md);
-  height: 150px;
-  border: 1px dashed var(--input-border);
-  border-radius: 4px;
-  background: var(--row-hover);
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
 }
-.folder-drop.over {
-  border-color: var(--primary);
-  background: var(--selection);
-}
-.import-section-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin: 40px 0 var(--space-sm);
-}
-.import-section-head h3 {
-  margin: 0;
-  font-size: var(--text-group-heading);
-  font-weight: 600;
-}
-.import-section-head span {
-  color: var(--muted);
-}
-.import-drawer-actions {
-  position: sticky;
-  bottom: -32px;
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-sm);
-  margin: 40px -24px -32px;
-  padding: var(--space-lg) 24px;
-  border-top: 1px solid var(--border);
-  background: var(--surface);
-}
-.import-drawer-actions .feedback {
-  margin: 0 auto 0 0;
-}
-.import-table select {
-  width: 100%;
-  height: 34px;
+.import-upload-bar {
+  display: block;
+  height: 2px;
+  background: var(--primary);
+  transform-origin: left;
+  transition: transform var(--t-move) var(--ease-out);
 }
 
-/* Company review screen */
+/* Company review screen: a working screen; each panel scrolls on its own. */
 .import-review {
   display: flex;
   flex-direction: column;
@@ -104,35 +68,26 @@
   min-height: 0;
 }
 .import-review-header {
-  padding: 20px 32px 16px;
-  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px 32px 16px;
+  border-bottom: 1px solid var(--line);
 }
-.import-review-header .back-link {
-  font-size: var(--text-meta);
+.import-review-header .regno {
+  margin: 0;
 }
 .import-review-title {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-lg);
-  margin-top: var(--space-xs);
+  gap: 16px;
+  min-height: 36px;
 }
 .import-review-title h1 {
   margin: 0;
-  font-size: var(--text-record-title);
-  font-weight: 600;
-}
-.import-review-title h1 .record-number {
-  margin-left: var(--space-sm);
-  font-size: var(--text-body);
-  font-weight: 400;
-}
-.import-review-title .header-actions {
-  display: flex;
-  gap: var(--space-sm);
-}
-.import-review-header .warning-line {
-  margin: 10px 0 0;
+  font-size: var(--text-title);
+  text-wrap: balance;
 }
 .import-review-body {
   flex: 1 1 0;
@@ -140,43 +95,13 @@
   display: flex;
 }
 .import-steps {
-  width: 180px;
+  width: 220px;
   flex: none;
   box-sizing: border-box;
-  padding: 20px 14px;
-  border-right: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  padding: 24px 16px;
+  border-right: 1px solid var(--line);
   overflow-y: auto;
-}
-.import-steps button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: auto;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: 3px;
-  background: none;
-  color: var(--ink);
-  font-size: var(--text-small);
-  text-align: left;
-}
-.import-steps button:hover {
-  background: var(--selection);
-}
-.import-steps button[aria-current='step'] {
-  background: var(--primary);
-  color: var(--on-dark);
-}
-.import-steps button[aria-current='step'] svg {
-  color: var(--on-dark);
-}
-.import-steps svg {
-  width: 13px;
-  height: 13px;
-  color: var(--warning-text);
+  scrollbar-gutter: stable;
 }
 .import-review-main {
   flex: 1 1 0;
@@ -187,83 +112,108 @@
 .import-review-scroll {
   flex: 1 1 0;
   overflow-y: auto;
-  padding: var(--space-section) var(--space-section);
+  scrollbar-gutter: stable;
+  padding: 24px 32px;
 }
 .import-review-scroll > section + section {
-  margin-top: 40px;
+  margin-top: 32px;
 }
-.import-review-scroll h2 {
-  margin: 0 0 var(--space-sm);
-  font-size: var(--text-section);
-  font-weight: 600;
-}
+.import-review-scroll h2,
 .import-review-scroll h3 {
-  margin: 0 0 var(--space-sm);
-  font-size: var(--text-group-heading);
-  font-weight: 600;
+  margin: 0 0 16px;
+}
+.import-review-scroll section > .msg {
+  margin-top: 16px;
 }
 .import-review-footer {
   display: flex;
   justify-content: space-between;
-  padding: 14px var(--space-section);
-  border-top: 1px solid var(--border);
+  padding: 16px 32px;
+  border-top: 1px solid var(--line);
 }
 .import-values col.check {
   width: 32px;
 }
 .import-values tr.selected td {
-  background: var(--selection);
+  background: var(--fill-strong);
 }
 .import-values .same,
 .import-values .muted {
   color: var(--muted);
 }
-.import-values td.source {
-  font-size: var(--text-small);
-}
 .import-values td.source button {
-  height: auto;
   min-height: 0;
   padding: 0;
   border: 0;
   background: none;
   color: var(--primary);
-  font-size: var(--text-small);
 }
 .import-values td svg {
   vertical-align: middle;
-  color: var(--warning-text);
+  color: var(--muted);
 }
 .import-note {
-  margin: var(--space-md) 0 0;
+  margin: 0;
   color: var(--muted);
 }
 .import-question + .import-question {
-  margin-top: 40px;
+  margin-top: 32px;
 }
 .import-question p {
-  margin: 0 0 var(--space-md);
+  margin: 0 0 16px;
+}
+.import-question .option-list {
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 .import-question .option-row {
   display: flex;
   align-items: center;
-  gap: var(--space-md);
-  padding: 10px 0;
-  border-bottom: 1px solid var(--row-border);
+  gap: 16px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--line);
 }
 .import-question .option-row:first-of-type {
-  border-top: 1px solid var(--row-border);
+  border-top: 1px solid var(--line);
 }
 .import-question .option-row .evidence {
   margin-left: auto;
-  font-size: var(--text-small);
 }
 .import-question textarea {
   width: 100%;
-  margin-top: var(--space-md);
+  margin-top: 16px;
 }
-.import-question .actions {
-  margin-top: var(--space-md);
+.import-question .btnrow {
+  margin-top: 16px;
+}
+.import-value-form {
+  margin-top: 24px;
+}
+.import-value-form > button {
+  align-self: flex-start;
+}
+
+/* A name in a review table opens its correction: bold ink like a record name. */
+.import-values td button.import-name-link {
+  display: block;
+  max-width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.import-values td button.import-name-link:hover {
+  background: none;
+  text-decoration: underline;
+  text-decoration-color: var(--control-line);
+  text-underline-offset: 3px;
 }
 
 /* Source panel */
@@ -273,12 +223,12 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  border-left: 1px solid var(--border);
-  background: var(--row-hover);
+  border-left: 1px solid var(--line);
+  background: var(--fill);
 }
 .import-source-head {
   padding: 16px 24px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
 .import-source-head strong {
@@ -289,31 +239,31 @@
 }
 .import-source-head span {
   color: var(--muted);
-  font-size: var(--text-small);
 }
 .import-source-body {
   flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-lg) 24px;
+  scrollbar-gutter: stable;
+  padding: 24px;
 }
 .import-source-body pre {
   margin: 0;
   white-space: pre-wrap;
   font-family: inherit;
-  font-size: var(--text-small);
+  font-size: var(--text-body);
   line-height: 1.6;
 }
 .import-source-body mark {
-  background: var(--text-selection);
-  color: var(--text-selection-ink);
+  background: var(--fill-strong);
+  color: var(--ink);
 }
 .import-source-body iframe,
 .import-source-body img {
   width: 100%;
   height: 100%;
   min-height: 560px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   background: var(--surface);
 }
 .import-source-body img {
@@ -322,14 +272,13 @@
 }
 .import-source-quote {
   margin: 0;
-  padding: var(--space-md) 24px;
-  border-top: 1px solid var(--border);
+  padding: 16px 24px;
+  border-top: 1px solid var(--line);
   background: var(--surface);
-  font-size: var(--text-small);
 }
 .import-source-empty {
   margin: auto;
-  padding: 40px 24px;
+  padding: 32px 24px;
   color: var(--muted);
   text-align: center;
 }
@@ -344,120 +293,40 @@ dialog.import-apply {
   max-width: calc(100% - 64px);
   padding: 0;
   border: 0;
-  border-radius: 6px;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.18);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
   color: var(--ink);
 }
 dialog.import-apply::backdrop {
-  background: rgba(28, 45, 57, 0.32);
+  background: var(--overlay-backdrop);
 }
 .import-apply-body {
-  padding: var(--space-section) 28px 0;
+  padding: 24px 24px 0;
 }
 .import-apply-body h2 {
-  margin: 0 0 var(--space-lg);
+  margin: 0 0 16px;
   font-size: var(--text-section);
+  text-wrap: balance;
 }
 .import-apply-body table td.num {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.import-apply-body p {
-  margin: var(--space-lg) 0 0;
+.import-apply-body p,
+.import-apply-body .msg {
+  margin: 16px 0 0;
 }
 .import-apply-body ul {
-  margin: var(--space-sm) 0 0;
-  padding-left: 20px;
+  margin: 8px 0 0;
+  padding-left: 16px;
   list-style: disc;
 }
 .import-apply-body li + li {
-  margin-top: var(--space-sm);
+  margin-top: 8px;
 }
 .import-apply-actions {
   display: flex;
   justify-content: flex-end;
-  gap: var(--space-sm);
-  padding: var(--space-xl) 28px var(--space-section);
-}
-
-/* Buttons that act as section links (they open a drawer or change the step, not a page) */
-.warning-line button.section-link,
-.import-question button.section-link,
-.import-values button.section-link {
-  height: auto;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--primary);
-}
-.warning-line button.section-link:hover,
-.import-question button.section-link:hover,
-.import-values button.section-link:hover {
-  background: transparent;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-/* Add or correct a company value */
-.import-value-form {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-md);
-  align-items: end;
-  margin-top: var(--space-section);
-}
-.import-value-form button {
-  justify-self: start;
-}
-.import-value-form label {
-  display: grid;
-  gap: var(--space-xs);
-  font-size: var(--text-small);
-  font-weight: 500;
-}
-
-/* Correct a person, role, holding or charge */
-/* A name in a review table opens its correction: a plain link, not a section link */
-.import-values td button.import-name-link {
-  display: block;
-  max-width: 100%;
-  height: auto;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--primary);
-  font: inherit;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: left;
-}
-.import-values td button.import-name-link:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.import-correct-form input:disabled {
-  background: var(--row-hover);
-  color: var(--muted);
-}
-.import-correct-form {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-lg);
-}
-.import-correct-form label {
-  display: grid;
-  gap: var(--space-xs);
-  font-size: var(--text-small);
-  font-weight: 500;
-}
-.import-correct-form .wide {
-  grid-column: 1 / -1;
-}
-.import-correct-source {
-  margin: var(--space-sm) 0 0;
-  color: var(--muted);
-  font-size: var(--text-small);
+  gap: 8px;
+  padding: 24px;
 }

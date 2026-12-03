@@ -1,5 +1,6 @@
 'use client';
 import { useRef, useState } from 'react';
+import { Message, StatusLine } from '@/components/ui';
 import { ApiError, errorText } from './api';
 
 /** Pending, error and result state for one consequential action. */
@@ -32,6 +33,10 @@ export function useAction() {
   return { pending, error, status, conflict, run, setError, setStatus, lastCode };
 }
 
+/**
+ * The result of an action, where the action happened: a failure as a red line that stays (with
+ * "Reload latest" when someone else changed the record), a success as a status line that fades.
+ */
 export function ActionFeedback({
   error,
   status,
@@ -46,22 +51,20 @@ export function ActionFeedback({
   return (
     <>
       {error ? (
-        <div className="feedback error" role="alert">
-          {error}
-          {conflict && onReload ? (
-            <>
-              {' '}
-              Someone else changed this record. Your entries are kept here.{' '}
-              <button type="button" className="text-button" onClick={onReload}>
+        <Message
+          kind="failure"
+          action={
+            conflict && onReload ? (
+              <button type="button" className="link" onClick={onReload}>
                 Reload latest
               </button>
-            </>
-          ) : null}
-        </div>
+            ) : undefined
+          }
+        >
+          {error}
+        </Message>
       ) : null}
-      <span className="success action-status" role="status">
-        {status}
-      </span>
+      {status && !error ? <StatusLine key={status}>{status}</StatusLine> : null}
     </>
   );
 }

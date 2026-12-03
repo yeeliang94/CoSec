@@ -26,7 +26,7 @@ import type {
 import { defaultLayout } from '../../domain/resolution/schema';
 
 export const SAMPLE_SOURCE = 'Fictional sample wording — not approved legal precedent';
-export const SAMPLE_BANNER = 'SAMPLE — fictional values';
+export const SAMPLE_BANNER = 'SAMPLE: fictional values';
 
 // ---------------------------------------------------------------- tiny builders
 export const t = (text: string, ...marks: Mark[]): InlineNode =>

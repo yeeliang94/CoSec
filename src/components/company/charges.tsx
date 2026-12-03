@@ -1,14 +1,22 @@
 'use client';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { Charge } from '@/domain/ar1/charges';
 import { formatMyr } from '@/domain/ar1/money';
 import { formatDate, useWorkspace } from '@/components/workspace';
 import { getJson, newRequestId, postJson } from '@/components/resolution/api';
-import { Drawer } from '@/components/resolution/drawer';
-import { LoadState, useLoad } from '@/components/resolution/use-load';
-import { ActionFeedback, useAction } from '@/components/resolution/use-action';
-import { canLeaveEditing } from '@/components/edit-guard';
-import { RowMenu } from '@/components/menu';
+import { useLoad } from '@/components/resolution/use-load';
+import { useAction } from '@/components/resolution/use-action';
+import {
+  CutText,
+  Drawer,
+  Empty,
+  Field,
+  RowMenu,
+  SectionHead,
+  DrawerActions,
+  LoadLine,
+  SaveError,
+} from '@/components/ui';
 
 /** Registered charges, outstanding or discharged, for AR1 section C. */
 export function CompanyCharges({ companyId }: { companyId: string }) {
@@ -26,16 +34,18 @@ export function CompanyCharges({ companyId }: { companyId: string }) {
   );
   const charges = load.data?.charges;
   return (
-    <section className="section">
-      <div className="person-section-heading">
-        <h3>Charges</h3>
-        {canEdit ? (
-          <button type="button" onClick={() => setEditing({ charge: null })}>
-            Record charge
-          </button>
-        ) : null}
-      </div>
-      <LoadState
+    <section className="sec">
+      <SectionHead
+        title="Charges"
+        action={
+          canEdit ? (
+            <button type="button" className="link" onClick={() => setEditing({ charge: null })}>
+              Record charge
+            </button>
+          ) : undefined
+        }
+      />
+      <LoadLine
         loading={load.loading && !load.data}
         error={load.error}
         reload={() => void load.reload()}
@@ -43,37 +53,34 @@ export function CompanyCharges({ companyId }: { companyId: string }) {
       />
       {charges ? (
         charges.length ? (
-          <div className="table-wrap">
-            <table className="records-table">
-              <caption className="sr-only">Registered charges</caption>
-              <thead>
-                <tr>
-                  <th>Registered no.</th>
-                  <th className="col-date">Registered</th>
-                  <th>Nature</th>
-                  <th>Chargee</th>
-                  <th className="num">Amount (MYR)</th>
-                  <th>Status</th>
-                  <th className="col-action">
-                    <span className="sr-only">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {charges.map((c) => (
-                  <tr key={c.id}>
-                    <td>{c.registeredNumber}</td>
-                    <td>{formatDate(c.registeredOn)}</td>
-                    <td title={c.nature}>{c.nature}</td>
-                    <td title={c.chargee}>{c.chargee}</td>
-                    <td className="num">{formatMyr(c.amount)}</td>
-                    <td>
-                      {c.dischargedOn ? `Discharged ${formatDate(c.dischargedOn)}` : 'Outstanding'}
-                    </td>
-                    <td className="col-action">
+          <table className="t">
+            <caption className="sr-only">Registered charges</caption>
+            <thead>
+              <tr>
+                <th>Chargee</th>
+                <th>Nature</th>
+                <th>Registered</th>
+                <th className="num">Amount (MYR)</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {charges.map((c) => (
+                <tr key={c.id}>
+                  <td className="name">
+                    <CutText text={c.chargee} />
+                  </td>
+                  <td>
+                    <CutText text={c.nature} />
+                  </td>
+                  <td>{formatDate(c.registeredOn)}</td>
+                  <td className="num">{formatMyr(c.amount)}</td>
+                  <td className="ctl">
+                    <div className="cellrow">
+                      <CutText text={c.dischargedOn ? 'Discharged' : 'Outstanding'} />
                       {canEdit ? (
                         <RowMenu
-                          name={c.registeredNumber}
+                          name={`charge ${c.registeredNumber}`}
                           items={[
                             { label: 'Correct', onSelect: () => setEditing({ charge: c }) },
                             ...(c.dischargedOn
@@ -87,14 +94,14 @@ export function CompanyCharges({ companyId }: { companyId: string }) {
                           ]}
                         />
                       ) : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         ) : (
-          <p className="muted">No charges recorded</p>
+          <Empty>No charges</Empty>
         )
       ) : null}
       {editing ? (
@@ -139,16 +146,30 @@ function ChargeEdit({
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [key]: e.target.value }));
   const dirty = JSON.stringify(form) !== JSON.stringify(initial) || Boolean(reason);
+  const formId = useId();
   return (
     <Drawer
       title={charge ? (discharge ? 'Record discharge' : 'Correct charge') : 'Record charge'}
       onClose={onClose}
+      footer={
+        <DrawerActions
+          form={formId}
+          label={discharge ? 'Record discharge' : 'Save charge'}
+          pending={edit.pending}
+          onClose={onClose}
+        />
+      }
     >
       <form
-        className="form-stack"
+        id={formId}
+        className="form"
         data-dirty={dirty ? 'true' : 'false'}
         onSubmit={async (event) => {
           event.preventDefault();
+          if (charge && !dirty) {
+            edit.setError('Change a detail before saving.');
+            return;
+          }
           const ok = await edit.run(() =>
             postJson(`/api/companies/${companyId}/charges`, {
               action: charge ? 'update' : 'record',
@@ -164,75 +185,54 @@ function ChargeEdit({
           }
         }}
       >
+        <SaveError error={edit.error} />
         {discharge ? null : (
           <>
-            <label>
-              Registered number
+            <Field label="Registered number">
               <input
                 required
                 maxLength={100}
                 value={form.registeredNumber}
                 onChange={set('registeredNumber')}
               />
-            </label>
-            <label>
-              Date of registration
+            </Field>
+            <Field label="Date of registration">
               <input
                 type="date"
                 required
                 value={form.registeredOn}
                 onChange={set('registeredOn')}
               />
-            </label>
-            <label>
-              Nature of charge
+            </Field>
+            <Field label="Nature of charge">
               <input required maxLength={500} value={form.nature} onChange={set('nature')} />
-            </label>
-            <label>
-              Chargee
+            </Field>
+            <Field label="Chargee">
               <input required maxLength={255} value={form.chargee} onChange={set('chargee')} />
-            </label>
-            <label>
-              Amount secured (MYR)
+            </Field>
+            <Field label="Amount secured (MYR)">
               <input required inputMode="decimal" value={form.amount} onChange={set('amount')} />
-            </label>
+            </Field>
           </>
         )}
-        <label>
-          {discharge ? 'Date discharged' : 'Date discharged (optional)'}
+        <Field label={discharge ? 'Date discharged' : 'Date discharged (optional)'}>
           <input
             type="date"
             required={discharge}
             value={form.dischargedOn}
             onChange={set('dischargedOn')}
           />
-        </label>
+        </Field>
         {discharge ? null : (
-          <label>
-            Note (optional)
+          <Field label="Note (optional)">
             <input maxLength={2000} value={form.note} onChange={set('note')} />
-          </label>
+          </Field>
         )}
         {charge ? (
-          <label>
-            Reason
+          <Field label="Reason">
             <input required value={reason} onChange={(e) => setReason(e.target.value)} />
-          </label>
+          </Field>
         ) : null}
-        <ActionFeedback error={edit.error} status={edit.status} conflict={edit.conflict} />
-        <div className="actions">
-          <button className="primary" disabled={edit.pending || !dirty}>
-            {discharge ? 'Record discharge' : 'Save charge'}
-          </button>
-          <button
-            type="button"
-            onClick={async () => {
-              if (await canLeaveEditing()) onClose();
-            }}
-          >
-            Cancel
-          </button>
-        </div>
       </form>
     </Drawer>
   );

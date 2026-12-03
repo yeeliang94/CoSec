@@ -189,15 +189,29 @@ export async function stageGenerated(
   return doc;
 }
 
-/** Commits staged document metadata and its audit in the caller's transaction; no file I/O. */
-export async function recordGenerated(actor: Actor, doc: Document, tx: Transaction) {
+/**
+ * Commits staged document metadata and its audit in the caller's transaction; no file I/O.
+ * `uploaded` marks a file the person supplied (an annual return's blank workbook); anything else
+ * the app made, and its audit row says so (`generated`), so the log reads "Document generated".
+ */
+export async function recordGenerated(
+  actor: Actor,
+  doc: Document,
+  tx: Transaction,
+  origin: 'generated' | 'uploaded' = 'generated',
+) {
   await tx.insert(schema.documents).values({ id: doc.id, companyId: doc.companyId, data: doc });
   await audit(
     actor,
     doc.companyId,
     'document.stored',
     doc.id,
-    { sha256: doc.sha256, size: doc.size, generationId: doc.generationId },
+    {
+      sha256: doc.sha256,
+      size: doc.size,
+      generationId: doc.generationId,
+      ...(origin === 'generated' ? { generated: true } : {}),
+    },
     tx,
   );
 }

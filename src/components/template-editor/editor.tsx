@@ -13,6 +13,7 @@ import type {
   SignerRole,
 } from '@/domain/resolution/model';
 import { fromTiptap, toTiptap, type ConvertIssue, type ConvertMode } from './convert';
+import { Dropdown } from '@/components/ui';
 import {
   CheckboxChip,
   ChoiceTextChip,
@@ -268,7 +269,19 @@ export function TemplateEditor({
         if (!editor) return;
         // Focus synchronously so typing continues in the canvas, not on the clicked button.
         editor.view.focus();
-        editor.chain().insertContent({ type: 'field', attrs: { fieldId, property } }).run();
+        const field = { type: 'field', attrs: { fieldId, property } };
+        const { selection } = editor.state;
+        // A selected part (a wording slot, a signature block, another field) is never replaced:
+        // the field goes in just after it, in a paragraph of its own after a block.
+        if (selection instanceof NodeSelection) {
+          const block = selection.node.isBlock;
+          editor
+            .chain()
+            .insertContentAt(selection.to, block ? { type: 'paragraph', content: [field] } : field)
+            .run();
+          return;
+        }
+        editor.chain().insertContent(field).run();
       },
       updateNode,
       setChipKind,
@@ -364,6 +377,18 @@ export function TemplateEditor({
   );
 }
 
+const TEXT_STYLES = [
+  { value: 'p', label: 'Paragraph' },
+  { value: '1', label: 'Heading 1' },
+  { value: '2', label: 'Heading 2' },
+  { value: '3', label: 'Heading 3' },
+];
+const TABLE_LINES = [
+  { value: 'grid', label: 'All lines' },
+  { value: 'outer', label: 'Outer box' },
+  { value: 'none', label: 'No lines' },
+];
+
 function Toolbar({
   editor,
   mode,
@@ -416,23 +441,18 @@ function Toolbar({
   };
   return (
     <div className="editor-toolbar template-toolbar" role="group" aria-label="Template formatting">
-      <select
+      <Dropdown
         aria-label="Text style"
+        options={TEXT_STYLES}
         value={style}
-        onChange={(event) => {
-          const value = event.target.value;
+        onChange={(value) => {
           if (value === 'p') chain().setParagraph().run();
           else
             chain()
               .setHeading({ level: Number(value) as 1 | 2 | 3 })
               .run();
         }}
-      >
-        <option value="p">Paragraph</option>
-        <option value="1">Heading 1</option>
-        <option value="2">Heading 2</option>
-        <option value="3">Heading 3</option>
-      </select>
+      />
       <span className="toolbar-group">
         {button('Bold', 'B', () => chain().toggleBold().run(), editor.isActive('bold'))}
         {button('Italic', 'I', () => chain().toggleItalic().run(), editor.isActive('italic'))}
@@ -489,18 +509,12 @@ function Toolbar({
             {button('Add column', '+ Column', () => chain().addColumnAfter().run())}
             {button('Remove column', '− Column', () => chain().deleteColumn().run())}
             {button('Header row', 'Header row', () => chain().toggleHeaderRow().run())}
-            <select
+            <Dropdown
               aria-label="Table lines"
-              title="Table lines"
+              options={TABLE_LINES}
               value={String(editor.getAttributes('table').border || 'grid')}
-              onChange={(event) =>
-                chain().updateAttributes('table', { border: event.target.value }).run()
-              }
-            >
-              <option value="grid">All lines</option>
-              <option value="outer">Outer box</option>
-              <option value="none">No lines</option>
-            </select>
+              onChange={(border) => chain().updateAttributes('table', { border }).run()}
+            />
             {button('Remove table', 'Remove table', () => chain().deleteTable().run())}
           </>
         ) : (

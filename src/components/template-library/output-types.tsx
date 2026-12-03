@@ -2,19 +2,27 @@
 import { useState } from 'react';
 import { type OutputType, type ResolutionBody } from '@/domain/resolution/model';
 import { newRequestId, postJson } from '@/components/resolution/api';
-import { ActionFeedback, useAction } from '@/components/resolution/use-action';
+import { useAction } from '@/components/resolution/use-action';
 import { slugId } from '@/components/template-editor/fields';
-import { Drawer } from '@/components/resolution/drawer';
 import { canLeaveEditing } from '@/components/edit-guard';
-import { Empty, Icon } from '@/components/workspace';
-import { RowMenu } from '@/components/menu';
-import { NoMatches } from './versions';
+import { Drawer, Dropdown, Empty, Field, ListFilter, RowMenu } from '@/components/ui';
+import { ListFeedback, NoMatches } from './versions';
+import { matchesSearch, needsFilter, validateNewDocumentType } from './library-logic';
 
 const BODY_LABELS: Record<ResolutionBody, string> = {
   directors: 'Directors',
   members: 'Members',
   individual: 'One person',
 };
+const BODY_OPTIONS = (Object.keys(BODY_LABELS) as ResolutionBody[]).map((value) => ({
+  value,
+  label: BODY_LABELS[value],
+}));
+const STATE_OPTIONS = [
+  { value: '', label: 'All states' },
+  { value: 'active', label: 'Active' },
+  { value: 'inactive', label: 'Inactive' },
+];
 
 export function OutputTypes({
   types,
@@ -30,11 +38,12 @@ export function OutputTypes({
   const action = useAction();
   const [query, setQuery] = useState('');
   const [state, setState] = useState('');
-  const term = query.trim().toLowerCase();
+  // Search and the state filter only earn their place on a long list (DESIGN.md Grouping 4).
+  const filterable = needsFilter(types.length);
+  const term = filterable ? query.trim().toLowerCase() : '';
+  const wanted = filterable ? state : '';
   const rows = types.filter(
-    (type) =>
-      (!state || (state === 'active') === type.active) &&
-      (!term || type.name.toLowerCase().includes(term)),
+    (type) => (!wanted || (wanted === 'active') === type.active) && matchesSearch(term, type.name),
   );
   const filtered = Boolean(query || state);
   const clearFilters = () => {
@@ -42,85 +51,66 @@ export function OutputTypes({
     setState('');
   };
   return (
-    <section aria-labelledby="output-types">
+    <section className="tl" aria-labelledby="output-types">
       <h2 id="output-types" className="sr-only">
         Document types
       </h2>
-      <div className="toolbar tl-toolbar">
-        <label className="search">
-          <span className="sr-only">Search document types</span>
-          <Icon kind="search" />
-          <input
-            type="search"
-            placeholder="Search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
-        <label>
-          <span className="sr-only">State</span>
-          <select value={state} onChange={(event) => setState(event.target.value)}>
-            <option value="">All states</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-          </select>
-        </label>
-        {filtered && rows.length ? (
-          <button type="button" className="quiet" onClick={clearFilters}>
-            Clear filters
-          </button>
-        ) : null}
-      </div>
-      {!creating ? <ActionFeedback error={action.error} status={action.status} /> : null}
+      {!creating ? <ListFeedback error={action.error} status={action.status} /> : null}
+      {filterable ? (
+        <ListFilter
+          search={query}
+          onSearch={setQuery}
+          placeholder="Search document types"
+          filter={{ label: 'State', value: state, onChange: setState, options: STATE_OPTIONS }}
+        />
+      ) : null}
       {rows.length ? (
-        <div className="table-wrap">
-          <table className="library-table tl-table">
-            <caption className="sr-only">Document types</caption>
-            <thead>
-              <tr>
-                <th>Document type</th>
-                <th>Body</th>
-                <th>State</th>
-                <th className="tl-actions">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((type) => (
-                <tr key={type.id}>
-                  <td title={type.name}>{type.name}</td>
-                  <td>{BODY_LABELS[type.body]}</td>
-                  <td>{type.active ? 'Active' : 'Inactive'}</td>
-                  <td className="tl-actions">
-                    <RowMenu
-                      name={type.name}
-                      disabled={action.pending}
-                      items={[
-                        {
-                          label: type.active ? 'Deactivate' : 'Activate',
-                          onSelect: async () => {
-                            const ok = await action.run(
-                              () =>
-                                postJson('/api/output-types', {
-                                  action: 'update',
-                                  requestId: newRequestId(),
-                                  id: type.id,
-                                  active: !type.active,
-                                }),
-                              `${type.name} ${type.active ? 'deactivated' : 'activated'}`,
-                            );
-                            if (ok) await reload();
-                          },
+        <table className="t tl-table">
+          <caption className="sr-only">Document types</caption>
+          <thead>
+            <tr>
+              <th>Document type</th>
+              <th>Body</th>
+              <th>State</th>
+              <th className="ctl">
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((type) => (
+              <tr key={type.id}>
+                <td className="name">{type.name}</td>
+                <td>{BODY_LABELS[type.body]}</td>
+                <td>{type.active ? 'Active' : 'Inactive'}</td>
+                <td className="ctl">
+                  <RowMenu
+                    name={type.name}
+                    disabled={action.pending}
+                    items={[
+                      {
+                        label: type.active ? 'Deactivate' : 'Activate',
+                        onSelect: async () => {
+                          const ok = await action.run(
+                            () =>
+                              postJson('/api/output-types', {
+                                action: 'update',
+                                requestId: newRequestId(),
+                                id: type.id,
+                                active: !type.active,
+                              }),
+                            `${type.name} ${type.active ? 'deactivated' : 'activated'}`,
+                          );
+                          if (ok) await reload();
                         },
-                      ]}
-                    />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                      },
+                    ]}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       ) : filtered ? (
         <NoMatches onClear={clearFilters} />
       ) : (
@@ -142,6 +132,8 @@ export function OutputTypes({
   );
 }
 
+const NEW_TYPE_FORM = 'new-document-type';
+
 /** The draft and creation feedback live only as long as the drawer is open. */
 function CreateOutputType({
   types,
@@ -157,13 +149,39 @@ function CreateOutputType({
   const action = useAction();
   const [name, setName] = useState('');
   const [body, setBody] = useState<ResolutionBody>('directors');
+  // The error shows once Add document type has been pressed, then follows each change.
+  const [tried, setTried] = useState(false);
+  const errors = tried ? validateNewDocumentType({ name }) : {};
+  const close = async () => {
+    if (await canLeaveEditing()) onClose();
+  };
   return (
-    <Drawer title="New document type" onClose={onClose}>
+    <Drawer
+      title="New document type"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" onClick={() => void close()}>
+            Cancel
+          </button>
+          <button type="submit" className="primary" form={NEW_TYPE_FORM} disabled={action.pending}>
+            {action.pending ? 'Adding…' : 'Add document type'}
+          </button>
+        </>
+      }
+    >
       <form
-        className="form-grid"
+        id={NEW_TYPE_FORM}
+        className="form"
+        noValidate
         data-dirty={name || body !== 'directors' ? 'true' : 'false'}
         onSubmit={async (event) => {
           event.preventDefault();
+          setTried(true);
+          if (validateNewDocumentType({ name }).name) {
+            document.getElementById(`${NEW_TYPE_FORM}-name`)?.focus();
+            return;
+          }
           const ok = await action.run(
             () =>
               postJson('/api/output-types', {
@@ -185,34 +203,23 @@ function CreateOutputType({
           }
         }}
       >
-        <label>
-          Name
-          <input required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <label>
-          Body
-          <select value={body} onChange={(e) => setBody(e.target.value as typeof body)}>
-            <option value="directors">Directors</option>
-            <option value="members">Members</option>
-            <option value="individual">One person</option>
-          </select>
-        </label>
-        <div className="full">
-          <ActionFeedback error={action.error} status={action.status} />
-        </div>
-        <div className="actions">
-          <button className="primary" disabled={action.pending}>
-            Add document type
-          </button>
-          <button
-            type="button"
-            onClick={async () => {
-              if (await canLeaveEditing()) onClose();
-            }}
-          >
-            Cancel
-          </button>
-        </div>
+        <ListFeedback error={action.error} status="" />
+        <Field label="Name" error={errors.name}>
+          <input
+            id={`${NEW_TYPE_FORM}-name`}
+            maxLength={120}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </Field>
+        <Field label="Body">
+          <Dropdown
+            name="body"
+            options={BODY_OPTIONS}
+            value={body}
+            onChange={(next) => setBody(next as ResolutionBody)}
+          />
+        </Field>
       </form>
     </Drawer>
   );

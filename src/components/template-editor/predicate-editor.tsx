@@ -1,5 +1,6 @@
 'use client';
 import type { FieldDefinition, Predicate } from '@/domain/resolution/model';
+import { Dropdown, Field, Message } from '@/components/ui';
 
 type Simple = Exclude<Predicate, { op: 'and' | 'or' }>;
 const OPS: { value: Simple['op']; label: string; types?: string[] }[] = [
@@ -22,6 +23,11 @@ function defaultRule(fields: FieldDefinition[]): Simple {
     ? { op, fieldId: field?.id || '', value: field?.options?.[0]?.id || '' }
     : { op, fieldId: field?.id || '' };
 }
+
+const JOINS = [
+  { value: 'and', label: 'All rules match' },
+  { value: 'or', label: 'Any rule matches' },
+];
 
 /** Editable rule for a condition block: one rule, or several joined by all/any. */
 export function PredicateEditor({
@@ -49,25 +55,30 @@ export function PredicateEditor({
     emit(rules.map((item, i) => (i === index ? rule : item)));
   const nested =
     value && (value.op === 'and' || value.op === 'or') && value.all.length !== rules.length;
-  if (!fields.length) return <p>Create a field to set a condition.</p>;
+  if (!fields.length) return <Message>Create a field to set a condition</Message>;
+  const setField = (index: number, rule: Simple, fieldId: string) => {
+    const nextField = fields.find((item) => item.id === fieldId);
+    const op = opsFor(nextField).some((item) => item.value === rule.op)
+      ? rule.op
+      : opsFor(nextField)[0].value;
+    update(
+      index,
+      op === 'equals' || op === 'notEquals' || op === 'includes'
+        ? { op, fieldId, value: nextField?.options?.[0]?.id || '' }
+        : { op, fieldId },
+    );
+  };
   return (
-    <div className="predicate-editor">
-      {nested ? (
-        <p className="warning">
-          This rule has nested groups that cannot be edited here. Changing it replaces the groups.
-        </p>
-      ) : null}
+    <div className="predicate-editor form">
+      {nested ? <Message>Saving replaces the nested rule groups</Message> : null}
       {rules.length > 1 ? (
-        <label>
-          Include when
-          <select
+        <Field label="Include when">
+          <Dropdown
+            options={JOINS}
             value={join}
-            onChange={(event) => emit(rules, event.target.value as 'and' | 'or')}
-          >
-            <option value="and">All rules match</option>
-            <option value="or">Any rule matches</option>
-          </select>
-        </label>
+            onChange={(next) => emit(rules, next as 'and' | 'or')}
+          />
+        </Field>
       ) : null}
       {rules.map((rule, index) => {
         const field = fields.find((item) => item.id === rule.fieldId);
@@ -76,45 +87,24 @@ export function PredicateEditor({
           rule.op === 'equals' || rule.op === 'notEquals' || rule.op === 'includes';
         const prefix = `${idPrefix}-rule-${index}`;
         return (
-          <fieldset key={index} className="predicate-rule">
+          <fieldset key={index} className="predicate-rule form">
             <legend className={rules.length === 1 ? 'sr-only' : undefined}>Rule {index + 1}</legend>
-            <label htmlFor={prefix + '-field'}>
-              Field
-              <select
+            <Field label="Field">
+              <Dropdown
                 id={prefix + '-field'}
+                placeholder="Choose a field"
+                options={fields.map((item) => ({ value: item.id, label: item.label }))}
                 value={rule.fieldId}
-                onChange={(event) => {
-                  const nextField = fields.find((item) => item.id === event.target.value);
-                  const op = opsFor(nextField).some((item) => item.value === rule.op)
-                    ? rule.op
-                    : opsFor(nextField)[0].value;
-                  update(
-                    index,
-                    op === 'equals' || op === 'notEquals' || op === 'includes'
-                      ? {
-                          op,
-                          fieldId: event.target.value,
-                          value: nextField?.options?.[0]?.id || '',
-                        }
-                      : { op, fieldId: event.target.value },
-                  );
-                }}
-              >
-                <option value="">Choose a field…</option>
-                {fields.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label htmlFor={prefix + '-op'}>
-              Test
-              <select
+                onChange={(fieldId) => setField(index, rule, fieldId)}
+              />
+            </Field>
+            <Field label="Test">
+              <Dropdown
                 id={prefix + '-op'}
+                options={ops.map((op) => ({ value: op.value, label: op.label }))}
                 value={rule.op}
-                onChange={(event) => {
-                  const op = event.target.value as Simple['op'];
+                onChange={(next) => {
+                  const op = next as Simple['op'];
                   update(
                     index,
                     op === 'equals' || op === 'notEquals' || op === 'includes'
@@ -126,31 +116,20 @@ export function PredicateEditor({
                       : { op, fieldId: rule.fieldId },
                   );
                 }}
-              >
-                {ops.map((op) => (
-                  <option key={op.value} value={op.value}>
-                    {op.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+              />
+            </Field>
             {needsValue ? (
-              <label htmlFor={prefix + '-value'}>
-                Value
+              <Field label="Value">
                 {field?.options?.length ? (
-                  <select
+                  <Dropdown
                     id={prefix + '-value'}
+                    options={field.options.map((option) => ({
+                      value: option.id,
+                      label: option.label,
+                    }))}
                     value={'value' in rule ? rule.value : ''}
-                    onChange={(event) =>
-                      update(index, { ...rule, value: event.target.value } as Simple)
-                    }
-                  >
-                    {field.options.map((option) => (
-                      <option key={option.id} value={option.id}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(value) => update(index, { ...rule, value } as Simple)}
+                  />
                 ) : (
                   <input
                     id={prefix + '-value'}
@@ -160,23 +139,23 @@ export function PredicateEditor({
                     }
                   />
                 )}
-              </label>
+              </Field>
             ) : null}
             {rules.length > 1 ? (
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => emit(rules.filter((_, i) => i !== index))}
-              >
-                Remove rule {index + 1}
-              </button>
+              <div className="btnrow">
+                <button type="button" onClick={() => emit(rules.filter((_, i) => i !== index))}>
+                  Remove rule {index + 1}
+                </button>
+              </div>
             ) : null}
           </fieldset>
         );
       })}
-      <button type="button" onClick={() => emit([...rules, defaultRule(fields)])}>
-        {rules.length ? 'Add another rule' : 'Set rule'}
-      </button>
+      <div className="btnrow">
+        <button type="button" onClick={() => emit([...rules, defaultRule(fields)])}>
+          {rules.length ? 'Add another rule' : 'Set rule'}
+        </button>
+      </div>
     </div>
   );
 }

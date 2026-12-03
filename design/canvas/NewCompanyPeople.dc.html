@@ -33,7 +33,15 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px !important;bac
 </ol>
 <div style="flex: 1 1 auto; overflow: auto; padding: 24px 32px; display: flex; flex-direction: column; gap: 24px">
 <fieldset style="border: 0; margin: 0; padding: 0 0 16px; border-bottom: 1px solid #e7eaed; display: flex; flex-direction: column; gap: 16px">
-<div><label for="p1">Person</label><div style="display: flex; gap: 8px"><input id="p1" placeholder="Type a name" value="Siti Noor binti Ahmad"><button type="button" style="height: 40px; padding: 0 14px; border: 1px solid #cbd1d6; border-radius: 4px; background: #ffffff; font: inherit; white-space: nowrap">Use person</button></div></div>
+<div><label for="p1">Name</label><button type="button" id="p1" style="display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 36px; box-sizing: border-box; padding: 0 16px; border: 1px solid #8a949c; border-radius: 4px; background: #ffffff; font: inherit; color: #252b32; text-align: left"><span>Siti Noor binti Ahmad</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#606972" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+<div><label for="r0">Role</label><select id="r0"><option>Director</option><option>Member (shareholder)</option><option>Secretary</option><option>Manager</option><option>Auditor</option><option>Other</option></select></div>
+<div><label for="f0">From</label><input id="f0" placeholder="dd/mm/yyyy"></div>
+</div>
+<button type="button" style="align-self: flex-start; border: 0; background: transparent; padding: 0; font: inherit; font-size: 13px; color: #606972">Remove</button>
+</fieldset>
+<fieldset style="border: 0; margin: 0; padding: 0 0 16px; border-bottom: 1px solid #e7eaed; display: flex; flex-direction: column; gap: 16px">
+<div><label for="p2">Name</label><button type="button" id="p2" style="display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 36px; box-sizing: border-box; padding: 0 16px; border: 1px solid #8a949c; border-radius: 4px; background: #ffffff; font: inherit; color: #252b32; text-align: left"><span style="color: #606972">Choose or add a person</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#606972" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button></div>
 <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
 <div><label for="r1">Role</label><select id="r1"><option>Director</option><option>Member (shareholder)</option><option>Secretary</option><option>Manager</option><option>Auditor</option><option>Other</option></select></div>
 <div><label for="f1">From</label><input id="f1" placeholder="dd/mm/yyyy"></div>

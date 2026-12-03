@@ -338,7 +338,7 @@ function BlockHeader({
       <span>{title}</span>
       <button
         type="button"
-        className="text-button"
+        className="link"
         onClick={() => {
           const pos = getPos();
           if (typeof pos === 'number') onEdit(pos);

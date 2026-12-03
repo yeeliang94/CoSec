@@ -59,7 +59,7 @@ export function findFieldUsages(
       const count = countInBlock(node, fieldId);
       if (count)
         usages.push({
-          place: `${wording.name}, block ${index + 1}${count > 1 ? ` (${count} times)` : ''}`,
+          place: `${wording.name}, paragraph ${index + 1}${count > 1 ? ` (${count} times)` : ''}`,
           wording: wording.key,
           blockIndex: index,
         });
@@ -215,7 +215,7 @@ export const RECORD_CONTEXTS: { value: RecordContext; label: string }[] = [
   { value: 'currentMembers', label: 'Current members' },
   { value: 'companyPeople', label: 'People linked to the company' },
   { value: 'companySecretaries', label: 'Company secretaries' },
-  { value: 'proposedPerson', label: 'Any person (for a proposed appointee)' },
+  { value: 'proposedPerson', label: 'Anyone not yet a director (for a proposed director)' },
 ];
 export const isRecord = (type: ValueType) => type === 'recordReference' || type === 'recordList';
 

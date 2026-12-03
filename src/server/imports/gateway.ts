@@ -12,14 +12,34 @@ export type GatewayConfig = ImportSettings & { apiKey: string };
 export function importSettingsOf(settings: Settings): ImportSettings {
   return { ...defaultImportSettings, ...(settings.importSettings ?? {}) };
 }
+/**
+ * What bulk import still needs before it can run, in the order a person sets it up. The model
+ * name is asked for only once a gateway is set: Settings will not save a gateway without one.
+ */
+export function missingSetup(
+  settings: ImportSettings,
+  key: string | undefined = process.env.OPENAI_API_KEY,
+): string[] {
+  const missing: string[] = [];
+  if (!settings.gatewayUrl) missing.push('Gateway address');
+  else if (!settings.model) missing.push('Model name');
+  if (!key) missing.push('API key');
+  return missing;
+}
+/** "Gateway address and API key not set": every missing item in one short line. */
+export function setupSentence(missing: string[]): string {
+  const [first, ...rest] = missing.map((item, i) =>
+    i === 0 || item.startsWith('API') ? item : item[0].toLowerCase() + item.slice(1),
+  );
+  const items = rest.length
+    ? `${[first, ...rest.slice(0, -1)].join(', ')} and ${rest.at(-1)}`
+    : first;
+  return `${items} not set`;
+}
 /** Why bulk import is off, or null when it can run. */
 export function gatewayProblem(settings: ImportSettings): string | null {
-  if (!settings.gatewayUrl)
-    return 'Bulk import is off. Set the gateway address on the Settings page.';
-  if (!settings.model) return 'Set the model name on the Settings page.';
-  if (!process.env.OPENAI_API_KEY)
-    return 'The gateway key is missing. Add OPENAI_API_KEY to the .env file and restart.';
-  return null;
+  const missing = missingSetup(settings);
+  return missing.length ? setupSentence(missing) : null;
 }
 export function gatewayConfig(settings: Settings): GatewayConfig | null {
   const values = importSettingsOf(settings);

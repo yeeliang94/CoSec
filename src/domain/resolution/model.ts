@@ -92,7 +92,7 @@ export type ValueType =
 export type RecordProperty = (typeof RECORD_PROPERTIES)[number];
 /**
  * People a record selector may offer. All are scoped to the case's company and an as-at date;
- * `proposedPerson` allows any person the actor may see (for a new appointee).
+ * `proposedPerson` offers people the actor may see who are not yet directors (for a proposed director).
  */
 export type RecordContext =
   'currentDirectors' | 'currentMembers' | 'companyPeople' | 'companySecretaries' | 'proposedPerson';
@@ -560,6 +560,13 @@ export type ResolutionCase = {
   };
   signers: SignerSelection;
   decision: DecisionRecord;
+  /** Register confirmation, kept apart from the signed resolution's answers. */
+  registerUpdate?: {
+    kind: 'appointment' | 'resignation';
+    personId: string;
+    sourceDate: string | null;
+    date: string;
+  };
   /** Absent while the preparer is still drafting. */
   review?: CaseReview | null;
   /** Generated document families; `assemblyId` is the document of the set the family belongs to. */
@@ -583,6 +590,8 @@ export type PersonSnapshot = {
   particulars?: Partial<Record<TemplateParticular, string>>;
   /** Other directorships, one per line, for printing. */
   otherDirectorships?: string;
+  /** The People record's email, which tells apart two people with the same name. */
+  email?: string;
 };
 export type ResolutionContext = {
   /** Historical generation snapshots only. Live resolutions never load retired jobs. */

@@ -44,24 +44,23 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px !important;bac
 
 <div style="flex: 1 1 0; min-height: 0; display: flex">
 <aside aria-label="Fields" style="width: 260px; flex: none; padding: 20px; border-right: 1px solid #e0e3e6; overflow: auto">
-<h2 style="margin: 0 0 10px; font-size: 15px; font-weight: 600">Fields</h2>
+<h2 style="margin: 0 0 10px; font-size: 16px; font-weight: 600">Fields</h2>
 <a href="WordingNewField.dc.html" class="disc">New field<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></a>
-<input type="search" aria-label="Find a field" placeholder="Find a field" style="width: 100%; height: 35px; margin-top: 12px; box-sizing: border-box; padding: 0 10px; border: 1px solid #b9c2c9; border-radius: 4px; font: inherit">
 <div style="margin-top: 8px">
-<div class="fl"><span>Proposed director</span><button type="button" class="disc">Insert</button></div>
-<div class="fl"><span>Proposed director name</span><button type="button" class="disc">Insert</button></div>
-<div class="fl"><a href="WordingFieldEditor.dc.html" style="color: inherit">Appointment date</a><button type="button" class="disc">Insert</button></div>
+<div class="fl"><span>Proposed director</span><button type="button" aria-label="Insert" style="display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 4px; background: transparent; color: #606972"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button></div>
+<div class="fl"><span>Proposed director name</span><button type="button" aria-label="Insert" style="display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 4px; background: transparent; color: #606972"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button></div>
+<div class="fl"><a href="WordingFieldEditor.dc.html" style="color: inherit">Appointment date</a><button type="button" aria-label="Insert" style="display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 4px; background: transparent; color: #606972"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button></div>
 </div>
 <button type="button" class="disc" style="margin-top: 14px">Shared fields<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
 <section aria-label="Condition" style="margin-top: 24px; padding-top: 4px">
 <h3 style="margin: 0 0 14px; font-size: 14px; font-weight: 600">Condition</h3>
 <fieldset style="border: 0; margin: 0; padding: 0">
 <legend style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Rule 1</legend>
-<div class="fd"><label for="cf">Field</label><select id="cf" style="width: 100%"><option>Choose a field…</option><option selected>Proposed director</option><option>Proposed director name</option><option>Appointment date</option></select></div>
+<div class="fd"><label for="cf">Field</label><select id="cf" style="width: 100%"><option>Choose a field</option><option selected>Proposed director</option><option>Proposed director name</option><option>Appointment date</option></select></div>
 <div class="fd"><label for="co">Test</label><select id="co" style="width: 100%"><option>has a value</option><option>is empty</option></select></div>
 </fieldset>
 <button type="button" class="sec">Add another rule</button>
-<button type="button" class="disc" style="display: flex; margin-top: 16px">Remove condition and keep its text</button>
+<button type="button" class="disc" style="display: flex; margin-top: 16px">Remove condition, keep text</button>
 </section>
 </aside>
 <section aria-label="Wording" style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; border-right: 1px solid #e0e3e6">

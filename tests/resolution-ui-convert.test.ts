@@ -278,14 +278,14 @@ describe('template fields', () => {
     const wordings = [{ key: 'directors_written', name: "Directors' written", blocks: clause }];
     const fee = findFieldUsages('fee', wordings, fields);
     expect(fee.map((usage) => usage.place)).toEqual([
-      "Directors' written, block 3",
-      "Directors' written, block 4",
+      "Directors' written, paragraph 3",
+      "Directors' written, paragraph 4",
       'Calculated field "Total"',
     ]);
     const directors = findFieldUsages('directors', wordings, fields).map((usage) => usage.place);
     expect(directors).toEqual([
-      "Directors' written, block 4",
-      "Directors' written, block 6 (2 times)",
+      "Directors' written, paragraph 4",
+      "Directors' written, paragraph 6 (2 times)",
       'Per-person question "Fee"',
     ]);
     expect(findFieldUsages('basis', wordings, fields)[0].blockIndex).toBe(4);
@@ -362,7 +362,7 @@ describe('director form nodes in the editor', () => {
   it('counts option text and tick boxes as uses of their field', () => {
     const wordings = [{ key: 'w', name: 'Wording', blocks: forms }];
     expect(findFieldUsages('standing', wordings, []).map((u) => u.place)).toEqual([
-      'Wording, block 1',
+      'Wording, paragraph 1',
     ]);
     expect(findFieldUsages('section_one', wordings, [])).toHaveLength(1);
     expect([...referencedFieldIds(forms)].sort()).toEqual(['role', 'section_one', 'standing']);

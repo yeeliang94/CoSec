@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import {
   CLAUSE_CATEGORIES,
   type BlockNode,
@@ -9,7 +8,8 @@ import {
   type FieldDefinition,
   type UsageContext,
 } from '@/domain/resolution/model';
-import { Icon, useWorkspace } from '@/components/workspace';
+import { useDocumentTitle, useWorkspace } from '@/components/workspace';
+import { BackLink, Dropdown, Field, Pair, LoadLine, RecordUnavailable } from '@/components/ui';
 import {
   TemplateEditor,
   type SelectionContext,
@@ -24,6 +24,7 @@ import {
   AutosaveStatus,
   DiffSummary,
   IssueList,
+  useSubmitIssues,
   NoPreview,
   PanePanel,
   PaneTabs,
@@ -34,7 +35,6 @@ import {
   useTemplateVersion,
   versionStatusText,
 } from './template-page';
-import { LoadState } from './use-load';
 import { ActionFeedback, useAction } from './use-action';
 import { confirmAction } from '@/components/edit-guard';
 
@@ -53,14 +53,13 @@ const SIDE_TABS: { key: SideTab; label: string }[] = [
 
 export function ClauseEditor({ id }: { id: string }) {
   const page = useTemplateVersion('clause', id);
+  if (!page.state && page.unavailable)
+    return <RecordUnavailable kind="template" listHref="/templates" listLabel="Templates" />;
   if (!page.state)
     return (
       <div className="tb-loading">
-        <Link href="/templates" className="back-link">
-          <Icon kind="back" />
-          Templates
-        </Link>
-        <LoadState
+        <BackLink href="/templates">Templates</BackLink>
+        <LoadLine
           loading={page.loading}
           error={page.error}
           reload={() => void page.reload()}
@@ -75,6 +74,7 @@ function ClauseWorkbench({ page }: { page: ReturnType<typeof useTemplateVersion<
   const { data } = useWorkspace();
   const state = page.state!;
   const { template, version, outputTypes } = state;
+  useDocumentTitle(template.name);
   const caps = data?.actor.capabilities ?? [];
   const canManage = caps.includes('manage_templates');
   const editable = canManage && (version.status === 'Draft' || version.status === 'Returned');
@@ -151,9 +151,11 @@ function ClauseWorkbench({ page }: { page: ReturnType<typeof useTemplateVersion<
       });
     },
   });
+  const submitIssues = useSubmitIssues(state.issues);
   const change = (patch: Partial<Draft>) => {
     setDraft((current) => ({ ...current, ...patch }));
     autosave.edited();
+    submitIssues.clear();
   };
   const reusable = useMemo(() => {
     const seen = new Set<string>();
@@ -170,7 +172,7 @@ function ClauseWorkbench({ page }: { page: ReturnType<typeof useTemplateVersion<
   function navigate(target: { wording?: string; block?: number; location: string }) {
     let wording = target.wording;
     if (!wording) {
-      const named = /wording "([^"]+)"/.exec(target.location)?.[1];
+      const named = /document type "([^"]+)"/.exec(target.location)?.[1];
       wording = typeList.find((t) => t.name === named || t.id === named)?.id;
     }
     if (wording && wording !== tab) setTab(wording);
@@ -206,10 +208,7 @@ function ClauseWorkbench({ page }: { page: ReturnType<typeof useTemplateVersion<
       <VersionLifecycle
         heading={
           <>
-            <Link href="/templates" className="back-link">
-              <Icon kind="back" />
-              Templates
-            </Link>
+            <BackLink href="/templates">Templates</BackLink>
             <h1>{template.name}</h1>
           </>
         }
@@ -238,12 +237,18 @@ function ClauseWorkbench({ page }: { page: ReturnType<typeof useTemplateVersion<
           />
         }
         onChanged={page.reload}
+        onIssues={submitIssues.onIssues}
         onNewVersion={(next) => {
           page.selectVersion(next);
         }}
       />
       <AutosaveNotice autosave={autosave} onReload={() => void page.reload()} />
-      <IssueList issues={state.issues} converter={converter} onNavigate={navigate} />
+      <IssueList
+        issues={submitIssues.issues}
+        openKey={submitIssues.openKey}
+        converter={converter}
+        onNavigate={navigate}
+      />
       <div className="tb-panes">
         <section className="tb-fields" aria-label="Fields">
           <FieldInspector
@@ -297,9 +302,7 @@ function ClauseWorkbench({ page }: { page: ReturnType<typeof useTemplateVersion<
                 }}
               >
                 {type.name}
-                {!draft.wordings[type.id]?.length ? (
-                  <span className="metadata">, no wording</span>
-                ) : null}
+                {!draft.wordings[type.id]?.length ? ', no wording' : ''}
               </button>
             ))}
           </div>
@@ -312,19 +315,15 @@ function ClauseWorkbench({ page }: { page: ReturnType<typeof useTemplateVersion<
             {!editable ? <ReadOnlyNote version={version} canManage={canManage} /> : null}
             {editable ? (
               <div className="wording-actions">
-                <label>
-                  <span className="sr-only">Copy wording from</span>
-                  <select value={copyFrom} onChange={(event) => setCopyFrom(event.target.value)}>
-                    <option value="">Copy wording from…</option>
-                    {typeList
-                      .filter((t) => t.id !== tab && draft.wordings[t.id]?.length)
-                      .map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name}
-                        </option>
-                      ))}
-                  </select>
-                </label>
+                <Dropdown
+                  aria-label="Copy wording from"
+                  placeholder="Copy wording from…"
+                  value={copyFrom}
+                  onChange={setCopyFrom}
+                  options={typeList
+                    .filter((t) => t.id !== tab && draft.wordings[t.id]?.length)
+                    .map((t) => ({ value: t.id, label: t.name }))}
+                />
                 <button
                   type="button"
                   disabled={!copyFrom}
@@ -490,7 +489,7 @@ function ClauseDetails({
     <div className="tb-settings">
       <section aria-label="Details">
         <form
-          className="form-grid"
+          className="form"
           data-dirty={metaDirty ? 'true' : 'false'}
           onSubmit={(event) => {
             event.preventDefault();
@@ -513,50 +512,46 @@ function ClauseDetails({
             );
           }}
         >
-          <fieldset className="plain-fieldset full form-grid" disabled={!canManage}>
-            <label className="full">
-              Name
+          <fieldset className="plain-fieldset form" disabled={!canManage}>
+            <Field label="Name">
               <input
                 required
                 maxLength={160}
                 value={meta.name}
                 onChange={(event) => setMeta({ ...meta, name: event.target.value })}
               />
-            </label>
-            <label>
-              Category
-              <select
-                value={meta.category}
-                onChange={(event) =>
-                  setMeta({ ...meta, category: event.target.value as ClauseCategory })
-                }
-              >
-                {CLAUSE_CATEGORIES.map((name) => (
-                  <option key={name}>{name}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Governing Act
+            </Field>
+            <Pair>
+              <Field label="Category">
+                <Dropdown
+                  disabled={!canManage}
+                  value={meta.category}
+                  onChange={(category) =>
+                    setMeta({ ...meta, category: category as ClauseCategory })
+                  }
+                  options={CLAUSE_CATEGORIES.map((name) => ({ value: name, label: name }))}
+                />
+              </Field>
+              <Field label="Display order">
+                <input
+                  type="number"
+                  min={0}
+                  value={meta.displayOrder}
+                  onChange={(event) => setMeta({ ...meta, displayOrder: event.target.value })}
+                />
+              </Field>
+            </Pair>
+            <Field label="Governing Act">
               <input
                 maxLength={160}
                 value={meta.governingAct}
                 onChange={(event) => setMeta({ ...meta, governingAct: event.target.value })}
               />
-            </label>
-            <label>
-              Display order
-              <input
-                type="number"
-                min={0}
-                value={meta.displayOrder}
-                onChange={(event) => setMeta({ ...meta, displayOrder: event.target.value })}
-              />
-            </label>
-            <fieldset className="full">
+            </Field>
+            <fieldset className="choices">
               <legend>Used for</legend>
               {USAGE_CONTEXTS.map((context) => (
-                <label className="inline" key={context.value}>
+                <label className="check" key={context.value}>
                   <input
                     type="checkbox"
                     checked={meta.usageContexts.includes(context.value)}
@@ -573,50 +568,47 @@ function ClauseDetails({
                 </label>
               ))}
             </fieldset>
-            <label className="full">
-              Description
+            <Field label="Description">
               <input
                 maxLength={1000}
                 value={meta.description}
                 onChange={(event) => setMeta({ ...meta, description: event.target.value })}
               />
-            </label>
+            </Field>
           </fieldset>
           {canManage ? (
-            <div className="full form-footer">
+            <>
               <ActionFeedback
                 error={action.error}
                 status={action.status}
                 conflict={action.conflict}
                 onReload={() => void page.reload()}
               />
-              <div className="actions">
+              <div className="btnrow">
                 <button disabled={action.pending || !metaDirty || !meta.usageContexts.length}>
                   Save details
                 </button>
               </div>
-            </div>
+            </>
           ) : null}
         </form>
       </section>
       <section id="version-source" aria-label="Version source">
-        <fieldset className="plain-fieldset form-grid" disabled={!editable}>
-          <label className="full">
-            Source or basis of wording{editable ? ' (required for review)' : ''}
+        <fieldset className="plain-fieldset form" disabled={!editable}>
+          <Field label={`Source or basis of wording${editable ? ' (required for review)' : ''}`}>
             <textarea
               maxLength={2000}
               value={draft.source}
               onChange={(event) => onDraft({ source: event.target.value })}
             />
-          </label>
-          <label>
-            Effective date{editable ? ' (required for review)' : ''}
+          </Field>
+          <Field label={`Effective date${editable ? ' (required for review)' : ''}`}>
             <input
               type="date"
               value={draft.effectiveDate || ''}
               onChange={(event) => onDraft({ effectiveDate: event.target.value || null })}
             />
-          </label>
+          </Field>
         </fieldset>
       </section>
     </div>

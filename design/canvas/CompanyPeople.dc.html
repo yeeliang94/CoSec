@@ -20,24 +20,25 @@ td{padding:16px 10px 16px 0;border-bottom:1px solid #e7eaed;white-space:nowrap;o
 <dc-import name="Sidebar" current="companies" hint-size="208px,900px"></dc-import>
 <main style="flex: 1 1 0; min-width: 0; padding: 30px 32px 50px; box-sizing: border-box">
 <dc-import name="CompanyHeader" tab="people" hint-size="100%,190px"></dc-import>
-<div style="display: flex; gap: 48px; margin-top: 28px">
-<section style="flex: 1 1 0; min-width: 0">
-<div style="display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 16px">
-<div><label for="ra" style="display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px">Record as at</label><input id="ra" value="17 Nov 2026" style="width: 160px; height: 35px; box-sizing: border-box; padding: 0 10px; border: 1px solid #b9c2c9; border-radius: 4px; font: inherit"></div>
-<a href="CompanyAddPerson.dc.html" style="display: inline-flex; align-items: center; height: 36px; padding: 0 14px; box-sizing: border-box; border: 1px solid #cbd1d6; border-radius: 4px; color: #252b32; text-decoration: none">Add person</a>
+<div style="margin-top: 24px">
+<section>
+<div style="display: flex; align-items: center; justify-content: space-between; min-height: 44px; border-bottom: 1px solid #e0e3e6">
+<label for="ra" style="display: flex; align-items: center; gap: 8px; margin: 0; color: #606972">Record as at<input id="ra" value="17 Nov 2026" style="width: auto; height: 44px; padding: 0; border: 0; background: none; font: inherit; color: #252b32"></label>
+<a href="CompanyAddPerson.dc.html" style="text-decoration: underline; text-decoration-color: #8a949c; text-underline-offset: 3px">Add person</a>
 </div>
-<table style="width: 100%; border-collapse: collapse">
-<thead><tr><th>Person</th><th>Role</th><th>From</th><th>Until</th><th style="padding-right: 0"></th></tr></thead>
+<table style="width: 100%; border-collapse: collapse; table-layout: fixed">
+<colgroup><col style="width: 50%"><col><col><col><col style="width: 52px"></colgroup>
+<thead><tr><th style="padding-top: 10px">Person</th><th style="padding-top: 10px">Role</th><th style="padding-top: 10px">From</th><th style="padding-top: 10px">Until</th><th style="padding-right: 0"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden">Actions</span></th></tr></thead>
 <tbody>
-<tr><td><a href="People.dc.html" style="font-weight: 600">Siti Noor binti Ahmad</a></td><td>Director</td><td>15 Oct 2020</td><td></td><td style="padding-right: 0; text-align: right"><button type="button" class="sm">End</button></td></tr>
-<tr><td><a href="People.dc.html" style="font-weight: 600">Lim Wei Jie</a></td><td>Director</td><td>15 Oct 2020</td><td></td><td style="padding-right: 0; text-align: right"><a href="CompanyEndRelationship.dc.html" class="sm" aria-label="End Director relationship for Lim Wei Jie" style="display: inline-flex; align-items: center; box-sizing: border-box; color: #252b32; text-decoration: none">End</a></td></tr>
-<tr><td><a href="People.dc.html" style="font-weight: 600">Tan Mei Ling</a></td><td>Secretary</td><td>15 Oct 2020</td><td></td><td style="padding-right: 0; text-align: right"><button type="button" class="sm">End</button></td></tr>
-<tr><td><a href="People.dc.html" style="font-weight: 600">Meranti Holdings Sdn. Bhd.</a></td><td>Member (shareholder)</td><td>15 Oct 2020</td><td></td><td style="padding-right: 0; text-align: right"><button type="button" class="sm">End</button></td></tr>
+<tr><td><a href="People.dc.html" style="font-weight: 600">Siti Noor binti Ahmad</a></td><td>Director</td><td>15 Oct 2020</td><td></td><td style="padding-right: 0; text-align: right"><span aria-label="More actions" style="color: #606972">⋯</span></td></tr>
+<tr><td><a href="People.dc.html" style="font-weight: 600">Lim Wei Jie</a></td><td>Director</td><td>15 Oct 2020</td><td></td><td style="padding-right: 0; text-align: right"><a href="CompanyEndRelationship.dc.html" aria-label="More actions for Lim Wei Jie as director" style="color: #606972">⋯</a></td></tr>
+<tr><td><a href="People.dc.html" style="font-weight: 600">Tan Mei Ling</a></td><td>Secretary</td><td>15 Oct 2020</td><td></td><td style="padding-right: 0; text-align: right"><span aria-label="More actions" style="color: #606972">⋯</span></td></tr>
+<tr><td><a href="People.dc.html" style="font-weight: 600">Meranti Holdings Sdn. Bhd.</a></td><td title="Member (shareholder)">Member (shareholder)</td><td>15 Oct 2020</td><td></td><td style="padding-right: 0; text-align: right"><span aria-label="More actions" style="color: #606972">⋯</span></td></tr>
+<tr><td><a href="People.dc.html" style="font-weight: 600">Ahmad Faiz bin Razak</a></td><td>Manager</td><td>1 Mar 2024</td><td></td><td style="padding-right: 0; text-align: right"><span aria-label="More actions" style="color: #606972">⋯</span></td></tr>
 </tbody>
 </table>
-<button type="button" style="margin-top: 20px; border: 0; background: transparent; padding: 0; font: inherit; font-size: 13px; font-weight: 500; color: #284b5c; display: inline-flex; align-items: center; gap: 4px">Former and future<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+<button type="button" style="margin-top: 16px; border: 0; background: transparent; padding: 0; font: inherit; color: #284b5c; display: inline-flex; align-items: center; gap: 4px">Former and future<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
 </section>
-<dc-import name="CompanyDetails" hint-size="320px,420px"></dc-import>
 </div>
 </main>
 </div>

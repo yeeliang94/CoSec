@@ -1,12 +1,16 @@
 'use client';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { SHARE_KINDS, type ShareClass } from '@/domain/ar1/shares';
 import { newRequestId, postJson } from '@/components/resolution/api';
-import { Drawer } from '@/components/resolution/drawer';
-import { ActionFeedback, useAction } from '@/components/resolution/use-action';
-import { canLeaveEditing } from '@/components/edit-guard';
+import { useAction } from '@/components/resolution/use-action';
+import { Drawer, Dropdown, Field, SectionHead, DrawerActions, SaveError } from '@/components/ui';
 
-/** Side panel that keeps the company's share classes and the section B column each falls in. */
+const KIND_OPTIONS = SHARE_KINDS.map((k) => ({
+  value: k,
+  label: k === 'Other' ? 'Other kinds of shares' : `${k} shares`,
+}));
+
+/** Drawer that keeps the company's share classes and the section B column each falls in. */
 export function ShareClassesEdit({
   companyId,
   classes,
@@ -21,6 +25,7 @@ export function ShareClassesEdit({
   onClose: () => void;
 }) {
   const edit = useAction();
+  const formId = useId();
   const [list, setList] = useState<ShareClass[]>(() =>
     classes.length
       ? structuredClone(classes)
@@ -28,10 +33,24 @@ export function ShareClassesEdit({
   );
   const [reason, setReason] = useState('');
   const dirty = JSON.stringify(list) !== JSON.stringify(classes) || Boolean(reason);
+  const change = (i: number, next: Partial<ShareClass>) =>
+    setList((l) => l.map((x, j) => (j === i ? { ...x, ...next } : x)));
   return (
-    <Drawer title="Share classes" onClose={onClose}>
+    <Drawer
+      title="Share classes"
+      onClose={onClose}
+      footer={
+        <DrawerActions
+          form={formId}
+          label="Save share classes"
+          pending={edit.pending}
+          onClose={onClose}
+        />
+      }
+    >
       <form
-        className="form-stack grouped-form"
+        id={formId}
+        className="company-form"
         data-dirty={dirty ? 'true' : 'false'}
         onSubmit={async (event) => {
           event.preventDefault();
@@ -50,75 +69,58 @@ export function ShareClassesEdit({
           }
         }}
       >
+        <SaveError error={edit.error} />
         {list.map((c, i) => (
-          <fieldset className="form-group" key={c.id || i}>
-            <legend>Class {i + 1}</legend>
-            <div className="form-stack">
-              <label>
-                Name
+          <section className="sec" key={c.id || i}>
+            <SectionHead
+              level={3}
+              title={`Class ${i + 1}`}
+              action={
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => setList((l) => l.filter((_, j) => j !== i))}
+                >
+                  Remove
+                </button>
+              }
+            />
+            <div className="form">
+              <Field label="Name">
                 <input
                   required
                   maxLength={100}
                   value={c.name}
-                  onChange={(e) =>
-                    setList((l) => l.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))
-                  }
+                  onChange={(e) => change(i, { name: e.target.value })}
                 />
-              </label>
-              <label>
-                Kind (section B column)
-                <select
+              </Field>
+              <Field label="Kind">
+                <Dropdown
                   value={c.kind}
-                  onChange={(e) =>
-                    setList((l) =>
-                      l.map((x, j) =>
-                        j === i ? { ...x, kind: e.target.value as ShareClass['kind'] } : x,
-                      ),
-                    )
-                  }
-                >
-                  {SHARE_KINDS.map((k) => (
-                    <option key={k} value={k}>
-                      {k === 'Other' ? 'Other kinds of shares' : `${k} shares`}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => setList((l) => l.filter((_, j) => j !== i))}
-              >
-                Remove class {i + 1}
-              </button>
+                  options={KIND_OPTIONS}
+                  onChange={(kind) => change(i, { kind: kind as ShareClass['kind'] })}
+                />
+              </Field>
             </div>
-          </fieldset>
+          </section>
         ))}
-        <button
-          type="button"
-          className="text-button section-link"
-          onClick={() => setList((l) => [...l, { id: '', name: '', kind: 'Ordinary' }])}
-        >
-          Add class
-        </button>
-        <label>
-          Reason
-          <input required value={reason} onChange={(e) => setReason(e.target.value)} />
-        </label>
-        <ActionFeedback error={edit.error} status={edit.status} conflict={edit.conflict} />
-        <div className="actions">
-          <button className="primary" disabled={edit.pending || !dirty}>
-            Save share classes
-          </button>
+        <p className="add-row">
           <button
             type="button"
-            onClick={async () => {
-              if (await canLeaveEditing()) onClose();
-            }}
+            className="link"
+            onClick={() => setList((l) => [...l, { id: '', name: '', kind: 'Ordinary' }])}
           >
-            Cancel
+            Add class
           </button>
-        </div>
+        </p>
+        <section className="sec">
+          <SectionHead level={3} title="Record the change" />
+          <div className="form">
+            <Field label="Reason">
+              <input required value={reason} onChange={(e) => setReason(e.target.value)} />
+            </Field>
+          </div>
+        </section>
       </form>
     </Drawer>
   );
