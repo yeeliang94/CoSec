@@ -13,6 +13,7 @@
     "db:migrate-members": "tsx scripts/migrate-members.ts",
     "db:upgrade-particulars": "tsx scripts/upgrade-particulars.ts",
     "db:seed": "tsx scripts/seed.ts",
+    "db:sync-accounts": "tsx scripts/sync-local-accounts.ts",
     "worker": "tsx scripts/worker.ts",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"scripts/*.ts\" \"tests/**/*.ts\" \"*.config.{ts,mjs}\"",
     "db:provision": "tsx scripts/provision-local.ts",

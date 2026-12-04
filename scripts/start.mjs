@@ -80,6 +80,8 @@ step('Updating the database');
 run('npm run db:migrate');
 run('npx tsx scripts/migrate-members.ts');
 run('npm run db:seed');
+// Passwords edited in .local/ACCOUNTS.md take effect on this start.
+run('npm run db:sync-accounts');
 run('npx tsx scripts/seed-resolution-samples.ts');
 
 // Staff use the faster production build. Rebuild when the code has changed since the last

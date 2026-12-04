@@ -1,7 +1,6 @@
 import 'dotenv/config';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, resolve } from 'node:path';
 import { hashPassword } from 'better-auth/crypto';
 import { closeDatabase, db, transaction, writerDb } from '../src/server/db';
 import * as s from '../src/server/schema';
@@ -16,6 +15,7 @@ import { ROLE_CAPABILITIES } from '../src/domain/model';
 import { storeUpload } from '../src/server/storage';
 import { syncDirectorProjection } from '../src/server/records/relationships';
 import { lockCompany } from '../src/server/records/scope';
+import { accountsMarkdown, localAccountFiles } from '../src/server/local-accounts';
 const existing = await db.select({ id: s.user.id }).from(s.user).limit(1);
 if (existing.length) {
   console.log('Existing data retained; seed skipped.');
@@ -161,21 +161,11 @@ for (let i = 0; i < companies.length; i++) {
 }
 // Sign-in details go next to the database they belong to. Only the default database writes
 // .local/ACCOUNTS.md, so seeding a throwaway database never replaces the main sign-in list.
-const databasePath = resolve(process.env.DATABASE_PATH ?? '.local/cosec.db');
-const isDefault = databasePath === resolve('.local/cosec.db');
-const accountsDir = isDefault ? resolve('.local') : dirname(databasePath);
-const prefix = isDefault ? '' : `${basename(databasePath).replace(/\.db$/i, '')}.`;
-const accountsMd = join(accountsDir, `${prefix}ACCOUNTS.md`);
-await mkdir(accountsDir, { recursive: true });
-await writeFile(join(accountsDir, `${prefix}accounts.json`), JSON.stringify(credentials, null, 2), {
-  mode: 0o600,
-});
-await writeFile(
-  accountsMd,
-  '# Fictional local evaluation accounts\n\nIndependent review is required. Sign out before testing a different account.\n\n' +
-    credentials.map((c) => `- ${c.key}: ${c.email} — ${c.password}`).join('\n') +
-    '\n',
-  { mode: 0o600 },
+const accountFiles = localAccountFiles();
+await mkdir(accountFiles.dir, { recursive: true });
+await writeFile(accountFiles.json, JSON.stringify(credentials, null, 2), { mode: 0o600 });
+await writeFile(accountFiles.markdown, accountsMarkdown(credentials), { mode: 0o600 });
+console.log(
+  `Seeded six fictional companies. Credentials saved privately in ${accountFiles.markdown}.`,
 );
-console.log(`Seeded six fictional companies. Credentials saved privately in ${accountsMd}.`);
 closeDatabase();

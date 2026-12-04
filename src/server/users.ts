@@ -15,6 +15,9 @@ import {
   type Actor,
   type Capability,
 } from '../domain/model';
+/** Password length rules for every place a password is set. */
+export const PASSWORD_LIMITS = { min: 12, max: 128 } as const;
+const passwordField = z.string().min(PASSWORD_LIMITS.min).max(PASSWORD_LIMITS.max);
 const fields = z.object({
   name: z.string().trim().min(2).max(200),
   role: z.enum(['admin', 'user']),
@@ -74,9 +77,7 @@ export async function changeUser(actor: Actor, input: unknown) {
   if (data.companyIds.some((id) => !companyNames.has(id)))
     throw new DomainError('Choose existing companies.');
   if (base.action === 'create') {
-    const extra = z
-      .object({ email: z.email().max(255), password: z.string().min(12).max(128) })
-      .parse(input);
+    const extra = z.object({ email: z.email().max(255), password: passwordField }).parse(input);
     const id = randomUUID(),
       now = new Date(),
       password = await hashPassword(extra.password),
@@ -119,7 +120,7 @@ export async function changeUser(actor: Actor, input: unknown) {
       id: z.string(),
       expectedUpdatedAt: z.string(),
       active: z.boolean(),
-      password: z.string().min(12).max(128).optional(),
+      password: passwordField.optional(),
     })
     .parse(input);
   if (extra.id === actor.id && (!extra.active || role !== 'admin'))
