@@ -167,23 +167,43 @@ export function CaseWorkspace({ id }: { id: string }) {
     itemId?: string;
     signers?: boolean;
   } | null>(null);
+  // Fetch detail and wording in parallel; if another editor saved between the two reads, retry
+  // up to twice so the client never pairs a newer case revision with stale answers.
+  const fetchMatchedPair = useCallback(async () => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const [fresh, freshClauses] = await Promise.all([
+        getJson<CaseDetail>('/api/resolution-cases/' + id),
+        getJson<ClausesResponse>('/api/resolution-cases/' + id + '/clauses'),
+      ]);
+      if (fresh.case.revision === freshClauses.caseRevision) {
+        return { fresh, freshClauses };
+      }
+    }
+    throw new ApiError(
+      'This resolution was updated while loading. Reload to see the latest changes.',
+      409,
+    );
+  }, [id]);
+
   const load = useLoad(async () => {
     setClausesLoading(true);
-    const [detailResult, clausesResult] = await Promise.allSettled([
-      getJson<CaseDetail>('/api/resolution-cases/' + id),
-      getJson<ClausesResponse>('/api/resolution-cases/' + id + '/clauses'),
-    ]);
-    if (clausesResult.status === 'fulfilled') {
-      setClauses(clausesResult.value);
+    try {
+      const { fresh, freshClauses } = await fetchMatchedPair();
+      setClauses(freshClauses);
       setClausesError('');
-    } else {
+      return fresh;
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 404 || e.status === 403)) throw e;
+      // If wording failed while the case itself is readable, still open the case and surface
+      // the wording error + retry in the Wording/Questions steps.
+      const detail = await getJson<CaseDetail>('/api/resolution-cases/' + id);
       setClauses(null);
-      setClausesError(errorText(clausesResult.reason));
+      setClausesError(errorText(e));
+      return detail;
+    } finally {
+      setClausesLoading(false);
     }
-    setClausesLoading(false);
-    if (detailResult.status === 'rejected') throw detailResult.reason;
-    return detailResult.value;
-  }, [id]);
+  }, [id, fetchMatchedPair]);
   // The browser tab names the resolution being worked on.
   useDocumentTitle(load.data?.case.title);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -309,11 +329,8 @@ export function CaseWorkspace({ id }: { id: string }) {
   const refresh = useCallback(async () => {
     setClausesLoading(true);
     try {
-      // Refresh detail and wording together so revision and clause state never drift out of sync.
-      const [fresh, freshClauses] = await Promise.all([
-        getJson<CaseDetail>('/api/resolution-cases/' + id),
-        getJson<ClausesResponse>('/api/resolution-cases/' + id + '/clauses'),
-      ]);
+      // Refresh detail and wording at the same revision so stale answers never overwrite newer saves.
+      const { fresh, freshClauses } = await fetchMatchedPair();
       latestRevision.current = fresh.case.revision;
       latestSelectionRevision.current = fresh.case.selection?.revision ?? 0;
       load.setData(fresh);
@@ -325,7 +342,7 @@ export function CaseWorkspace({ id }: { id: string }) {
     } finally {
       setClausesLoading(false);
     }
-  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fetchMatchedPair]); // eslint-disable-line react-hooks/exhaustive-deps
   const reportUnsaved = useCallback((form: string, state: UnsavedState) => {
     setUnsavedForms((current) => {
       const previous = current[form] ?? { state: 'clean' };

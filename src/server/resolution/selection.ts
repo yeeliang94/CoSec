@@ -355,6 +355,7 @@ export async function getCaseClauses(actor: Actor, caseId: string) {
   const outputTypes = (await listOutputTypes()).filter((t) => t.active);
   if (!rc.selection)
     return {
+      caseRevision: rc.revision,
       selection: null,
       outputTypes,
       available: available(lib, rc, null),
@@ -366,6 +367,7 @@ export async function getCaseClauses(actor: Actor, caseId: string) {
   const ctx = viewable(actor, await loadResolutionContext(actor, caseId, caseAsAt(rc)));
   const input: CaseInput = { ...template, ctx, answers: rc.answers, signers: rc.signers };
   return {
+    caseRevision: rc.revision,
     selection: rc.selection,
     answers: rc.answers,
     signers: rc.signers,

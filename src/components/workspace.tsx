@@ -175,6 +175,7 @@ export function WorkspaceProvider({
   const lastFetched = useRef(initialData ? Date.now() : 0);
   const lastActorId = useRef<string | null>(initialData?.actor.id ?? null);
   const inflight = useRef<Promise<void> | null>(null);
+  const queued = useRef<Promise<void> | null>(null);
   const pathname = usePathname();
   const navigationPath = /^\/templates(\/|$)/.test(pathname)
     ? '/resolutions'
@@ -187,9 +188,9 @@ export function WorkspaceProvider({
   useEffect(installSelectEnterGuard, []);
   const [titleOverride, setTitleOverride] = useState<string | null>(null);
 
-  const refresh = useCallback(() => {
-    if (inflight.current) return inflight.current;
-    const run = (async () => {
+  const runFetch = useCallback(() => {
+    let run: Promise<void> | null = null;
+    run = (async () => {
       try {
         const response = await fetch('/api/workspace', { cache: 'no-store' });
         if (response.status === 401) {
@@ -210,20 +211,39 @@ export function WorkspaceProvider({
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Workspace unavailable');
       } finally {
-        inflight.current = null;
+        if (inflight.current === run) inflight.current = null;
         setLoading(false);
       }
     })();
     inflight.current = run;
     return run;
   }, [router]);
+
+  // Background reads (sign-in bootstrap, route navigation) share any already-running fetch.
+  const refreshBackground = useCallback(() => {
+    return inflight.current ?? runFetch();
+  }, [runFetch]);
+
+  // Post-save callers must observe writes committed before `refresh()` was called: if an older
+  // fetch is already in flight, wait for it and run one fresh follow-up fetch afterwards.
+  const refresh = useCallback(() => {
+    if (!inflight.current) return runFetch();
+    if (queued.current) return queued.current;
+    const next = inflight.current.then(() => {
+      queued.current = null;
+      return runFetch();
+    });
+    queued.current = next;
+    return next;
+  }, [runFetch]);
+
   useEffect(() => {
     if (login) {
       setLoading(false);
       return;
     }
-    if (!lastFetched.current) void refresh();
-  }, [login, refresh]);
+    if (!lastFetched.current) void refreshBackground();
+  }, [login, refreshBackground]);
   // Refresh in the background only when returning from login, visiting Documents (where a
   // background Word render may have landed), or when the snapshot is older than 60 seconds.
   const shownPath = useRef(pathname);
@@ -233,8 +253,8 @@ export function WorkspaceProvider({
     shownPath.current = pathname;
     if (login) return;
     const stale = Date.now() - lastFetched.current > WORKSPACE_STALE_MS;
-    if (previous === '/login' || pathname === '/documents' || stale) void refresh();
-  }, [pathname, login, refresh]);
+    if (previous === '/login' || pathname === '/documents' || stale) void refreshBackground();
+  }, [pathname, login, refreshBackground]);
   const contextValue = useMemo(
     () => ({ data, loading, error, refresh }),
     [data, loading, error, refresh],

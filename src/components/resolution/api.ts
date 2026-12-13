@@ -181,6 +181,8 @@ export type DocumentSetItem = {
   latest: { status: string; createdAt: string; familyId: string } | null;
 };
 export type ClausesResponse = {
+  /** The case revision these wording and answers were read from, so detail and clauses stay matched. */
+  caseRevision: number;
   selection: import('@/domain/resolution/model').CaseClauseSelection | null;
   outputTypes: import('@/domain/resolution/model').OutputType[];
   available: {
