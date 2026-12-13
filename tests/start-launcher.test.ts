@@ -89,9 +89,11 @@ if (command === 'run start' || command === 'run worker') {
   return { root, git };
 }
 function launch(root: string, extraEnv = {}) {
+  // A certificate store chosen in the outer environment would clash with the choices under test.
+  const { NODE_USE_SYSTEM_CA: _ignored, ...outer } = process.env;
   const child = spawn(process.execPath, ['scripts/start.mjs'], {
     cwd: root,
-    env: { ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH}`, ...extraEnv },
+    env: { ...outer, PATH: `${join(root, 'bin')}:${process.env.PATH}`, ...extraEnv },
     stdio: 'ignore',
   });
   launchers.push(child);

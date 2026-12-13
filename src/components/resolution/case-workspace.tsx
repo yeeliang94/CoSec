@@ -60,8 +60,10 @@ export type CaseUi = {
   gaps: Issue[];
   gapFields: IssueField[];
   setGaps: (gaps: Issue[], fields: IssueField[]) => void;
-  /** The saved questions and answers, loaded with the preview (null before a layout is chosen). */
+  /** The saved questions and answers, loaded alongside the case (null before a layout is chosen). */
   clauses: ClausesResponse | null;
+  clausesLoading: boolean;
+  clausesError: string;
   setClauses: (clauses: ClausesResponse | null) => void;
   goToField: (field: { unit?: string; id: string }) => void;
   goToSigners: () => void;
@@ -157,13 +159,31 @@ export function CaseWorkspace({ id }: { id: string }) {
   const [unsavedForms, setUnsavedForms] = useState<Record<string, UnsavedState>>({});
   const [retry, setRetry] = useState(0);
   const [clauses, setClauses] = useState<ClausesResponse | null>(null);
+  const [clausesLoading, setClausesLoading] = useState(true);
+  const [clausesError, setClausesError] = useState('');
   const [jump, setJump] = useState<{
     fieldId: string;
     unit?: string;
     itemId?: string;
     signers?: boolean;
   } | null>(null);
-  const load = useLoad(() => getJson<CaseDetail>('/api/resolution-cases/' + id), [id]);
+  const load = useLoad(async () => {
+    setClausesLoading(true);
+    const [detailResult, clausesResult] = await Promise.allSettled([
+      getJson<CaseDetail>('/api/resolution-cases/' + id),
+      getJson<ClausesResponse>('/api/resolution-cases/' + id + '/clauses'),
+    ]);
+    if (clausesResult.status === 'fulfilled') {
+      setClauses(clausesResult.value);
+      setClausesError('');
+    } else {
+      setClauses(null);
+      setClausesError(errorText(clausesResult.reason));
+    }
+    setClausesLoading(false);
+    if (detailResult.status === 'rejected') throw detailResult.reason;
+    return detailResult.value;
+  }, [id]);
   // The browser tab names the resolution being worked on.
   useDocumentTitle(load.data?.case.title);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -287,10 +307,24 @@ export function CaseWorkspace({ id }: { id: string }) {
     return run;
   }, []);
   const refresh = useCallback(async () => {
-    const fresh = await getJson<CaseDetail>('/api/resolution-cases/' + id);
-    latestRevision.current = fresh.case.revision;
-    latestSelectionRevision.current = fresh.case.selection?.revision ?? 0;
-    load.setData(fresh);
+    setClausesLoading(true);
+    try {
+      // Refresh detail and wording together so revision and clause state never drift out of sync.
+      const [fresh, freshClauses] = await Promise.all([
+        getJson<CaseDetail>('/api/resolution-cases/' + id),
+        getJson<ClausesResponse>('/api/resolution-cases/' + id + '/clauses'),
+      ]);
+      latestRevision.current = fresh.case.revision;
+      latestSelectionRevision.current = fresh.case.selection?.revision ?? 0;
+      load.setData(fresh);
+      setClauses(freshClauses);
+      setClausesError('');
+    } catch (e) {
+      setClausesError(errorText(e));
+      throw e;
+    } finally {
+      setClausesLoading(false);
+    }
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const reportUnsaved = useCallback((form: string, state: UnsavedState) => {
     setUnsavedForms((current) => {
@@ -394,8 +428,15 @@ export function CaseWorkspace({ id }: { id: string }) {
           requestId: newRequestId(),
           ...payload,
         });
+        const dateChanged = next.resolutionDate !== load.data?.case.resolutionDate;
         latestRevision.current = next.revision;
         load.setData((current) => (current ? { ...current, case: next } : current));
+        if (dateChanged) {
+          const freshClauses = await getJson<ClausesResponse>(
+            '/api/resolution-cases/' + id + '/clauses',
+          ).catch(() => null);
+          if (freshClauses) setClauses(freshClauses);
+        }
         return next;
       }),
     ui: {
@@ -409,6 +450,8 @@ export function CaseWorkspace({ id }: { id: string }) {
       gapFields: gapState.fields,
       setGaps,
       clauses,
+      clausesLoading,
+      clausesError,
       setClauses,
       goToField,
       goToSigners,
@@ -671,9 +714,7 @@ function Details({ api }: { api: CaseApi }) {
       }),
   });
   if (!data) return null;
-  const owners = data.users.filter(
-    (user) => user.companyIds.includes(item.companyId) || user.id === form.ownerId,
-  );
+  const owners = data.users;
   return (
     <section aria-label="Details" className="case-details">
       <form

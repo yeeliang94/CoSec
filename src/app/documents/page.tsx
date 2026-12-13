@@ -12,17 +12,14 @@ import {
   FileField,
   ListFilter,
   Message,
-  NoCompanyAccess,
   PageHeader,
   ShowMore,
   StatusLine,
-  hasNoCompanyAccess,
   useShowMore,
   Icon,
   LoadLine,
 } from '@/components/ui';
 import { replaceParams } from '@/components/returns/address';
-import { roleOf } from '@/domain/model';
 import { canLeaveEditing } from '@/components/edit-guard';
 import {
   DEFAULT_DOCUMENT_SORT,
@@ -113,13 +110,6 @@ function Documents() {
     </button>
   ) : null;
   const header = <PageHeader title="Documents" actions={all.length ? upload : null} />;
-  if (hasNoCompanyAccess(data.actor))
-    return (
-      <>
-        {header}
-        <NoCompanyAccess admin={roleOf(data.actor.capabilities) === 'admin'} />
-      </>
-    );
   const filtering = Boolean(query.trim() || companyId);
   const sortHead = (key: DocumentSort['key'], label: string) => {
     const on = sort.key === key;

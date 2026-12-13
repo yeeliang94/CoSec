@@ -1,4 +1,6 @@
-import { inflateRawSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { inflateRaw, inflateRawSync } from 'node:zlib';
+const inflateRawAsync = promisify(inflateRaw);
 import {
   AlignmentType,
   BorderStyle,
@@ -450,13 +452,46 @@ export function readZip(bytes: Buffer): Map<string, Buffer> {
   return entries;
 }
 
-export function validateDocx(bytes: Buffer) {
+/** Validates a generated DOCX without inflating untouched XML entries or blocking the event loop. */
+export async function validateDocx(bytes: Buffer) {
   if (bytes.byteLength > LIMITS.outputBytes)
     throw new DomainError('The document is larger than 5 MiB.', 'TOO_LARGE');
-  const entries = readZip(bytes);
-  const xml = entries.get('word/document.xml')?.toString('utf8');
-  if (!xml || !xml.includes('<w:body>')) throw new Error('The package has no Word document body.');
-  if (!entries.has('[Content_Types].xml')) throw new Error('The package has no content types.');
+  let end = -1;
+  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65_557); i--)
+    if (bytes.readUInt32LE(i) === 0x06054b50) {
+      end = i;
+      break;
+    }
+  if (end < 0) throw new Error('Not a ZIP package.');
+  const count = bytes.readUInt16LE(end + 10);
+  let offset = bytes.readUInt32LE(end + 16);
+  let total = 0;
+  let hasContentTypes = false;
+  let docEntry: { method: number; data: Buffer } | null = null;
+  for (let n = 0; n < count; n++) {
+    if (bytes.readUInt32LE(offset) !== 0x02014b50) throw new Error('Corrupt ZIP directory.');
+    const method = bytes.readUInt16LE(offset + 10);
+    const compressed = bytes.readUInt32LE(offset + 20);
+    const size = bytes.readUInt32LE(offset + 24);
+    const nameLength = bytes.readUInt16LE(offset + 28);
+    const extra = bytes.readUInt16LE(offset + 30);
+    const comment = bytes.readUInt16LE(offset + 32);
+    const local = bytes.readUInt32LE(offset + 42);
+    const name = bytes.subarray(offset + 46, offset + 46 + nameLength).toString('utf8');
+    total += size;
+    if (total > 64 * 1024 * 1024) throw new Error('ZIP package is too large.');
+    if (name === '[Content_Types].xml') hasContentTypes = true;
+    else if (name === 'word/document.xml') {
+      const start = local + 30 + bytes.readUInt16LE(local + 26) + bytes.readUInt16LE(local + 28);
+      docEntry = { method, data: bytes.subarray(start, start + compressed) };
+    }
+    offset += 46 + nameLength + extra + comment;
+  }
+  if (!hasContentTypes) throw new Error('The package has no content types.');
+  if (!docEntry) throw new Error('The package has no Word document body.');
+  const xmlBytes = docEntry.method === 0 ? docEntry.data : await inflateRawAsync(docEntry.data);
+  const xml = xmlBytes.toString('utf8');
+  if (!xml.includes('<w:body>')) throw new Error('The package has no Word document body.');
 }
 
 /**
@@ -488,7 +523,7 @@ export async function renderDocx(
       }),
     ]);
     const buffer = Buffer.from(bytes);
-    validateDocx(buffer);
+    await validateDocx(buffer);
     return buffer;
   } finally {
     clearTimeout(timer);

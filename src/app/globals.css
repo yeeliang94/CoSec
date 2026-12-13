@@ -1,10 +1,19 @@
-@import 'tailwindcss';
-@theme inline {
-  --color-primary: var(--primary);
-  --color-ink: var(--ink);
-  --color-muted: var(--muted);
-  --color-border: var(--line);
-  --color-navigation: var(--rail);
+/* Minimal base reset (zero-specificity :where so component rules always win). */
+:where(*, ::before, ::after) {
+  box-sizing: border-box;
+}
+:where(ul, ol, dl, dd, figure, fieldset) {
+  margin: 0;
+  padding: 0;
+}
+:where(h4, h5, h6) {
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+}
+:where(img, svg) {
+  display: block;
+  max-width: 100%;
 }
 /* The design system (DESIGN.md). Colours, type, motion and the form measure live here and nowhere
    else. The block after it re-points the old names onto the new ones; area work deletes an old
@@ -516,19 +525,28 @@ tbody tr:hover {
       opacity, color, background-color, border-color, text-decoration-color, outline-color, display,
       overlay !important;
     transition-duration: var(--t-fast) !important;
+    transition-behavior: allow-discrete !important;
+  }
+  button:active,
+  .button:active {
+    transform: none !important;
   }
 }
 /* The Settings page's Reduce motion tick box: nothing moves or grows; fades stay at 120ms. */
-.reduce-motion *,
-.reduce-motion *::before,
-.reduce-motion *::after,
-.reduce-motion ::backdrop {
+:is(.reduce-motion, :root:has(.application.reduce-motion)) *,
+:is(.reduce-motion, :root:has(.application.reduce-motion)) *::before,
+:is(.reduce-motion, :root:has(.application.reduce-motion)) *::after,
+:is(.reduce-motion, :root:has(.application.reduce-motion)) ::backdrop {
   scroll-behavior: auto !important;
   animation: none !important;
   transition-property:
     opacity, color, background-color, border-color, text-decoration-color, outline-color, display,
     overlay !important;
   transition-duration: var(--t-fast) !important;
+  transition-behavior: allow-discrete !important;
+}
+:is(.reduce-motion, :root:has(.application.reduce-motion)) :is(button:active, .button:active) {
+  transform: none !important;
 }
 
 .application {

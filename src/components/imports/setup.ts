@@ -1,5 +1,5 @@
 /** Where an owner or admin sets bulk import up. */
-export const IMPORT_SETTINGS_HREF = '/settings#bulk-import';
+export const IMPORT_SETTINGS_HREF = '/settings?tab=bulk-import';
 
 /**
  * The one line Imports shows while bulk import is not set up. Someone who can change Settings

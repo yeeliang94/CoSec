@@ -9,7 +9,7 @@ import { changeProfile, readProfile } from '../src/server/records/profile';
 import { changeShareEntry, listShares } from '../src/server/records/shares';
 import { changeRelationship, listCompanyRelationships } from '../src/server/records/relationships';
 import { TRUSTEE_TYPES } from '../src/domain/ar1/mtool-lists';
-import { defaultPreferences, ROLE_CAPABILITIES, type Actor } from '../src/domain/model';
+import { defaultPreferences, ACCESS_CAPABILITIES, type Actor, levelOf } from '../src/domain/model';
 
 // Fictional companies and people only.
 const tag = randomBytes(4).toString('hex');
@@ -17,7 +17,7 @@ const companyA = `fixa-${tag}`;
 const companyB = `fixb-${tag}`;
 const docA = randomUUID();
 const docB = randomUUID();
-const actor = (name: string, capabilities = [...ROLE_CAPABILITIES.user]): Actor => ({
+const actor = (name: string, capabilities = [...ACCESS_CAPABILITIES.member]): Actor => ({
   id: randomUUID(),
   name,
   email: `${name.toLowerCase()}-${tag}@example.invalid`,
@@ -29,7 +29,7 @@ const preparer = actor('Preparer');
 const reviewer = actor('Reviewer');
 const noIdentity = actor(
   'Viewer',
-  ROLE_CAPABILITIES.user.filter((c) => c !== 'view_identity'),
+  ACCESS_CAPABILITIES.member.filter((c) => c !== 'view_identity'),
 );
 const people: Record<string, string> = {};
 const ID_NUMBER = '880516145888';
@@ -80,8 +80,7 @@ beforeAll(async () => {
       emailVerified: true,
       createdAt: new Date(),
       updatedAt: new Date(),
-      capabilities: a.capabilities,
-      companyIds: a.companyIds,
+      access: levelOf(a.capabilities),
       preferences: a.preferences,
       active: true,
     });

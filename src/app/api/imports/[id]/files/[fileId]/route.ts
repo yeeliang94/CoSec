@@ -1,7 +1,42 @@
 import { requireActor } from '@/server/auth';
-import { attachment, endpoint } from '@/server/http';
+import { attachment, bufferView, endpoint } from '@/server/http';
 import { readImportFile } from '@/server/imports/store';
 import { openFile, ReadError } from '@/server/imports/readers';
+
+type OpenedFile = Awaited<ReturnType<typeof openFile>>;
+const OPENED_CACHE_MAX = 8;
+const openedCache = new Map<string, OpenedFile>();
+const openedPending = new Map<string, Promise<OpenedFile>>();
+async function cachedOpenFile(
+  sha256: string,
+  kind: Parameters<typeof openFile>[0],
+  name: string,
+  bytes: Buffer,
+) {
+  const key = `${kind}:${sha256}`;
+  const hit = openedCache.get(key);
+  if (hit) {
+    openedCache.delete(key);
+    openedCache.set(key, hit);
+    return hit;
+  }
+  const inflight = openedPending.get(key);
+  if (inflight) return inflight;
+  const promise = openFile(kind, name, bytes)
+    .then((opened) => {
+      openedCache.set(key, opened);
+      if (openedCache.size > OPENED_CACHE_MAX) {
+        const oldest = openedCache.keys().next().value;
+        if (oldest !== undefined) openedCache.delete(oldest);
+      }
+      return opened;
+    })
+    .finally(() => {
+      openedPending.delete(key);
+    });
+  openedPending.set(key, promise);
+  return promise;
+}
 
 const INLINE: Record<string, string> = {
   pdf: 'application/pdf',
@@ -38,7 +73,7 @@ export async function GET(request: Request, { params }: Params) {
   if (page > 0)
     return endpoint(request, async () => {
       try {
-        const opened = await openFile(file.kind, file.name, bytes);
+        const opened = await cachedOpenFile(file.sha256, file.kind, file.name, bytes);
         const index = Math.min(page, opened.pages.length) - 1;
         return {
           pages: opened.pages.length,
@@ -53,7 +88,7 @@ export async function GET(request: Request, { params }: Params) {
     });
   const ext = file.name.split('.').pop()!.toLowerCase();
   const type = INLINE[ext];
-  return new Response(new Uint8Array(bytes), {
+  return new Response(bufferView(bytes), {
     headers: {
       'Content-Type': type ?? 'application/octet-stream',
       'Content-Disposition': type

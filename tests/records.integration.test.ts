@@ -5,7 +5,7 @@ import { eq, inArray, like } from 'drizzle-orm';
 import { closeDatabase, db, writerDb } from '../src/server/db';
 import * as s from '../src/server/schema';
 import * as repo from '../src/server/repository';
-import { defaultPreferences, type Actor, type Company } from '../src/domain/model';
+import { defaultPreferences, type Actor, type Company, levelOf } from '../src/domain/model';
 const companyId = randomUUID(),
   docId = randomUUID();
 const preparer: Actor = {
@@ -47,8 +47,7 @@ beforeAll(async () => {
       emailVerified: true,
       createdAt: new Date(),
       updatedAt: new Date(),
-      capabilities: actor.capabilities,
-      companyIds: actor.companyIds,
+      access: levelOf(actor.capabilities),
       preferences: actor.preferences,
       active: true,
     });

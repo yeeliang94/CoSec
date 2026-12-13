@@ -1,6 +1,6 @@
 import { and, eq, inArray, lt } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
-import { db, transaction, type Transaction } from './db';
+import { db, dbDataVersion, transaction, type Transaction } from './db';
 import * as s from './schema';
 import type {
   Actor,
@@ -10,13 +10,17 @@ import type {
   Preferences,
   Settings,
 } from '../domain/model';
-import { defaultSettings } from '../domain/model';
+import { capabilitiesOf, defaultSettings } from '../domain/model';
 import { addOpeningPeople, type OpeningPerson } from './records/relationships';
 import { assertCapability, assertCompany, DomainError } from '../domain/access';
 export type { Transaction } from './db';
 import { currentAuditSource } from './audit-source';
 // Reads take an optional transaction. Inside a transaction, always pass it: the transaction
 // already holds a pooled connection, and borrowing a second one can exhaust the pool.
+/**
+ * The signed-in person as every check reads them: capabilities from their access level, and every
+ * company, since access is firm-wide. Null for an unknown or deactivated account.
+ */
 export async function getActorById(id: string, tx?: Transaction): Promise<Actor | null> {
   const [u] = await (tx ?? db)
     .select()
@@ -27,24 +31,27 @@ export async function getActorById(id: string, tx?: Transaction): Promise<Actor 
         id: u.id,
         name: u.name,
         email: u.email,
-        capabilities: u.capabilities,
-        companyIds: u.companyIds,
+        capabilities: capabilitiesOf(u.access),
+        companyIds: await listCompanyIds(tx),
         preferences: u.preferences,
       }
     : null;
 }
-/** Active users, each with only the companies they share with `actor` (for assignment lists). */
-export async function listUsers(actor: Actor) {
-  const shared = new Set(actor.companyIds);
-  return (
-    await db
-      .select({ id: s.user.id, name: s.user.name, companyIds: s.user.companyIds })
-      .from(s.user)
-      .where(eq(s.user.active, true))
-  ).map((u) => ({ ...u, companyIds: u.companyIds.filter((id) => shared.has(id)) }));
+/** Active users, for pickers such as a resolution's owner or reviewer. */
+export async function listUsers() {
+  return db
+    .select({ id: s.user.id, name: s.user.name })
+    .from(s.user)
+    .where(eq(s.user.active, true));
 }
-export async function listCompanyIds() {
-  return (await db.select({ id: s.companies.id }).from(s.companies)).map((r) => r.id);
+let cachedCompanyIds: { version: number; ids: string[] } | null = null;
+export async function listCompanyIds(tx?: Transaction) {
+  if (tx) return (await tx.select({ id: s.companies.id }).from(s.companies)).map((r) => r.id);
+  const version = dbDataVersion();
+  if (cachedCompanyIds && cachedCompanyIds.version === version) return cachedCompanyIds.ids;
+  const ids = (await db.select({ id: s.companies.id }).from(s.companies)).map((r) => r.id);
+  cachedCompanyIds = { version, ids };
+  return ids;
 }
 export async function getCompany(id: string, tx?: Transaction) {
   const [r] = await (tx ?? db).select().from(s.companies).where(eq(s.companies.id, id));
@@ -214,13 +221,9 @@ export async function saveActorPreferences(actor: Actor, preferences: Preference
 export async function createCompany(actor: Actor, people: OpeningPerson[], company: Company) {
   assertCapability(actor, 'prepare_job');
   await transaction(async (tx) => {
-    const [u] = await tx.select().from(s.user).where(eq(s.user.id, actor.id));
     await tx.insert(s.companies).values({ id: company.id, data: company });
-    await tx
-      .update(s.user)
-      .set({ companyIds: [...(u?.companyIds ?? []), company.id], updatedAt: new Date() })
-      .where(eq(s.user.id, actor.id));
     await audit(actor, company.id, 'company.created', company.id, { name: company.name }, tx);
+    // The actor was loaded before this company existed; it is theirs, as every company is.
     await addOpeningPeople(
       { ...actor, companyIds: [...actor.companyIds, company.id] },
       company.id,

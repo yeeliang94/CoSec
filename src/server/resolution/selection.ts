@@ -28,7 +28,7 @@ import { CANDIDATE_KEY } from '../../domain/resolution/model';
 import { maskContext } from '../../domain/resolution/particulars';
 import { answerValueSchema, FIELD_ID, LIMITS, wordingFor } from '../../domain/resolution/schema';
 import { errorsOnly, IssuesError } from '../../domain/resolution/validate';
-import { db, type Transaction } from '../db';
+import { db, dbDataVersion, type Transaction } from '../db';
 import { loadResolutionContext } from '../records/context';
 import * as s from '../schema';
 import { inForce, mutateCase, readCase, requestId, type Lifecycle } from './shared';
@@ -48,19 +48,29 @@ type Library = {
   assemblies: Map<string, ResolutionAssembly>;
   assemblyVersions: AssemblyVersion[];
 };
+let cachedLibrary: { version: number; value: Library } | null = null;
 async function library(tx: Reader): Promise<Library> {
+  const beforeVersion = tx === db ? dbDataVersion() : -1;
+  if (tx === db && cachedLibrary && cachedLibrary.version === beforeVersion) {
+    return cachedLibrary.value;
+  }
   const [clauses, clauseVersions, assemblies, assemblyVersions] = await Promise.all([
     tx.select().from(s.clauseTemplates),
     tx.select().from(s.clauseTemplateVersions),
     tx.select().from(s.resolutionAssemblies),
     tx.select().from(s.resolutionAssemblyVersions),
   ]);
-  return {
+  const value: Library = {
     clauses: new Map(clauses.map((r) => [r.id, r.data])),
     clauseVersions: clauseVersions.map((r) => r.data),
     assemblies: new Map(assemblies.map((r) => [r.id, r.data])),
     assemblyVersions: assemblyVersions.map((r) => r.data),
   };
+  // Only cache if no commit landed while the four tables were being read.
+  if (tx === db && dbDataVersion() === beforeVersion) {
+    cachedLibrary = { version: beforeVersion, value };
+  }
+  return value;
 }
 
 /** Why a version cannot be newly chosen on `asAt` (lifecycle only), or null. */

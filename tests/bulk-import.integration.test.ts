@@ -7,7 +7,13 @@ import { Document as WordDocument, Packer, Paragraph } from 'docx';
 import { closeDatabase, db, writerDb } from '../src/server/db';
 import * as s from '../src/server/schema';
 import * as repo from '../src/server/repository';
-import { defaultPreferences, defaultSettings, type Actor, type Company } from '../src/domain/model';
+import {
+  defaultPreferences,
+  defaultSettings,
+  type Actor,
+  type Company,
+  levelOf,
+} from '../src/domain/model';
 import { defaultImportSettings } from '../src/domain/imports';
 import {
   addImportFile,
@@ -62,8 +68,7 @@ beforeAll(async () => {
     emailVerified: true,
     createdAt: new Date(),
     updatedAt: new Date(),
-    capabilities: actor.capabilities,
-    companyIds: actor.companyIds,
+    access: levelOf(actor.capabilities),
     preferences: actor.preferences,
     active: true,
   });

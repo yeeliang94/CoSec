@@ -1,9 +1,15 @@
-import Link from 'next/link';
-import type { Actor } from '@/domain/model';
 import { BackLink, Empty } from './page';
 
 export type RecordKind =
-  'company' | 'resolution' | 'person' | 'return' | 'document' | 'template' | 'import' | 'record';
+  | 'company'
+  | 'resolution'
+  | 'person'
+  | 'return'
+  | 'document'
+  | 'template'
+  | 'import'
+  | 'user'
+  | 'record';
 
 const KIND_TITLES: Record<RecordKind, string> = {
   company: 'Company unavailable',
@@ -13,6 +19,7 @@ const KIND_TITLES: Record<RecordKind, string> = {
   document: 'Document unavailable',
   template: 'Template unavailable',
   import: 'Import unavailable',
+  user: 'User unavailable',
   record: 'Record unavailable',
 };
 
@@ -50,35 +57,5 @@ export function RecordUnavailable({
       </header>
       <Empty>{unavailableFact(reason)}</Empty>
     </>
-  );
-}
-
-/** True for a signed-in person who has no companies assigned, so every company list is empty. */
-export function hasNoCompanyAccess(actor: Pick<Actor, 'companyIds'> | null | undefined) {
-  return Boolean(actor) && actor!.companyIds.length === 0;
-}
-
-/** Where an administrator assigns companies to people. */
-export const COMPANY_ACCESS_HREF = '/settings#users';
-
-/**
- * The empty state for a list page (Companies, Resolutions, Annual returns, Documents, People) when
- * the reader has no companies assigned (prototype section 1). It tells "no access" apart from
- * "nothing yet": an administrator gets the link that fixes it, anyone else is told whom to ask.
- * Use it instead of the list's own "No [things]" when `hasNoCompanyAccess(actor)` is true.
- */
-export function NoCompanyAccess({ admin }: { admin: boolean }) {
-  return (
-    <Empty
-      action={
-        admin ? (
-          <Link href={COMPANY_ACCESS_HREF}>Manage access in Settings</Link>
-        ) : (
-          <span>Ask an administrator for access</span>
-        )
-      }
-    >
-      No company access
-    </Empty>
   );
 }

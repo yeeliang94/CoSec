@@ -105,12 +105,8 @@
           "name": "account_user_id_user_id_fk",
           "tableFrom": "account",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -211,25 +207,17 @@
       "indexes": {
         "audit_events_company_time": {
           "name": "audit_events_company_time",
-          "columns": [
-            "company_id",
-            "created_at"
-          ],
+          "columns": ["company_id", "created_at"],
           "isUnique": false
         },
         "audit_events_time": {
           "name": "audit_events_time",
-          "columns": [
-            "created_at"
-          ],
+          "columns": ["created_at"],
           "isUnique": false
         },
         "audit_events_entity": {
           "name": "audit_events_entity",
-          "columns": [
-            "entity_type",
-            "subject_id"
-          ],
+          "columns": ["entity_type", "subject_id"],
           "isUnique": false
         }
       },
@@ -287,10 +275,7 @@
       "indexes": {
         "clause_versions_unique": {
           "name": "clause_versions_unique",
-          "columns": [
-            "clause_id",
-            "version"
-          ],
+          "columns": ["clause_id", "version"],
           "isUnique": true
         }
       },
@@ -299,12 +284,8 @@
           "name": "clause_template_versions_clause_id_clause_templates_id_fk",
           "tableFrom": "clause_template_versions",
           "tableTo": "clause_templates",
-          "columnsFrom": [
-            "clause_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["clause_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -399,12 +380,8 @@
           "name": "company_profiles_company_id_companies_id_fk",
           "tableFrom": "company_profiles",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -444,12 +421,8 @@
           "name": "company_registers_company_id_companies_id_fk",
           "tableFrom": "company_registers",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -507,17 +480,12 @@
       "indexes": {
         "company_relationships_company": {
           "name": "company_relationships_company",
-          "columns": [
-            "company_id",
-            "role"
-          ],
+          "columns": ["company_id", "role"],
           "isUnique": false
         },
         "company_relationships_person": {
           "name": "company_relationships_person",
-          "columns": [
-            "person_id"
-          ],
+          "columns": ["person_id"],
           "isUnique": false
         }
       },
@@ -526,12 +494,8 @@
           "name": "company_relationships_company_id_companies_id_fk",
           "tableFrom": "company_relationships",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -539,12 +503,8 @@
           "name": "company_relationships_person_id_people_id_fk",
           "tableFrom": "company_relationships",
           "tableTo": "people",
-          "columnsFrom": [
-            "person_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["person_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -616,23 +576,17 @@
       "indexes": {
         "document_generations_request": {
           "name": "document_generations_request",
-          "columns": [
-            "request_key"
-          ],
+          "columns": ["request_key"],
           "isUnique": true
         },
         "document_generations_case": {
           "name": "document_generations_case",
-          "columns": [
-            "case_id"
-          ],
+          "columns": ["case_id"],
           "isUnique": false
         },
         "document_generations_family": {
           "name": "document_generations_family",
-          "columns": [
-            "family_id"
-          ],
+          "columns": ["family_id"],
           "isUnique": false
         }
       },
@@ -641,12 +595,8 @@
           "name": "document_generations_case_id_resolution_cases_id_fk",
           "tableFrom": "document_generations",
           "tableTo": "resolution_cases",
-          "columnsFrom": [
-            "case_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["case_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -654,12 +604,8 @@
           "name": "document_generations_company_id_companies_id_fk",
           "tableFrom": "document_generations",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -699,12 +645,8 @@
           "name": "documents_company_id_companies_id_fk",
           "tableFrom": "documents",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -762,9 +704,7 @@
       "indexes": {
         "generation_records_generation": {
           "name": "generation_records_generation",
-          "columns": [
-            "generation_id"
-          ],
+          "columns": ["generation_id"],
           "isUnique": false
         }
       },
@@ -773,12 +713,8 @@
           "name": "generation_records_generation_id_document_generations_id_fk",
           "tableFrom": "generation_records",
           "tableTo": "document_generations",
-          "columnsFrom": [
-            "generation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["generation_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -786,12 +722,8 @@
           "name": "generation_records_company_id_companies_id_fk",
           "tableFrom": "generation_records",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -842,9 +774,7 @@
       "indexes": {
         "jobs_period_unique": {
           "name": "jobs_period_unique",
-          "columns": [
-            "period_key"
-          ],
+          "columns": ["period_key"],
           "isUnique": true
         }
       },
@@ -853,12 +783,8 @@
           "name": "jobs_company_id_companies_id_fk",
           "tableFrom": "jobs",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -898,12 +824,8 @@
           "name": "officer_events_company_id_companies_id_fk",
           "tableFrom": "officer_events",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -971,9 +893,7 @@
       "indexes": {
         "people_full_name": {
           "name": "people_full_name",
-          "columns": [
-            "full_name"
-          ],
+          "columns": ["full_name"],
           "isUnique": false
         }
       },
@@ -1056,10 +976,7 @@
       "indexes": {
         "reminders_open_by_company": {
           "name": "reminders_open_by_company",
-          "columns": [
-            "company_id",
-            "resolved"
-          ],
+          "columns": ["company_id", "resolved"],
           "isUnique": false
         }
       },
@@ -1068,12 +985,8 @@
           "name": "reminders_company_id_companies_id_fk",
           "tableFrom": "reminders",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1110,9 +1023,7 @@
       "indexes": {
         "mutation_requests_created_at": {
           "name": "mutation_requests_created_at",
-          "columns": [
-            "created_at"
-          ],
+          "columns": ["created_at"],
           "isUnique": false
         }
       },
@@ -1201,10 +1112,7 @@
       "indexes": {
         "assembly_versions_unique": {
           "name": "assembly_versions_unique",
-          "columns": [
-            "assembly_id",
-            "version"
-          ],
+          "columns": ["assembly_id", "version"],
           "isUnique": true
         }
       },
@@ -1213,12 +1121,8 @@
           "name": "assembly_versions_assembly_fk",
           "tableFrom": "resolution_assembly_versions",
           "tableTo": "resolution_assemblies",
-          "columnsFrom": [
-            "assembly_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["assembly_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1269,16 +1173,12 @@
       "indexes": {
         "resolution_cases_company": {
           "name": "resolution_cases_company",
-          "columns": [
-            "company_id"
-          ],
+          "columns": ["company_id"],
           "isUnique": false
         },
         "resolution_cases_job": {
           "name": "resolution_cases_job",
-          "columns": [
-            "job_id"
-          ],
+          "columns": ["job_id"],
           "isUnique": false
         }
       },
@@ -1287,12 +1187,8 @@
           "name": "resolution_cases_company_id_companies_id_fk",
           "tableFrom": "resolution_cases",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1364,9 +1260,7 @@
       "indexes": {
         "session_token_unique": {
           "name": "session_token_unique",
-          "columns": [
-            "token"
-          ],
+          "columns": ["token"],
           "isUnique": true
         }
       },
@@ -1375,12 +1269,8 @@
           "name": "session_user_id_user_id_fk",
           "tableFrom": "session",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1506,9 +1396,7 @@
       "indexes": {
         "user_email_unique": {
           "name": "user_email_unique",
-          "columns": [
-            "lower(\"email\")"
-          ],
+          "columns": ["lower(\"email\")"],
           "isUnique": true
         }
       },

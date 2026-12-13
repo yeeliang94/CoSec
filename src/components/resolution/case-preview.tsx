@@ -2,14 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CANDIDATE_KEY, type ResolvedDocument } from '@/domain/resolution/model';
 import { Empty, Message, Icon, LoadLine } from '@/components/ui';
-import {
-  getJson,
-  issueFields,
-  postJson,
-  type ClausesResponse,
-  type Issue,
-  type IssueField,
-} from './api';
+import { issueFields, postJson, type Issue, type IssueField } from './api';
 import type { CaseApi } from './case-workspace';
 import { DocumentPreview } from './document-preview';
 import { useLoad } from './use-load';
@@ -17,8 +10,6 @@ import { useLoad } from './use-load';
 type Preview = {
   resolved: ResolvedDocument | null;
   issues: Issue[];
-  fields: IssueField[];
-  clauses: ClausesResponse | null;
 };
 
 // A per-person question can have a separate gap for each person, so the row is part of the key.
@@ -37,51 +28,39 @@ export function CasePreview({ api }: { api: CaseApi }) {
   // Nothing to preview until a layout is chosen; asking the server would only return an error.
   const load = useLoad<Preview | null>(async () => {
     if (!hasSelection) return null;
-    const [preview, clauses] = await Promise.all([
-      postJson<{ resolved: ResolvedDocument | null; issues: Issue[] }>(
-        `/api/resolution-cases/${item.id}/preview`,
-        {},
-      ),
-      // The form names each field, so issues can be phrased against what the reader sees.
-      getJson<ClausesResponse>(`/api/resolution-cases/${item.id}/clauses`).catch(() => null),
-    ]);
-    const form = clauses?.form;
-    // What the document shows as missing, plus anything else generating would refuse.
+    return postJson<Preview>(`/api/resolution-cases/${item.id}/preview`, {});
+  }, [item.id, item.revision, hasSelection]);
+
+  const { setGaps } = ui;
+  const clausesData = ui.clauses;
+  const { issues, fields } = useMemo(() => {
+    const form = clausesData?.form;
     const seen = new Set<string>();
-    const issues = [...preview.issues, ...(clauses?.issues ?? [])].filter((issue) => {
-      const key = issueKey(issue);
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-    const fields = form ? issueFields(form) : [];
+    const combined = [...(load.data?.issues ?? []), ...(clausesData?.issues ?? [])].filter(
+      (issue) => {
+        const key = issueKey(issue);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      },
+    );
+    const list: IssueField[] = form ? issueFields(form) : [];
     // A value worked out from a missing answer is the same gap, reported once at that answer.
     const fromMissingAnswer = (issue: Issue) => {
-      const path = fields.find((f) => f.id === issue.fieldId)?.source?.path ?? '';
+      const path = list.find((f) => f.id === issue.fieldId)?.source?.path ?? '';
       return (
         path.startsWith('selection.') &&
-        issues.some((other) => other.fieldId === path.split('.')[1])
+        combined.some((other) => other.fieldId === path.split('.')[1])
       );
     };
     return {
-      ...preview,
-      issues: issues.filter((issue) => !fromMissingAnswer(issue)),
-      fields,
-      clauses,
+      issues: combined.filter((issue) => !fromMissingAnswer(issue)),
+      fields: list,
     };
-  }, [item.id, item.revision, hasSelection]);
-
-  const { setGaps, setClauses } = ui;
-  const gaps = load.data?.issues;
-  const fields = load.data?.fields;
-  const clausesData = load.data?.clauses;
+  }, [load.data?.issues, clausesData]);
   useEffect(() => {
-    setGaps(gaps ?? [], fields ?? []);
-  }, [gaps, fields, setGaps]);
-  // The saved form, shared with Finish (date warnings, the director list update).
-  useEffect(() => {
-    if (clausesData !== undefined) setClauses(clausesData);
-  }, [clausesData, setClauses]);
+    setGaps(issues, fields);
+  }, [issues, fields, setGaps]);
 
   // Wording being tried out shows in the page; the saved document returns as soon as it stops.
   // A trial is tied to the saved revision it was built from, so a later save never shows stale answers.

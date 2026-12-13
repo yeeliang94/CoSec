@@ -1,5 +1,5 @@
 'use client';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
 import Link from 'next/link';
 import { Hint } from '@/components/ui';
 
@@ -9,18 +9,15 @@ import { Hint } from '@/components/ui';
  */
 export function CutLink({ href, text }: { href: string; text: string }) {
   const ref = useRef<HTMLAnchorElement>(null);
-  const [cut, setCut] = useState(false);
-  useLayoutEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    const measure = () => setCut(element.scrollWidth > element.clientWidth + 1);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [text]);
   return (
-    <Hint text={text} block disabled={!cut}>
+    <Hint
+      text={text}
+      block
+      shouldOpen={() => {
+        const element = ref.current;
+        return Boolean(element && element.scrollWidth > element.clientWidth + 1);
+      }}
+    >
       {href.startsWith('/api/') ? (
         // A file download, not a page: a plain link.
         <a ref={ref} className="cut cut-link" href={href}>

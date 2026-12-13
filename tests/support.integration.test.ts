@@ -51,8 +51,7 @@ describe('support operations against SQLite', () => {
       emailVerified: true,
       createdAt: now,
       updatedAt: now,
-      capabilities: actor.capabilities,
-      companyIds: actor.companyIds,
+      access: 'member',
       preferences: actor.preferences,
       active: true,
     });

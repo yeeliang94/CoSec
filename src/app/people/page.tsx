@@ -18,7 +18,6 @@ import { caseStatus } from '@/domain/resolution/cases';
 import { particularsAt, personEmail } from '@/domain/resolution/particulars';
 import { ROLE_NAMES } from '@/domain/audit-labels';
 import type { AuditEntryView } from '@/domain/resolution/records';
-import { roleOf } from '@/domain/model';
 import { currentDate, auditEntryLabel, formatDate, useWorkspace } from '@/components/workspace';
 import {
   CutText,
@@ -31,13 +30,11 @@ import {
   Hint,
   ListFilter,
   Message,
-  NoCompanyAccess,
   PageHeader,
   RecordUnavailable,
   SectionHead,
   StatusLine,
   Tabs,
-  hasNoCompanyAccess,
   type Fact,
   LoadLine,
   DrawerActions,
@@ -167,9 +164,6 @@ function PeopleDirectory() {
       {newLabel}
     </button>
   ) : null;
-  // A reader with no companies sees only people they created themselves; when there are none,
-  // say why the list is empty instead of suggesting the workspace has no people (finding 8).
-  const noAccess = hasNoCompanyAccess(data.actor) && rows?.length === 0 && !filtering;
   return (
     <div className="people">
       <PageHeader title="People" actions={create} />
@@ -260,8 +254,6 @@ function PeopleDirectory() {
                 >
                   {organisations ? 'No matching organisations' : 'No matching people'}
                 </Empty>
-              ) : noAccess ? (
-                <NoCompanyAccess admin={roleOf(data.actor.capabilities) === 'admin'} />
               ) : (
                 <Empty action={create}>{organisations ? 'No organisations' : 'No people'}</Empty>
               )
@@ -351,7 +343,7 @@ function PersonDetail({
         label={person?.kind === 'organisation' ? 'organisation' : 'person'}
       />
       {person && data ? (
-        <div className="person">
+        <div className="person" data-loading={load.loading || undefined}>
           <div className="sechead person-head">
             <h2>{person.fullName}</h2>
             {canManage ? (

@@ -1,5 +1,10 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import { WorkspaceProvider } from '@/components/workspace';
+import type { Workspace } from '@/domain/model';
+import { resolveSessionUserId } from '@/server/auth';
+import { getActorById, listCompanies, listUsers } from '@/server/repository';
+import { getWorkspaceSupport } from '@/server/support';
 import './globals.css';
 import './parts.css';
 import './refresh-resolution.css';
@@ -14,11 +19,28 @@ import './imports.css';
 export const metadata: Metadata = {
   description: 'Internal company secretarial workbench',
 };
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+async function loadInitialWorkspace(): Promise<Workspace | null> {
+  try {
+    const userId = await resolveSessionUserId(await headers());
+    if (!userId) return null;
+    const actor = await getActorById(userId);
+    if (!actor) return null;
+    const [companies, users, support] = await Promise.all([
+      listCompanies(actor),
+      listUsers(),
+      getWorkspaceSupport(actor),
+    ]);
+    return { actor, companies, users, ...support };
+  } catch {
+    return null;
+  }
+}
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const initialData = await loadInitialWorkspace();
   return (
     <html lang="en">
       <body>
-        <WorkspaceProvider>{children}</WorkspaceProvider>
+        <WorkspaceProvider initialData={initialData}>{children}</WorkspaceProvider>
       </body>
     </html>
   );

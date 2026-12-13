@@ -1,5 +1,5 @@
 import { requireActor } from '@/server/auth';
-import { attachment, endpoint } from '@/server/http';
+import { attachment, bufferView, endpoint } from '@/server/http';
 import { downloadGeneration } from '@/server/resolution/generation-records';
 
 /** Stored bytes of a Ready generation only; hash-checked and audited. */
@@ -11,7 +11,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   });
   if (!download) return error;
   const { document, bytes } = download;
-  return new Response(new Uint8Array(bytes), {
+  return new Response(bufferView(bytes), {
     headers: {
       'Content-Type': document.mimeType,
       'Content-Disposition': attachment(document.originalName),

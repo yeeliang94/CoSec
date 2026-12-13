@@ -12,6 +12,7 @@ import {
   type Actor,
   type Company,
   type OfficerEvent,
+  levelOf,
 } from '../src/domain/model';
 import type {
   CompanyProfile,
@@ -300,8 +301,7 @@ describe('resolution templates, selection and generation against SQLite', () => 
         emailVerified: true,
         createdAt: new Date(),
         updatedAt: new Date(),
-        capabilities: u.capabilities,
-        companyIds: u.companyIds,
+        access: levelOf(u.capabilities),
         preferences: u.preferences,
         active: true,
       });

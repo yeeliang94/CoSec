@@ -144,12 +144,16 @@ export function assertSafeWorkbook(pkg: ZipPackage) {
 }
 
 /** FilingInfo column E, rows 11 to 29, as stored in a workbook made by mTool. */
-export function readFilingInfo(bytes: Buffer): Record<string, string> {
-  let pkg;
-  try {
-    pkg = readPackage(bytes);
-  } catch {
-    throw new NotAnAr1Workbook('This file is not an Excel workbook.');
+export function readFilingInfo(input: Buffer | ZipPackage): Record<string, string> {
+  let pkg: ZipPackage;
+  if (Buffer.isBuffer(input)) {
+    try {
+      pkg = readPackage(input);
+    } catch {
+      throw new NotAnAr1Workbook('This file is not an Excel workbook.');
+    }
+  } else {
+    pkg = input;
   }
   let path;
   try {

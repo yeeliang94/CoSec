@@ -1,5 +1,5 @@
 import { requireActor } from '@/server/auth';
-import { attachment, endpoint } from '@/server/http';
+import { attachment, bufferView, endpoint } from '@/server/http';
 import { downloadVersion } from '@/server/ar1/download';
 import { XLSX_MIME } from '@/server/storage';
 
@@ -12,7 +12,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     return { ok: true };
   });
   if (!file) return error;
-  return new Response(new Uint8Array(file.bytes), {
+  return new Response(bufferView(file.bytes), {
     headers: {
       'Content-Type': XLSX_MIME,
       'Content-Disposition': attachment(file.fileName),

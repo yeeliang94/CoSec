@@ -1,5 +1,7 @@
 # CoSec Workspace
 
+**Taste:** before any building, writing, design, architecture, agent-prompt or analysis work, read `~/.agents/taste/README.md` and the file it names for that work. It holds the owner's principles; this project's own files win where they are more specific. If that folder is not on this machine, say so and continue with this project's files.
+
 Read [DESIGN.md](DESIGN.md) before any UI, component, layout, typography, stylesheet or prototype work, and again before you report it done. It is the design system and the visual authority. If you add a shared part or change a colour, size or rule, update DESIGN.md and the design system board in the same change.
 
 Keep legal and regulatory rules tied to approved sources and versions. Preserve unrelated local changes and validate the user path affected by each change.

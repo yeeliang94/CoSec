@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { hashPassword } from 'better-auth/crypto';
 import { closeDatabase, db, transaction, writerDb } from '../src/server/db';
@@ -7,11 +8,10 @@ import * as s from '../src/server/schema';
 import {
   defaultPreferences,
   defaultSettings,
-  type Capability,
+  type AccessLevel,
   type Company,
   type Actor,
 } from '../src/domain/model';
-import { ROLE_CAPABILITIES } from '../src/domain/model';
 import { storeUpload } from '../src/server/storage';
 import { syncDirectorProjection } from '../src/server/records/relationships';
 import { lockCompany } from '../src/server/records/scope';
@@ -24,27 +24,53 @@ if (existing.length) {
 }
 const companyIds = Array.from({ length: 6 }, () => randomUUID());
 const now = new Date();
-const definitions: { key: string; name: string; capabilities: Capability[]; scope: string[] }[] = [
+// Sample teams and people: one of each access level, with titles and a reporting line.
+const teamIds = { management: randomUUID(), corporate: randomUUID(), compliance: randomUUID() };
+for (const [key, name] of [
+  ['management', 'Management'],
+  ['corporate', 'Corporate team'],
+  ['compliance', 'Compliance team'],
+] as const)
+  await writerDb.insert(s.teams).values({ id: teamIds[key], name, createdAt: now, updatedAt: now });
+const definitions: {
+  key: string;
+  name: string;
+  access: AccessLevel;
+  title: string;
+  team: keyof typeof teamIds;
+  reportsTo?: string;
+}[] = [
   {
     key: 'owner',
     name: 'Owner administrator',
-    capabilities: ROLE_CAPABILITIES.admin,
-    scope: companyIds,
+    access: 'system_admin',
+    title: 'Systems administrator',
+    team: 'management',
+  },
+  { key: 'reviewer', name: 'Daniel Tan', access: 'member', title: 'Director', team: 'management' },
+  {
+    key: 'admin',
+    name: 'Account administrator',
+    access: 'user_admin',
+    title: 'Office manager',
+    team: 'management',
+    reportsTo: 'reviewer',
   },
   {
     key: 'executive',
     name: 'Aina Rahman',
-    capabilities: ROLE_CAPABILITIES.user,
-    scope: companyIds,
+    access: 'member',
+    title: 'Senior executive',
+    team: 'corporate',
+    reportsTo: 'reviewer',
   },
-  { key: 'reviewer', name: 'Daniel Tan', capabilities: ROLE_CAPABILITIES.user, scope: companyIds },
-  { key: 'lodger', name: 'Mei Lim', capabilities: ROLE_CAPABILITIES.user, scope: companyIds },
-  { key: 'admin', name: 'Account administrator', capabilities: ROLE_CAPABILITIES.admin, scope: [] },
   {
-    key: 'limited',
-    name: 'Scoped executive',
-    capabilities: ROLE_CAPABILITIES.user,
-    scope: [companyIds[0]],
+    key: 'lodger',
+    name: 'Mei Lim',
+    access: 'member',
+    title: 'Assistant',
+    team: 'compliance',
+    reportsTo: 'executive',
   },
 ];
 const credentials: { key: string; email: string; password: string; id: string }[] = [];
@@ -59,11 +85,13 @@ for (const def of definitions) {
     emailVerified: true,
     createdAt: now,
     updatedAt: now,
-    capabilities: def.capabilities,
-    companyIds: def.scope,
+    access: def.access,
+    title: def.title,
+    reportsTo: credentials.find((c) => c.key === def.reportsTo)?.id ?? null,
     preferences: defaultPreferences,
     active: true,
   });
+  await writerDb.insert(s.teamMembers).values({ teamId: teamIds[def.team], userId: id });
   await writerDb.insert(s.account).values({
     id: randomUUID(),
     userId: id,
@@ -75,6 +103,15 @@ for (const def of definitions) {
   });
   credentials.push({ key: def.key, email, password, id });
 }
+const idOf = (key: string) => credentials.find((c) => c.key === key)!.id;
+await writerDb
+  .update(s.teams)
+  .set({ leadId: idOf('reviewer') })
+  .where(eq(s.teams.id, teamIds.management));
+await writerDb
+  .update(s.teams)
+  .set({ leadId: idOf('executive') })
+  .where(eq(s.teams.id, teamIds.corporate));
 await writerDb.insert(s.settings).values({
   id: 'firm',
   revision: 1,
