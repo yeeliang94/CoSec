@@ -106,7 +106,7 @@ export function UserDrawer({
   onClose: () => void;
   onSaved: (result: string, id: string) => Promise<void>;
 }) {
-  const { data } = useWorkspace();
+  const { data, refresh } = useWorkspace();
   // Only the fields this form shows an error under; any other error shows at the top.
   const error = useFormError(
     teams.length ? ['email', 'reportsTo', 'teamIds'] : ['email', 'reportsTo'],
@@ -137,7 +137,12 @@ export function UserDrawer({
     setPending(true);
     try {
       const reply = await request<{ id: string }>('/api/users', body);
-      await onSaved(done, reply.id);
+      const refreshesUsers =
+        body.action === 'create' ||
+        body.action === 'update' ||
+        body.action === 'deactivate' ||
+        body.action === 'reactivate';
+      await Promise.all([onSaved(done, reply.id), refreshesUsers ? refresh() : Promise.resolve()]);
       return true;
     } catch (e) {
       shown.fail(e, failed);

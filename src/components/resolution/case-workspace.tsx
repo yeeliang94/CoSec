@@ -445,10 +445,18 @@ export function CaseWorkspace({ id }: { id: string }) {
           requestId: newRequestId(),
           ...payload,
         });
-        const dateChanged = next.resolutionDate !== load.data?.case.resolutionDate;
+        const prev = load.data?.case;
+        const boundDetailsChanged =
+          action === 'set_custom' ||
+          action === 'link_job' ||
+          next.title !== prev?.title ||
+          next.instructionDate !== prev?.instructionDate ||
+          next.resolutionDate !== prev?.resolutionDate ||
+          next.effectiveDate !== prev?.effectiveDate ||
+          next.personId !== prev?.personId;
         latestRevision.current = next.revision;
         load.setData((current) => (current ? { ...current, case: next } : current));
-        if (dateChanged) {
+        if (boundDetailsChanged) {
           const freshClauses = await getJson<ClausesResponse>(
             '/api/resolution-cases/' + id + '/clauses',
           ).catch(() => null);
