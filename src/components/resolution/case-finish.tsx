@@ -165,9 +165,7 @@ function ReviewStatus({ api }: { api: CaseApi }) {
       </section>
     );
   if (!api.canEdit) return null;
-  const reviewers = data.users.filter(
-    (user) => user.id !== data.actor.id && user.companyIds.includes(item.companyId),
-  );
+  const reviewers = data.users.filter((user) => user.id !== data.actor.id);
   const why = !item.selection
     ? 'Choose the wording first'
     : !reviewerId

@@ -2,22 +2,12 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { roleOf } from '@/domain/model';
 import { nextReturn } from '@/domain/ar1/returns';
 import type { ReturnRow } from '@/server/ar1/returns';
 import { getJson } from '@/components/resolution/api';
 import { useLoad } from '@/components/resolution/use-load';
 import { currentDate, formatDate, useWorkspace } from '@/components/workspace';
-import {
-  CutText,
-  Empty,
-  hasNoCompanyAccess,
-  ListFilter,
-  NoCompanyAccess,
-  PageHeader,
-  ShowMore,
-  useShowMore,
-} from '@/components/ui';
+import { CutText, Empty, ListFilter, PageHeader, ShowMore, useShowMore } from '@/components/ui';
 import { NewCompany } from '@/components/new-company';
 
 /** Search and the opening-record filter appear only on a list longer than this. */
@@ -35,7 +25,11 @@ export default function Companies() {
     [data?.companies],
   );
   // Each company's earliest return not yet downloaded, so a lodged return never reads as overdue.
-  const returns = useLoad(() => getJson<{ returns: ReturnRow[] }>('/api/annual-returns'), []);
+  const returns = useLoad(
+    () => getJson<{ returns: ReturnRow[] }>('/api/annual-returns'),
+    [],
+    'annual-returns',
+  );
   const due = useMemo(() => {
     const map = new Map<string, string>();
     for (const r of returns.data?.returns ?? []) {
@@ -55,22 +49,19 @@ export default function Companies() {
   if (!data) return null;
   const canAdd = data.actor.capabilities.includes('prepare_job');
   const today = currentDate();
-  const noAccess = hasNoCompanyAccess(data.actor);
   return (
     <>
       <PageHeader
         title="Companies"
         actions={
-          noAccess ? undefined : (
-            <>
-              <Link href="/companies/imports">Import records</Link>
-              {canAdd ? (
-                <button type="button" className="link" onClick={() => setAdding(true)}>
-                  New company
-                </button>
-              ) : null}
-            </>
-          )
+          <>
+            <Link href="/companies/imports">Import records</Link>
+            {canAdd ? (
+              <button type="button" className="link" onClick={() => setAdding(true)}>
+                New company
+              </button>
+            ) : null}
+          </>
         }
       />
       {adding ? (
@@ -84,9 +75,7 @@ export default function Companies() {
         />
       ) : null}
       <div className="companies-list list">
-        {noAccess ? (
-          <NoCompanyAccess admin={roleOf(data.actor.capabilities) === 'admin'} />
-        ) : !all.length ? (
+        {!all.length ? (
           <Empty
             action={
               canAdd ? (

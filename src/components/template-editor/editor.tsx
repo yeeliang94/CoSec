@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import TextAlign from '@tiptap/extension-text-align';
@@ -183,8 +183,24 @@ export function TemplateEditor({
   // Content lost on load blocks saving for this editor's life. Placeholder issues are re-reported
   // by fromTiptap while the placeholder remains, so they clear once it is removed.
   const loadIssues = useRef(initial.issues.filter((issue) => !issue.live));
-  const callbacks = useRef({ onChange, onSelection });
-  callbacks.current = { onChange, onSelection };
+  const callbacks = useRef({ onChange, onSelection, mode });
+  callbacks.current = { onChange, onSelection, mode };
+  const [pendingDirty, setPendingDirty] = useState(false);
+  const updateTimer = useRef<number | null>(null);
+  const pendingEditor = useRef<Parameters<NonNullable<Parameters<typeof useEditor>[0]['onUpdate']>>[0]['editor'] | null>(null);
+  const flushUpdate = () => {
+    if (updateTimer.current !== null) {
+      window.clearTimeout(updateTimer.current);
+      updateTimer.current = null;
+    }
+    const ed = pendingEditor.current;
+    if (!ed) return;
+    pendingEditor.current = null;
+    const result = fromTiptap(ed.getJSON() as never, callbacks.current.mode);
+    callbacks.current.onChange(result.blocks, [...loadIssues.current, ...result.issues]);
+    setPendingDirty(false);
+  };
+  useEffect(() => () => flushUpdate(), []); // eslint-disable-line react-hooks/exhaustive-deps
   const editor = useEditor({
     immediatelyRender: false,
     shouldRerenderOnTransaction: true,
@@ -224,9 +240,13 @@ export function TemplateEditor({
       },
     },
     onUpdate: ({ editor }) => {
-      const result = fromTiptap(editor.getJSON() as never, mode);
-      callbacks.current.onChange(result.blocks, [...loadIssues.current, ...result.issues]);
+      pendingEditor.current = editor;
+      // Mark dirty immediately so navigation guards catch Back/reload even inside the 150ms debounce.
+      setPendingDirty(true);
+      if (updateTimer.current !== null) window.clearTimeout(updateTimer.current);
+      updateTimer.current = window.setTimeout(flushUpdate, 150);
     },
+    onBlur: () => flushUpdate(),
     onSelectionUpdate: ({ editor }) => callbacks.current.onSelection?.(contextOf(editor)),
   });
   useEffect(() => {
@@ -352,7 +372,7 @@ export function TemplateEditor({
 
   return (
     <TemplateFieldsContext.Provider value={{ fields, onEdit: editNode }}>
-      <div className="template-editor">
+      <div className="template-editor" data-dirty={pendingDirty ? 'true' : undefined}>
         {readOnly || !editor ? null : (
           <Toolbar
             editor={editor}

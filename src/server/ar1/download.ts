@@ -65,7 +65,7 @@ async function priorDownload(actor: Actor, record: AnnualReturn, requestId: stri
   );
   // A request that reused an existing version made no workbook event; its receipt names it.
   const key = requestKey(actor, `annual-return:${record.id}`, requestId);
-  const version = event?.detail.version ?? (await transaction((tx) => prior(tx, key)))?.version;
+  const version = event?.detail.version ?? (await prior(db, key))?.version;
   const download = record.downloads.find((d) => d.version === version);
   if (!download)
     throw new DomainError(
@@ -119,8 +119,14 @@ export async function uploadBlank(
   const bytes = Buffer.from(await input.file.arrayBuffer());
   let filingInfo: Record<string, string>;
   try {
-    filingInfo = readFilingInfo(bytes);
-    assertBlankTables(readPackage(bytes));
+    let pkg;
+    try {
+      pkg = readPackage(bytes);
+    } catch {
+      throw new NotAnAr1Workbook('This file is not an Excel workbook.');
+    }
+    filingInfo = readFilingInfo(pkg);
+    assertBlankTables(pkg);
   } catch (error) {
     if (error instanceof NotAnAr1Workbook) throw new DomainError(error.message);
     throw error;

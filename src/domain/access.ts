@@ -6,6 +6,8 @@ export class DomainError extends Error {
     message: string,
     public code = 'VALIDATION',
     public status = 400,
+    /** The form field the problem is about, so the screen can show it under that field. */
+    public field?: string,
   ) {
     super(message);
   }

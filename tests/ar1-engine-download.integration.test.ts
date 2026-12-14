@@ -15,7 +15,7 @@ import { startReturn, updateReturn } from '../src/server/ar1/returns';
 import { createDownload, uploadBlank } from '../src/server/ar1/download';
 import { reconcilePendingGenerations } from '../src/server/resolution/generation';
 import { emptyAnswers } from '../src/domain/ar1/returns';
-import { defaultPreferences, ROLE_CAPABILITIES, type Actor } from '../src/domain/model';
+import { defaultPreferences, ACCESS_CAPABILITIES, type Actor, levelOf } from '../src/domain/model';
 
 // Matches the fixture blank: Test Sdn Bhd, 012345678910, first return made up to 1 Nov 2025.
 const tag = randomBytes(4).toString('hex');
@@ -25,7 +25,7 @@ const actor = (name: string): Actor => ({
   id: randomUUID(),
   name,
   email: `${name.toLowerCase()}-${tag}@example.invalid`,
-  capabilities: [...ROLE_CAPABILITIES.user],
+  capabilities: [...ACCESS_CAPABILITIES.member],
   companyIds: [companyId],
   preferences: defaultPreferences,
 });
@@ -72,8 +72,7 @@ beforeAll(async () => {
       emailVerified: true,
       createdAt: new Date(),
       updatedAt: new Date(),
-      capabilities: a.capabilities,
-      companyIds: a.companyIds,
+      access: levelOf(a.capabilities),
       preferences: a.preferences,
       active: true,
     });

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { endpoint } from '../src/server/http';
+import { DomainError } from '../src/domain/access';
+import { request, RequestError } from '../src/components/workspace';
 
 const post = () =>
   new Request('http://127.0.0.1:4300/api/x', {
@@ -30,5 +32,23 @@ describe('validation messages', () => {
     expect(
       await errorFor(z.object({ legalName: z.string().max(5) }), { legalName: 'Too long' }),
     ).toBe('Legal name: use at most 5 characters.');
+  });
+});
+
+describe('a refusal about one field', () => {
+  it('names the field in the response, and the client reads it back', async () => {
+    const response = await endpoint(post(), async () => {
+      throw new DomainError('Someone already uses this email.', 'DUPLICATE', 409, 'email');
+    });
+    const body = await response.clone().json();
+    expect(body).toMatchObject({ error: 'Someone already uses this email.', field: 'email' });
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async () => response.clone() as Response;
+    try {
+      await expect(request('/api/users', {})).rejects.toMatchObject({ field: 'email' });
+      await expect(request('/api/users', {})).rejects.toBeInstanceOf(RequestError);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 });

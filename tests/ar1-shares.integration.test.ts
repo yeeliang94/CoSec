@@ -8,7 +8,7 @@ import { changeProfile, readProfile } from '../src/server/records/profile';
 import { changeShareEntry, listShares } from '../src/server/records/shares';
 import { listCompanyRelationships } from '../src/server/records/relationships';
 import { replay } from '../src/domain/ar1/shares';
-import { defaultPreferences, ROLE_CAPABILITIES, type Actor } from '../src/domain/model';
+import { defaultPreferences, ACCESS_CAPABILITIES, type Actor, levelOf } from '../src/domain/model';
 
 const tag = randomBytes(4).toString('hex');
 const companyId = `shares-${tag}`;
@@ -17,7 +17,7 @@ const actor = (name: string): Actor => ({
   id: randomUUID(),
   name,
   email: `${name.toLowerCase()}-${tag}@example.invalid`,
-  capabilities: [...ROLE_CAPABILITIES.user],
+  capabilities: [...ACCESS_CAPABILITIES.member],
   companyIds: [companyId],
   preferences: defaultPreferences,
 });
@@ -35,8 +35,7 @@ beforeAll(async () => {
       emailVerified: true,
       createdAt: new Date(),
       updatedAt: new Date(),
-      capabilities: a.capabilities,
-      companyIds: a.companyIds,
+      access: levelOf(a.capabilities),
       preferences: a.preferences,
       active: true,
     });

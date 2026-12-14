@@ -1173,6 +1173,26 @@ function ApplyDialog({
       setPending(false);
     }
   }
+  const dismiss = () => {
+    const dialog = ref.current;
+    if (!dialog || !dialog.open) {
+      onClose();
+      return;
+    }
+    let done = false;
+    const finishClose = () => {
+      if (done) return;
+      done = true;
+      dialog.removeEventListener('transitionend', onEnd);
+      onClose();
+    };
+    const onEnd = (event: TransitionEvent) => {
+      if (event.target === dialog && event.propertyName === 'opacity') finishClose();
+    };
+    dialog.addEventListener('transitionend', onEnd);
+    dialog.close();
+    window.setTimeout(finishClose, 120);
+  };
   return (
     <dialog
       ref={ref}
@@ -1182,7 +1202,7 @@ function ApplyDialog({
         e.preventDefault();
         if (pending) return;
         if (skipped) void finish();
-        else onClose();
+        else dismiss();
       }}
     >
       <div className="import-apply-body">
@@ -1232,7 +1252,7 @@ function ApplyDialog({
           </button>
         ) : (
           <>
-            <button type="button" disabled={pending} onClick={onClose}>
+            <button type="button" disabled={pending} onClick={dismiss}>
               Cancel
             </button>
             <button

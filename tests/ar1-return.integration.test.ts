@@ -18,7 +18,7 @@ import { createDownload, downloadVersion, uploadBlank } from '../src/server/ar1/
 import { readPackage, readText } from '../src/server/ar1/zip';
 import { cells, cellText, sharedStrings, sheetParts } from '../src/server/ar1/sheet';
 import { emptyAnswers } from '../src/domain/ar1/returns';
-import { defaultPreferences, ROLE_CAPABILITIES, type Actor } from '../src/domain/model';
+import { defaultPreferences, ACCESS_CAPABILITIES, type Actor, levelOf } from '../src/domain/model';
 
 // Matches the fixture blank: Test Sdn Bhd, 012345678910, first return made up to 1 Nov 2025.
 const tag = randomBytes(4).toString('hex');
@@ -28,7 +28,7 @@ const actor = (name: string): Actor => ({
   id: randomUUID(),
   name,
   email: `${name.toLowerCase()}-${tag}@example.invalid`,
-  capabilities: [...ROLE_CAPABILITIES.user],
+  capabilities: [...ACCESS_CAPABILITIES.member],
   companyIds: [companyId],
   preferences: defaultPreferences,
 });
@@ -59,8 +59,7 @@ beforeAll(async () => {
       emailVerified: true,
       createdAt: new Date(),
       updatedAt: new Date(),
-      capabilities: a.capabilities,
-      companyIds: a.companyIds,
+      access: levelOf(a.capabilities),
       preferences: a.preferences,
       active: true,
     });
@@ -465,7 +464,7 @@ describe('annual return', () => {
     // The same view for someone without view_identity, and other directorships are the same.
     const viewer: Actor = {
       ...actor('Viewer'),
-      capabilities: ROLE_CAPABILITIES.user.filter((c) => c !== 'view_identity'),
+      capabilities: ACCESS_CAPABILITIES.member.filter((c) => c !== 'view_identity'),
     };
     const masked = await getReturn(viewer, returnId);
     expect(masked.data.d.directors[0]).toMatchObject({

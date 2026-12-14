@@ -81,6 +81,7 @@
 
 /* ---------- Tabs ---------- */
 .tabs {
+  position: relative;
   display: flex;
   gap: 24px;
   border-bottom: 1px solid var(--line);
@@ -95,7 +96,9 @@
   background: none;
   color: var(--muted);
   white-space: nowrap;
-  transition: color var(--t-fast) var(--ease-out);
+  transition:
+    color var(--t-fast) var(--ease-out),
+    border-bottom-color var(--t-fast) var(--ease-out);
 }
 .tabs > [role='tab']:hover,
 .tabs > [role='tab']:active {
@@ -107,6 +110,20 @@
   color: var(--ink);
   font-weight: 600;
   border-bottom-color: var(--primary);
+}
+.tabs.tabs-sliding > [role='tab'][aria-selected='true'] {
+  border-bottom-color: transparent;
+}
+.tabs-indicator {
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: 1px;
+  height: 2px;
+  background: var(--primary);
+  transform-origin: left center;
+  pointer-events: none;
+  transition: transform var(--t-move) var(--ease-out);
 }
 .tabpanel {
   padding-top: 16px;
@@ -154,6 +171,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: background-color var(--t-fast) var(--ease-out);
 }
 .t th:first-child,
 .t td:first-child {
@@ -332,6 +350,18 @@
 }
 .sec:has(> .sechead > :only-child) > .sechead + .status-line + * {
   margin-top: 16px;
+}
+/* In a heading line with a link, the status line sits just before the link, kept to the line's
+   height so neither the heading nor anything under it moves. */
+.sechead-end {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+:is(.sechead-end, .pagehead-actions) > :is(.status-line, .msg) {
+  min-height: 24px;
+  margin: 0;
 }
 
 /* ---------- Waiting for a page: one muted line where the rows will be (LoadLine) ---------- */
@@ -742,6 +772,7 @@ form[data-checked] .filefield:has(.filefield-input:invalid),
   padding: 8px;
   border-radius: 4px;
   cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease-out);
 }
 .dd-opt[data-active] {
   background: var(--fill);
@@ -964,13 +995,14 @@ button.hint-icon:active {
   overflow: hidden;
   opacity: 0;
   transition:
-    block-size var(--t-move) var(--ease-out),
-    opacity var(--t-move) var(--ease-out),
-    content-visibility var(--t-move) allow-discrete;
+    block-size var(--t-exit) var(--ease-out),
+    opacity var(--t-exit) var(--ease-out),
+    content-visibility var(--t-exit) allow-discrete;
 }
 .disc[open]::details-content {
   block-size: auto;
   opacity: 1;
+  transition-duration: var(--t-move);
 }
 .disc-body {
   padding-top: 16px;
@@ -1152,16 +1184,22 @@ dialog.confirm-dialog > .actions {
 }
 
 /* The one dimmed backdrop, fading with its drawer or dialog. */
-:is(dialog.drawer, dialog.confirm-dialog)::backdrop {
+:is(dialog.drawer, dialog.confirm-dialog, dialog.import-apply)::backdrop {
   background: var(--overlay-backdrop);
   opacity: 1;
   transition:
-    opacity var(--t-panel) var(--ease-out),
-    display var(--t-panel) allow-discrete,
-    overlay var(--t-panel) allow-discrete;
+    opacity var(--t-exit) var(--ease-out),
+    display var(--t-exit) allow-discrete,
+    overlay var(--t-exit) allow-discrete;
+}
+:is(dialog.drawer, dialog.confirm-dialog, dialog.import-apply)[open]::backdrop {
+  transition-duration: var(--t-panel);
+}
+:is(dialog.drawer, dialog.confirm-dialog, dialog.import-apply):not([open])::backdrop {
+  opacity: 0;
 }
 @starting-style {
-  :is(dialog.drawer, dialog.confirm-dialog)[open]::backdrop {
+  :is(dialog.drawer, dialog.confirm-dialog, dialog.import-apply)[open]::backdrop {
     opacity: 0;
   }
 }

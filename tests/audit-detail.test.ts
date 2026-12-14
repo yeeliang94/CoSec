@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { describeChanges, fieldName, summaryRows, valueText } from '@/app/audit/audit-detail';
+import {
+  describeChanges,
+  fieldName,
+  summaryRows,
+  valueText,
+} from '@/components/audit/audit-detail';
 
 describe('Audit entry details in words', () => {
   it('writes values as words, dates and figures', () => {

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Aina Rahman, Activity – CoSec Workspace</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#284b5c;text-decoration:underline;text-decoration-color:#8a949c;text-underline-offset:3px}a:hover{color:#1e3b4b;text-decoration-color:#1e3b4b}
+h1{margin:0;font-size:20px;font-weight:600;line-height:1.3}
+h2{margin:0;font-size:16px;font-weight:600;line-height:1.3}
+.tabs{display:flex;gap:24px;border-bottom:1px solid #e0e3e6;margin-bottom:24px}
+.tabs a{color:#606972;text-decoration:none;padding:8px 0;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs a.on{color:#252b32;font-weight:600;border-bottom-color:#284b5c}
+.sechead{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:24px;margin-bottom:16px}
+.sec+.sec{margin-top:32px}
+.filter{display:flex;align-items:center;gap:8px;height:44px;border-bottom:1px solid #e0e3e6;color:#606972}
+.facts{display:grid;grid-template-columns:50% 25% 25%;gap:16px 0}
+.facts>div{padding:0 16px}.facts>div:nth-child(3n+1){padding-left:0}.facts>div:nth-child(3n){padding-right:0}
+.lbl{font-size:12px;color:#606972}
+table{width:100%;table-layout:fixed;border-collapse:collapse}
+th,td{box-sizing:border-box}
+th{height:36px;padding:8px 16px;font-size:12px;font-weight:400;color:#606972;text-align:left;vertical-align:bottom;border-bottom:1px solid #e0e3e6}
+td{height:44px;padding:0 16px;border-bottom:1px solid #e0e3e6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+th:first-child,td:first-child{padding-left:0;width:50%}th:last-child,td:last-child{padding-right:0}
+td.name a{color:#252b32;text-decoration:none;font-weight:600}
+.num{font-variant-numeric:tabular-nums}
+.form{display:flex;flex-direction:column;gap:16px}
+.field{display:flex;flex-direction:column;gap:4px}
+.inp{min-height:36px;box-sizing:border-box;padding:0 16px;border:1px solid #8a949c;border-radius:4px;display:flex;align-items:center;justify-content:space-between}
+.row{display:flex;align-items:center;gap:8px;min-height:44px;border-bottom:1px solid #e0e3e6}
+.row:first-of-type{border-top:1px solid #e0e3e6}
+.info{display:inline-flex;color:#606972}
+fieldset{border:0;margin:0;padding:0}legend{padding:0;margin-bottom:4px}
+</style>
+</helmet>
+<div style="display: flex; min-height: 1300px; background: #ffffff; color: #252b32; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.45">
+<dc-import name="Sidebar" current="settings" hint-size="208px,1300px"></dc-import>
+<main style="flex: 1 1 0; min-width: 0; padding: 24px 32px 32px; box-sizing: border-box">
+<a href="SettingsUsers.dc.html" style="display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #606972; text-decoration: none"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg>Users</a>
+<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-top: 8px; margin-bottom: 16px"><div><h1>Aina Rahman</h1><div style="font-size: 12px; color: #606972">Senior executive, Corporate team</div></div><a href="SettingsUserForm.dc.html">Edit user</a></div>
+<nav class="tabs" aria-label="User sections"><a href="UserOverview.dc.html">Overview</a><a href="UserActivity.dc.html" class="on" aria-current="page">Activity</a></nav>
+<div class="filter" style="margin-bottom: 32px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><span style="flex: 1 1 auto">Search activity</span><span style="display: flex; align-items: center; gap: 8px; color: #252b32">All records<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#606972" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></span></div>
+<section class="sec"><div class="sechead"><h2>Today, 7 Dec 2026</h2></div>
+<table><thead><tr><th>What</th><th>Company</th><th>Record</th><th>Time</th></tr></thead><tbody>
+<tr><td><a href="UserActivity.dc.html">Edited wording: change of registered address</a></td><td>{c}</td><td>{k}</td><td class="num">{t}</td></tr>
+<tr><td><a href="UserActivity.dc.html">Uploaded signed copy: board resolution 2026/14</a></td><td>{c}</td><td>{k}</td><td class="num">{t}</td></tr>
+<tr><td>Signed in</td><td>{c}</td><td>{k}</td><td class="num">{t}</td></tr>
+</tbody></table></section>
+<section class="sec"><div class="sechead"><h2>6 Dec 2026</h2></div>
+<table><thead><tr><th>What</th><th>Company</th><th>Record</th><th>Time</th></tr></thead><tbody>
+<tr><td><a href="UserActivity.dc.html">Started annual return 2026</a></td><td>{c}</td><td>{k}</td><td class="num">{t}</td></tr>
+<tr><td><a href="UserActivity.dc.html">Added director Lim Wei Jie</a></td><td>{c}</td><td>{k}</td><td class="num">{t}</td></tr>
+<tr><td><a href="UserActivity.dc.html">Changed business address</a></td><td>{c}</td><td>{k}</td><td class="num">{t}</td></tr>
+<tr><td>Signed in</td><td>{c}</td><td>{k}</td><td class="num">{t}</td></tr>
+</tbody></table></section>
+<section class="sec"><div class="sechead"><h2>5 Dec 2026</h2></div>
+<table><thead><tr><th>What</th><th>Company</th><th>Record</th><th>Time</th></tr></thead><tbody>
+<tr><td><a href="UserActivity.dc.html">Corrected share transfer of 10,000 shares</a></td><td>{c}</td><td>{k}</td><td class="num">{t}</td></tr>
+<tr><td><a href="UserActivity.dc.html">Sent resolution 2026/13 for review to Priya Nair</a></td><td>{c}</td><td>{k}</td><td class="num">{t}</td></tr>
+</tbody></table></section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1300}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -17,6 +17,7 @@ const AUDIT_ENTITY_LABELS: Record<string, string> = Object.fromEntries([
   ['output_type', 'Document type'],
   ['document_generation', 'Generated document'],
   ['user', 'User'],
+  ['team', 'Team'],
   ['relationship', 'Company relationship'],
   ['director', 'Director'],
   ['document', 'Document'],
@@ -40,6 +41,8 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   'document.download': 'Document downloaded',
   'person.particulars_upgraded': 'Particulars converted to mTool wording',
   'relationship.appointment_set': 'Director designation recorded',
+  'user.signed_out_everywhere': 'User signed out everywhere',
+  'user.password_set': 'User password set',
 };
 /**
  * Past-tense wording for the verb part of an action ("save_answers"). The one verb table: the

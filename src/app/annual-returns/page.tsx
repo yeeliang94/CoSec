@@ -2,20 +2,10 @@
 import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import type { ReturnRow } from '@/server/ar1/returns';
-import { roleOf } from '@/domain/model';
 import { useWorkspace } from '@/components/workspace';
 import { getJson } from '@/components/resolution/api';
 import { useLoad } from '@/components/resolution/use-load';
-import {
-  Empty,
-  hasNoCompanyAccess,
-  ListFilter,
-  NoCompanyAccess,
-  PageHeader,
-  TabPanel,
-  Tabs,
-  LoadLine,
-} from '@/components/ui';
+import { Empty, ListFilter, PageHeader, TabPanel, Tabs, LoadLine } from '@/components/ui';
 import { ReturnTable } from '@/components/returns/return-list';
 import { replaceParams } from '@/components/returns/address';
 
@@ -50,7 +40,11 @@ function AnnualReturns() {
     setQueryState(next);
     replaceParams({ q: next.trim() ? next : null });
   };
-  const load = useLoad(() => getJson<{ returns: ReturnRow[] }>('/api/annual-returns'), []);
+  const load = useLoad(
+    () => getJson<{ returns: ReturnRow[] }>('/api/annual-returns'),
+    [],
+    'annual-returns',
+  );
   // The heading shows at once; one muted line stands for the list while it loads (QA3 D7).
   if (!data)
     return (
@@ -63,13 +57,6 @@ function AnnualReturns() {
           reload={() => void workspace.refresh()}
           label="annual returns"
         />
-      </div>
-    );
-  if (hasNoCompanyAccess(data.actor))
-    return (
-      <div className="ar-listpage">
-        <PageHeader title="Annual returns" />
-        <NoCompanyAccess admin={roleOf(data.actor.capabilities) === 'admin'} />
       </div>
     );
   const inTab = (load.data?.returns ?? []).filter((r) =>

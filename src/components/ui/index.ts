@@ -14,14 +14,7 @@ export { Disclosure } from './disclosure';
 export { ErrorList, type ErrorItem } from './error-list';
 export { RowMenu, type RowMenuItem } from './menu';
 export { Facts, type Fact } from './facts';
-export {
-  RecordUnavailable,
-  NoCompanyAccess,
-  hasNoCompanyAccess,
-  unavailableFact,
-  COMPANY_ACCESS_HREF,
-  type RecordKind,
-} from './access';
+export { RecordUnavailable, unavailableFact, type RecordKind } from './access';
 export { Icon } from './icon';
 export { groupByDay, dayHeading, dayKey, timeOfDay, type DayGroup } from './day-groups';
 export { showMoreText, toFixText, fileSize, acceptsFile, PAGE_STEP } from './list-logic';

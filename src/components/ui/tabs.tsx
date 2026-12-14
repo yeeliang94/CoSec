@@ -1,5 +1,5 @@
 'use client';
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 /**
  * Where roving focus moves when a tab receives `key`, or null when the key is
@@ -58,8 +58,41 @@ export function Tabs<T extends string>({
   activeClassName?: string;
   controls?: string;
 }) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const sliding = className === 'tabs';
+  const [bar, setBar] = useState<{ left: number; width: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!sliding) return;
+    const list = listRef.current;
+    if (!list) return;
+    const measure = () => {
+      const activeEl = list.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      if (!activeEl) {
+        setBar(null);
+        return;
+      }
+      setBar((prev) =>
+        prev && prev.left === activeEl.offsetLeft && prev.width === activeEl.offsetWidth
+          ? prev
+          : { left: activeEl.offsetLeft, width: activeEl.offsetWidth },
+      );
+    };
+    measure();
+    const observer =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    observer?.observe(list);
+    for (const child of list.querySelectorAll<HTMLElement>('[role="tab"]')) {
+      observer?.observe(child);
+    }
+    return () => observer?.disconnect();
+  }, [sliding, selected, tabs]);
   return (
-    <div className={className} role="tablist" aria-label={ariaLabel}>
+    <div
+      ref={listRef}
+      className={bar ? `${className} tabs-sliding` : className}
+      role="tablist"
+      aria-label={ariaLabel}
+    >
       {tabs.map((tab, index) => {
         const active = tab.id === selected;
         const classes = [tabClassName, active ? activeClassName : ''].filter(Boolean).join(' ');
@@ -86,6 +119,13 @@ export function Tabs<T extends string>({
           </button>
         );
       })}
+      {sliding && bar ? (
+        <span
+          className="tabs-indicator"
+          aria-hidden="true"
+          style={{ transform: `translateX(${bar.left}px) scaleX(${bar.width})` }}
+        />
+      ) : null}
     </div>
   );
 }

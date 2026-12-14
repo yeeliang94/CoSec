@@ -1,5 +1,5 @@
 import { requireActor } from '@/server/auth';
-import { attachment, endpoint } from '@/server/http';
+import { attachment, bufferView, endpoint } from '@/server/http';
 import { previewTemplate, previewTemplateDocx } from '@/server/resolution/template-preview';
 
 /** JSON preview of a saved version or an unsaved draft, with fictional values only. */
@@ -25,7 +25,7 @@ export async function GET(request: Request) {
     return null;
   });
   if (!file) return result;
-  return new Response(new Uint8Array(file.bytes), {
+  return new Response(bufferView(file.bytes), {
     headers: {
       'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
       'Content-Disposition': attachment(file.fileName),
