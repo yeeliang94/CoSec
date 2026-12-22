@@ -867,6 +867,10 @@ form[data-checked] .filefield:has(.filefield-input:invalid),
 .menu-item.danger {
   color: var(--danger);
 }
+.menu-item .menu-check {
+  margin-left: auto;
+  color: var(--muted);
+}
 
 /* ---------- Hint ---------- */
 .hint {

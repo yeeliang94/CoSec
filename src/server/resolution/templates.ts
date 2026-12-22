@@ -271,7 +271,43 @@ async function versionSummaries(kind: Kind, ids: string[]): Promise<AnyVersion[]
     .from(table)
     .where(inArray(parent, ids))
     .orderBy(asc(table.version));
-  return rows.map((r) => JSON.parse(r.data) as AnyVersion);
+  const versions = rows.map((r) => JSON.parse(r.data) as AnyVersion);
+  if (kind === 'clause') await addSharedFields(versions as ClauseVersion[]);
+  return versions;
+}
+
+/** The questions asked once per resolution in each newest wording, offered for reuse elsewhere. */
+async function addSharedFields(versions: ClauseVersion[]) {
+  const newest = new Map<string, ClauseVersion>();
+  for (const version of versions) {
+    version.fields = [];
+    newest.set(version.clauseId, version);
+  }
+  const ids = [...newest.values()].map((version) => version.id);
+  if (!ids.length) return;
+  const rows = await db
+    .select({
+      id: s.clauseTemplateVersions.id,
+      fields: sql<string>`json_extract(${s.clauseTemplateVersions.data}, '$.fields')`,
+    })
+    .from(s.clauseTemplateVersions)
+    .where(inArray(s.clauseTemplateVersions.id, ids));
+  const fields = new Map(rows.map((r) => [r.id, JSON.parse(r.fields) as ClauseVersion['fields']]));
+  for (const version of newest.values())
+    version.fields = (fields.get(version.id) ?? []).filter((f) => f.scope === 'case');
+}
+
+/** Everything a draft still needs before review, so nothing is first heard of on submitting. */
+async function draftIssues(
+  kind: Kind,
+  template: AnyTemplate,
+  version: AnyVersion,
+  tx: Transaction | typeof db = db,
+) {
+  const issues = await versionIssues(kind, template, version, tx);
+  return version.status === 'Draft' || version.status === 'Returned'
+    ? [...issues, ...publicationIssues(version, `${unitWord(kind)} "${template.name}"`)]
+    : issues;
 }
 
 export async function getVersion(actor: Actor, kind: Kind, templateId: string, versionId: string) {
@@ -288,7 +324,11 @@ export async function getVersion(actor: Actor, kind: Kind, templateId: string, v
   return {
     template,
     version,
-    issues: await versionIssues(kind, template, version),
+    previous:
+      predecessor && (predecessor.status === 'Published' || predecessor.status === 'Superseded')
+        ? predecessor
+        : null,
+    issues: await draftIssues(kind, template, version),
     changes: predecessor ? diff(contentOf(predecessor), contentOf(version)) : [],
   };
 }
@@ -609,7 +649,7 @@ export async function applyVersionAction<K extends Kind>(
           contentHash: null,
           editors: withEditor(current, actor.id),
         } as AnyVersion;
-        issues = await versionIssues(kind, template, next, tx);
+        issues = await draftIssues(kind, template, next, tx);
         break;
       case 'submit':
         if (current.status !== 'Draft' && current.status !== 'Returned')

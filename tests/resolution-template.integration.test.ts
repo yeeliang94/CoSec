@@ -471,6 +471,10 @@ describe('resolution templates, selection and generation against SQLite', () => 
     });
     // A13: the draft is saved with its issues; submission is blocked with the location.
     expect(saved.issues.some((i) => i.location.endsWith('paragraph 1 › field "nope"'))).toBe(true);
+    // What review will ask for is listed while drafting, not first on submitting.
+    expect(saved.issues.map((i) => i.location.split(' › ').at(-1))).toEqual(
+      expect.arrayContaining(['source', 'effective date']),
+    );
     v = saved.version;
     const blocked = await errorOf(
       applyVersionAction(author, 'clause', created.id, v.id, {

@@ -11,6 +11,8 @@ export type RowMenuItem = {
   confirm?: { label: string; cancelLabel: string };
   /** Shown in red (Archive, Delete). */
   danger?: boolean;
+  /** One of several settings, or a setting that is on or off: a tick shows when it is on. */
+  checked?: boolean;
 };
 
 const ITEM = 36;
@@ -47,7 +49,7 @@ export function RowMenu({
   const menu = useRef<HTMLDivElement>(null);
   const dismissedByPointer = useRef(false);
   const entries = () => [
-    ...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []),
+    ...(menu.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []),
   ];
   const close = (restoreFocus = true) => {
     hidePopover(menu.current);
@@ -172,7 +174,8 @@ export function RowMenu({
           items.map((item) => (
             <button
               type="button"
-              role="menuitem"
+              role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+              aria-checked={item.checked}
               tabIndex={-1}
               key={item.label}
               className={item.danger ? 'menu-item danger' : 'menu-item'}
@@ -183,6 +186,7 @@ export function RowMenu({
               }}
             >
               {item.label}
+              {item.checked ? <Icon kind="tick" className="menu-check" /> : null}
             </button>
           ))
         )}

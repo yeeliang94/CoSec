@@ -71,6 +71,8 @@ export function Icon({
     ),
     chevron: <path d="M6 9l6 6 6-6" />,
     tick: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+    undo: <path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-4" />,
+    redo: <path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h4" />,
     close: <path d="M6 6l12 12M18 6L6 18" />,
     info: (
       <>

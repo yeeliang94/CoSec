@@ -875,7 +875,7 @@ td .state {
   border-bottom: 1px solid var(--border);
   background: var(--table-header);
 }
-.editor-toolbar button {
+.editor-toolbar button:not(.menu-item) {
   padding: 4px 7px;
   font-size: var(--text-meta);
   min-height: 36px;
@@ -1113,8 +1113,7 @@ fieldset > label.inline {
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 650px) {
-  .template-toolbar button,
-  .template-toolbar select {
+  .template-toolbar button {
     min-height: 40px;
   }
 }
@@ -1303,6 +1302,37 @@ code {
   margin: 0 0 0.7em;
   padding-left: 1.6em;
 }
+/* The same marks the Word file prints at each level */
+.document-page ul {
+  list-style: disc;
+}
+.document-page ol {
+  list-style: decimal;
+}
+.document-page :is(ol, ul) ul {
+  list-style: '–  ';
+}
+.document-page :is(ol, ul) ol,
+.template-canvas .tiptap :is(ol, ul) ol {
+  list-style: letter-in-brackets;
+}
+.document-page :is(ol, ul) :is(ol, ul) ol,
+.template-canvas .tiptap :is(ol, ul) :is(ol, ul) ol {
+  list-style: roman-in-brackets;
+}
+.document-page :is(ol, ul) :is(ol, ul) ul {
+  list-style: disc;
+}
+@counter-style letter-in-brackets {
+  system: extends lower-alpha;
+  prefix: '(';
+  suffix: ') ';
+}
+@counter-style roman-in-brackets {
+  system: extends lower-roman;
+  prefix: '(';
+  suffix: ') ';
+}
 .document-table table {
   font-size: inherit;
   margin: 0 0 0.7em;
@@ -1441,17 +1471,6 @@ code {
   background: var(--selection);
   color: var(--ink);
 }
-.wording-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-  align-items: center;
-  margin-bottom: var(--space-md);
-}
-.wording-actions label {
-  width: 260px;
-  max-width: 100%;
-}
 .template-main {
   min-width: 0;
 }
@@ -1554,22 +1573,12 @@ code {
   position: sticky;
   top: 0;
   z-index: 3;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
   border-radius: 4px 4px 0 0;
-}
-.template-toolbar select {
-  width: 128px;
-  min-height: 36px;
-  padding: 4px 24px 4px 6px;
-  background-position: right 7px center;
-  font-size: var(--text-meta);
 }
 .toolbar-group {
   display: inline-flex;
-  flex-wrap: wrap;
-  gap: 2px;
+  gap: 4px;
 }
 .template-toolbar button[aria-pressed='true'] {
   background: var(--selection);
@@ -1593,6 +1602,14 @@ code {
 .template-canvas .tiptap:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+/* Where the next field goes, while the cursor is elsewhere on the page */
+.insertion-point {
+  margin: 0 -1px;
+  border-left: 2px solid var(--primary);
+}
+.insertion-range {
+  background: var(--selection);
 }
 .template-canvas .tiptap p {
   margin: 0 0 0.6em;
