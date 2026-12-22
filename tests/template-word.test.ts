@@ -160,6 +160,16 @@ describe('blanks in the wording', () => {
     ];
     expect(blankLabels(blocks)).toEqual(['Bank name']);
   });
+  it('keeps unnamed blanks apart when they become fields one at a time', () => {
+    const first = fieldsForBlanks(['Blank 1'], []);
+    // The other blank keeps its own name, whichever of the two went first.
+    expect(blankLabels([text('at ____')], first.fields)).toEqual(['Blank 2']);
+    const second = fieldsForBlanks(['Blank 2'], []);
+    expect(blankLabels([text('on ____ at')], second.fields)).toEqual(['Blank 1']);
+    // Renaming the first field does not free its number.
+    const renamed = [{ ...first.fields[0], label: 'Signing place' }];
+    expect(blankLabels([text('at ____')], renamed)).toEqual(['Blank 2']);
+  });
   it('reuses a field with the same name and makes a date a date', () => {
     const bank = newField('Bank name', []);
     const made = fieldsForBlanks(['Bank name', 'Signing date'], [bank]);

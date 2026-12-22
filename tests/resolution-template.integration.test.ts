@@ -1454,6 +1454,26 @@ describe('resolution templates, selection and generation against SQLite', () => 
     expect(status(second, appointment.assemblyId).status).toBe('Up to date');
     expect(status(second, plainLayout.assemblyId).status).toBe('Ready');
 
+    // The same print for another signer (someone of the same name) is not the same document.
+    rc = await readCase(author, rc.id);
+    const familyId = rc.families.find((f) => f.assemblyId === appointment.assemblyId)!.id;
+    const [made] = await db
+      .select()
+      .from(s.documentGenerations)
+      .where(eq(s.documentGenerations.familyId, familyId));
+    await writerDb
+      .update(s.documentGenerations)
+      .set({
+        data: {
+          ...made.data,
+          executionRequirements: [{ personId: randomUUID(), role: 'directors' }],
+        },
+      })
+      .where(eq(s.documentGenerations.id, made.id));
+    const third = await generateAll(rc);
+    expect(status(third, appointment.assemblyId).status).toBe('Ready');
+    expect(status(third, plainLayout.assemblyId).status).toBe('Up to date');
+
     // A board resolution is one document.
     const board = await select(await newCase(), [pin('authority')]);
     expect((await errorOf(generateAll(board))).message).toMatch(/no set/);

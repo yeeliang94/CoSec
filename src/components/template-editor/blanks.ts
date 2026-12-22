@@ -34,16 +34,33 @@ function labelBefore(before: string) {
   return match ? named(match[1].slice(-MAX_LABEL)) : '';
 }
 
-export function findBlanks(lines: readonly string[]): FoundBlank[] {
+const fieldNamed = (label: string, fields: readonly FieldDefinition[]) => {
+  const same = label.toLowerCase();
+  return fields.find((f) => f.label.toLowerCase() === same || f.id === same.replace(/\s+/g, '_'));
+};
+
+/**
+ * `fields` are the ones already made. A blank with no words of its own takes a number none of
+ * them has, so two such blanks stay two questions when they become fields one at a time.
+ */
+export function findBlanks(
+  lines: readonly string[],
+  fields: readonly FieldDefinition[] = [],
+): FoundBlank[] {
   const found: FoundBlank[] = [];
   let unnamed = 0;
+  const numbered = () => {
+    do unnamed += 1;
+    while (fieldNamed(`Blank ${unnamed}`, fields));
+    return `Blank ${unnamed}`;
+  };
   lines.forEach((text, line) => {
     for (const match of text.matchAll(BLANK)) {
       const inner = match[1] ?? match[2];
       const label =
         inner === undefined
-          ? labelBefore(text.slice(0, match.index)) || `Blank ${++unnamed}`
-          : named(inner) || `Blank ${++unnamed}`;
+          ? labelBefore(text.slice(0, match.index)) || numbered()
+          : named(inner) || numbered();
       found.push({ label, line, start: match.index, end: match.index + match[0].length });
     }
   });
@@ -70,19 +87,17 @@ export function linesOf(blocks: readonly BlockNode[]): string[] {
 }
 
 /** The names of the blanks in some wording, each once. */
-export const blankLabels = (blocks: readonly BlockNode[]) => [
-  ...new Set(findBlanks(linesOf(blocks)).map((blank) => blank.label)),
-];
+export const blankLabels = (
+  blocks: readonly BlockNode[],
+  fields: readonly FieldDefinition[] = [],
+) => [...new Set(findBlanks(linesOf(blocks), fields).map((blank) => blank.label))];
 
 /** The fields for some blanks: one already there with that name, or else a new question. */
 export function fieldsForBlanks(labels: readonly string[], fields: readonly FieldDefinition[]) {
   const all = [...fields];
   const byLabel = new Map<string, FieldDefinition>();
   for (const label of labels) {
-    const same = label.toLowerCase();
-    let field = all.find(
-      (f) => f.label.toLowerCase() === same || f.id === same.replace(/\s+/g, '_'),
-    );
+    let field = fieldNamed(label, all);
     if (!field) {
       field = {
         ...newField(label, all),

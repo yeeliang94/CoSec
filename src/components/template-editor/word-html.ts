@@ -66,6 +66,8 @@ function wordLists(doc: Document) {
       }
       const item = doc.createElement('li');
       const text = doc.createElement('p');
+      // Only the alignment: the list itself stands for Word's indents.
+      text.style.textAlign = alignmentOf(element as HTMLElement) ?? '';
       text.append(...element.childNodes);
       item.append(text);
       current.list.append(item);
@@ -107,14 +109,17 @@ function squareTables(doc: Document) {
   return split;
 }
 
+const alignmentOf = (element: HTMLElement) =>
+  [
+    element.style.textAlign,
+    element.getAttribute('align')?.toLowerCase() ?? '',
+    /\balign-(\w+)/.exec(element.className)?.[1] ?? '',
+  ].find((value) => ALIGNMENTS.includes(value));
+
 /** Alignment and indents, from Word's attributes, its styles or an imported file's classes. */
 function paragraphs(doc: Document) {
   for (const element of doc.querySelectorAll<HTMLElement>('p,h1,h2,h3')) {
-    const align = [
-      element.style.textAlign,
-      element.getAttribute('align')?.toLowerCase() ?? '',
-      /\balign-(\w+)/.exec(element.className)?.[1] ?? '',
-    ].find((value) => ALIGNMENTS.includes(value));
+    const align = alignmentOf(element);
     const typed = Number(/\bindent-(\d)/.exec(element.className)?.[1] ?? 0);
     const indent = typed || Math.round(points(element.style.marginLeft) / POINTS_PER_INDENT);
     const kept = Number(element.getAttribute('data-indent')) || indent;

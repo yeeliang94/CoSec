@@ -1,4 +1,4 @@
-import { isUnknownOutcome, newRequestId } from './api';
+import { isPassing, isUnknownOutcome, newRequestId } from './api';
 
 type Post = <T>(url: string, body: unknown) => Promise<T>;
 
@@ -25,7 +25,8 @@ export function createSender<R>(post: Post, onSaved: (result: R) => void) {
         onSaved(result);
         if (again.key === key) return result;
       } catch (error) {
-        if (isUnknownOutcome(error)) throw error;
+        // Too busy to look it up is not an answer: the lost request may still have been saved.
+        if (isPassing(error)) throw error;
         // The server answered: the lost request never landed, so the newer change stands alone.
         lost = null;
       }

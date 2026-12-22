@@ -65,8 +65,8 @@ export type TemplateEditorHandle = {
   insertField: (fieldId: string, property?: RecordProperty | null) => void;
   /** The words selected in the wording, which the next field will replace. */
   selectedText?: () => string;
-  /** Turns the blanks with these names into their fields. */
-  fillBlanks?: (fieldIds: Map<string, string>) => void;
+  /** Turns the blanks with these names into their fields; `before` are the fields they were named by. */
+  fillBlanks?: (fieldIds: Map<string, string>, before: readonly FieldDefinition[]) => void;
   /** Asks for a Word file and puts its wording at the cursor. */
   importWord?: () => void;
   updateNode: (pos: number, attrs: Record<string, unknown>) => void;
@@ -339,12 +339,15 @@ export function TemplateEditor({
         const { from, to } = editor.state.selection;
         return editor.state.doc.textBetween(from, to, ' ', '').replace(/\s+/g, ' ').trim();
       },
-      fillBlanks(fieldIds) {
+      fillBlanks(fieldIds, before) {
         if (!editor) return;
         const lines = linesIn(editor);
         const { tr, schema } = editor.state;
         // Last first, so the earlier places stay right.
-        for (const blank of findBlanks(lines.map((line) => line.text)).reverse()) {
+        for (const blank of findBlanks(
+          lines.map((line) => line.text),
+          before,
+        ).reverse()) {
           const fieldId = fieldIds.get(blank.label);
           if (!fieldId) continue;
           const { pos } = lines[blank.line];

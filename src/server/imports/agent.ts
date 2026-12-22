@@ -773,6 +773,8 @@ export type RunOptions = {
 
 /** Minutes to wait after each gateway problem in a row; when these run out, a person decides. */
 const RETRY_MINUTES = [1, 5, 15, 60];
+/** The longest wait a gateway can ask for; a mistaken header must not park a company for good. */
+const MAX_ASKED_MS = 24 * 60 * 60_000;
 const HEARTBEAT_MS = 30_000;
 /** Pages shown stay in the conversation for this many turns, and this many pages in all. */
 const SHOWN_TURNS = 3;
@@ -881,7 +883,8 @@ export async function runCompany(rowId: string, options: RunOptions) {
       r.run.attempts += 1;
       if (wait === undefined) return fail(r, `${error.message} The suggestions so far are kept.`);
       r.status = 'Waiting';
-      r.run.retryAt = new Date(Date.now() + wait * 60_000).toISOString();
+      const asked = Math.min(MAX_ASKED_MS, error.retryAfterMs ?? 0);
+      r.run.retryAt = new Date(Date.now() + Math.max(wait * 60_000, asked)).toISOString();
       r.run.error = `${error.message} It will be tried again.`;
     });
   } finally {

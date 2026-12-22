@@ -77,12 +77,13 @@ describe('sending changes that may have been saved already', () => {
   function server() {
     let revision = 1;
     const done = new Map<string, number>();
-    const state = { lose: '' as '' | 'reply' | 'request', saved: [] as unknown[] };
+    const state = { lose: '' as '' | 'reply' | 'request' | 'busy', saved: [] as unknown[] };
     const post = async (_url: string, body: unknown) => {
       const b = body as { requestId: string; expectedRevision: number; value: unknown };
       const lose = state.lose;
       state.lose = '';
       if (lose === 'request') throw lost;
+      if (lose === 'busy') throw new ApiError('Busy', 503, 'BUSY');
       if (!done.has(b.requestId)) {
         if (b.expectedRevision !== revision) throw new ApiError('Changed', 409, 'STALE');
         revision += 1;
@@ -124,6 +125,16 @@ describe('sending changes that may have been saved already', () => {
     await expect(send('a')).rejects.toBe(lost);
     await send('b');
     expect(state.saved.at(-1)).toBe('b');
+  });
+  it('keeps a lost change to send again when the server is too busy to look at it', async () => {
+    const { state, post } = server();
+    const send = client(post);
+    state.lose = 'reply';
+    await expect(send('a')).rejects.toBe(lost);
+    state.lose = 'busy';
+    await expect(send('b')).rejects.toMatchObject({ code: 'BUSY' });
+    await send('b');
+    expect(state.saved).toEqual(['a', 'b']);
   });
   it('waits longer after each failure, up to a minute', () => {
     expect([0, 1, 4, 20].map(retryDelay)).toEqual([2000, 5000, 60_000, 60_000]);

@@ -180,6 +180,27 @@ it('waits longer after each gateway problem, then leaves the company to a person
   await clear(importId);
 });
 
+it('waits as long as the gateway asks when that is longer than its own wait', async () => {
+  const { importId, rowIds } = await start(['Asked to wait']);
+  const wait = async (ms: number) => {
+    await claim();
+    await run(rowIds[0], async () => {
+      throw new GatewayError('The gateway is busy.', 'busy', 429, ms);
+    });
+    const { retryAt } = (await readRow(rowIds[0])).run;
+    await writerDb
+      .update(s.importCompanies)
+      .set({ retryAt: new Date(Date.now() - 1) })
+      .where(eq(s.importCompanies.id, rowIds[0]));
+    return Math.round((Date.parse(retryAt!) - Date.now()) / 60_000);
+  };
+  expect(await wait(3_600_000)).toBe(60);
+  expect(await wait(1000)).toBe(5);
+  // A mistaken header does not park a company for good.
+  expect(await wait(90 * 86_400_000)).toBe(24 * 60);
+  await clear(importId);
+});
+
 it('keeps a company in the queue when the gateway settings are wrong, and says so', async () => {
   const { importId, rowIds } = await start(['Wrong key']);
   await claim();

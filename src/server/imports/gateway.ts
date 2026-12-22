@@ -60,6 +60,8 @@ export class GatewayError extends Error {
     message: string,
     readonly failure: GatewayFailure,
     readonly status: number | null = null,
+    /** How long the gateway asked to be left alone, when it said. */
+    readonly retryAfterMs: number | null = null,
   ) {
     super(message);
   }
@@ -190,12 +192,14 @@ export function gatewayCaller(config: GatewayConfig, delays = DELAYS_MS): ModelC
         // The body is read inside the same try: a connection can drop halfway through it.
         if (response.ok)
           return readReply(JSON.parse(await response.text()) as ReplyBody, request.anyReply);
+        const asked = retryAfterMs(response.headers.get('retry-after'));
         last = new GatewayError(
           statusMessage(response.status),
           failureOf(response.status),
           response.status,
+          asked,
         );
-        wait = retryAfterMs(response.headers.get('retry-after')) ?? 0;
+        wait = asked ?? 0;
         await response.body?.cancel().catch(() => undefined);
         if (!last.retryable || wait > MAX_RETRY_AFTER_MS) break;
       } catch (error) {

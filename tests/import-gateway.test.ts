@@ -106,6 +106,10 @@ it('waits as long as the gateway asks, and leaves a long wait to a later run', a
   const long = await gateway(json({}, 429, { 'retry-after': '3600' }), good);
   expect(await failure(long.call({ input: [] }))).toEqual(['busy', 429]);
   expect(long.bodies).toHaveLength(1);
+  // The wait asked for goes with the failure, for the run that comes later.
+  server!.close();
+  const told = await gateway(json({}, 429, { 'retry-after': '3600' }));
+  await expect(told.call({ input: [] })).rejects.toMatchObject({ retryAfterMs: 3_600_000 });
 });
 
 it('stops at once when the app cancels the call', async () => {

@@ -21,6 +21,7 @@ import { systemActor } from '../records/scope';
 import { requestKey } from '../repository';
 import * as s from '../schema';
 import { listGeneratedFiles, recordGenerated, removeStoredFile, stageGenerated } from '../storage';
+import { generationRequirements } from './generation-signers';
 import { renderDocx, RENDERER_VERSION } from './render-docx';
 import {
   assertPreparer,
@@ -499,7 +500,13 @@ export async function generateSet(
       }
       const familyId = rc.families.findLast((f) => f.assemblyId === doc.assemblyId)?.id;
       const latest = familyId ? await latestReady(tx, familyId) : undefined;
-      if (repeated || (latest && canonical(latest.resolved) === canonical(compiled.resolved))) {
+      // Two people can print the same, so who must sign counts as well as the words.
+      const same =
+        latest &&
+        canonical(latest.resolved) === canonical(compiled.resolved) &&
+        canonical(await generationRequirements(latest, tx)) ===
+          canonical(compiled.executionRequirements);
+      if (repeated || same) {
         out.push({ result: { ...result, status: 'Up to date' } });
         continue;
       }

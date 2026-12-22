@@ -129,8 +129,8 @@ export function FieldInspector({
   }
 
   const blanks = useMemo(
-    () => (blanksIn && !readOnly ? blankLabels(blanksIn) : []),
-    [blanksIn, readOnly],
+    () => (blanksIn && !readOnly ? blankLabels(blanksIn, fields) : []),
+    [blanksIn, fields, readOnly],
   );
   const fill = (labels: string[]) => {
     const made = fieldsForBlanks(labels, fields);
@@ -141,6 +141,7 @@ export function FieldInspector({
     if (added.length) onFieldsChange([...fields, ...added]);
     editor.current?.fillBlanks?.(
       new Map([...made.byLabel].map(([name, field]) => [name, field.id])),
+      fields,
     );
     setNotice(labels.length > 1 ? 'All blanks are now fields' : `${labels[0]} is now a field`);
   };
