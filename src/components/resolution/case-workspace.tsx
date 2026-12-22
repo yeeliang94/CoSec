@@ -47,7 +47,12 @@ import { CaseQuestions } from './case-questions';
 import { CasePreview } from './case-preview';
 import { CompleteResolution, Finish, Paused, YourReview } from './case-finish';
 import { Drawer } from './drawer';
-import { useCaseAutosave, type UnsavedState } from './use-case-autosave';
+import {
+  flushForms,
+  useCaseAutosave,
+  type FormFlush,
+  type UnsavedState,
+} from './use-case-autosave';
 import { createDraftStore, type DraftStore } from './document-state';
 import { createSender, retryDelay } from './sender';
 
@@ -88,7 +93,7 @@ export type CaseApi = {
   draft: DraftStore;
   /** Saves what is still waiting to be saved; throws when that cannot be done. */
   flush: () => Promise<void>;
-  registerFlush: (form: string, flush: (() => Promise<void>) | null) => void;
+  registerFlush: (form: string, flush: FormFlush | null) => void;
   canEdit: boolean;
   /** Saves run one at a time, so each sends the revision the previous one produced. */
   enqueue: <T>(fn: () => Promise<T>) => Promise<T>;
@@ -215,7 +220,7 @@ export function CaseWorkspace({ id }: { id: string }) {
     if (requested === 'finish' && setSize > 1) void reloadModel();
   }, [requested, setSize, reloadModel]);
   const [draftStore] = useState(createDraftStore);
-  const flushers = useRef(new Map<string, () => Promise<void>>());
+  const flushers = useRef(new Map<string, FormFlush>());
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const latestRevision = useRef(0);
   const latestSelectionRevision = useRef(0);
@@ -372,13 +377,11 @@ export function CaseWorkspace({ id }: { id: string }) {
       return { ...current, [form]: state };
     });
   }, []);
-  const registerFlush = useCallback((form: string, flush: (() => Promise<void>) | null) => {
+  const registerFlush = useCallback((form: string, flush: FormFlush | null) => {
     if (flush) flushers.current.set(form, flush);
     else flushers.current.delete(form);
   }, []);
-  const flush = useCallback(async () => {
-    for (const run of [...flushers.current.values()]) await run();
-  }, []);
+  const flush = useCallback(() => flushForms(() => flushers.current.values()), []);
   const track = useCallback(async (form: string, fn: () => Promise<unknown>) => {
     setSaving((n) => n + 1);
     try {

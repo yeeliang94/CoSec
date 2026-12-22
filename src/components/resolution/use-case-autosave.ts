@@ -7,6 +7,41 @@ export const AUTOSAVE_DELAY = 800;
 export type UnsavedState =
   { state: 'clean' } | { state: 'pending' } | { state: 'blocked'; reason: string };
 
+/** One form's part in saving everything before an action relies on it. */
+export type FormFlush = {
+  /** The values still to save, or null when there are none. Throws when they cannot be saved yet. */
+  unsaved: () => readonly unknown[] | null;
+  save: () => Promise<void>;
+};
+const FLUSH_ROUNDS = 5;
+const NOT_SAVED = 'Your changes are not saved yet';
+
+/**
+ * Saves every form, and again for whatever was typed while a save was under way, until nothing
+ * is left. Refuses when edits keep coming, so the action never runs on older values. Values just
+ * saved may still look unsaved until the screen catches up, so the same values go out only once.
+ */
+export async function flushForms(forms: () => Iterable<FormFlush>) {
+  const sent = new Map<FormFlush, readonly unknown[]>();
+  const newer = (form: FormFlush) => {
+    const values = form.unsaved();
+    const last = sent.get(form);
+    return values && last?.every((value, i) => Object.is(value, values[i])) ? null : values;
+  };
+  for (let round = 0; round < FLUSH_ROUNDS; round++) {
+    let saved = false;
+    for (const form of [...forms()]) {
+      const values = newer(form);
+      if (!values) continue;
+      await form.save();
+      sent.set(form, values);
+      saved = true;
+    }
+    if (!saved) return;
+  }
+  if ([...forms()].some(newer)) throw new Error(NOT_SAVED);
+}
+
 /**
  * Saves a case form shortly after typing stops. The timer restarts on every change in `deps`
  * and after Reload latest (`api.retry`). The save runs through `api.track`, so the header shows
@@ -33,8 +68,8 @@ export function useCaseAutosave({
   save: () => Promise<unknown>;
   deps: unknown[];
 }) {
-  const latest = useRef({ api, save, pending, blocked, onFlush });
-  latest.current = { api, save, pending, blocked, onFlush };
+  const latest = useRef({ api, save, pending, blocked, onFlush, deps });
+  latest.current = { api, save, pending, blocked, onFlush, deps };
   useEffect(() => {
     if (!api.canEdit || !pending || blocked) return;
     const timer = window.setTimeout(() => {
@@ -46,12 +81,17 @@ export function useCaseAutosave({
   }, [...deps, form, pending, blocked, api.canEdit, api.retry]);
   const { reportUnsaved, registerFlush } = api;
   useEffect(() => {
-    registerFlush(form, async () => {
-      const now = latest.current;
-      if (!now.api.canEdit) return;
-      if (now.pending && now.blocked) throw new Error(now.blocked);
-      if (!now.pending && !now.onFlush) return;
-      if (!(await now.api.track(form, now.save))) throw new Error('Your changes are not saved yet');
+    registerFlush(form, {
+      unsaved: () => {
+        const now = latest.current;
+        if (!now.api.canEdit) return null;
+        if (now.pending && now.blocked) throw new Error(now.blocked);
+        return now.pending || now.onFlush ? now.deps : null;
+      },
+      save: async () => {
+        const now = latest.current;
+        if (!(await now.api.track(form, now.save))) throw new Error(NOT_SAVED);
+      },
     });
     return () => registerFlush(form, null);
   }, [form, registerFlush]);
