@@ -15,6 +15,7 @@
     "db:seed": "tsx scripts/seed.ts",
     "db:sync-accounts": "tsx scripts/sync-local-accounts.ts",
     "worker": "tsx scripts/worker.ts",
+    "eval:import": "tsx scripts/eval-import.ts",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"scripts/*.ts\" \"tests/**/*.ts\" \"*.config.{ts,mjs}\"",
     "db:provision": "tsx scripts/provision-local.ts",
     "check:design": "node scripts/check-design-tokens.mjs",
