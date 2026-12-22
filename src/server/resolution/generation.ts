@@ -22,7 +22,14 @@ import { requestKey } from '../repository';
 import * as s from '../schema';
 import { listGeneratedFiles, recordGenerated, removeStoredFile, stageGenerated } from '../storage';
 import { renderDocx, RENDERER_VERSION } from './render-docx';
-import { assertPreparer, caseAsAt, loadCaseTemplate, type LoadedCaseTemplate } from './selection';
+import {
+  assertPreparer,
+  caseAsAt,
+  gapCount,
+  loadCaseTemplate,
+  setDocuments,
+  type LoadedCaseTemplate,
+} from './selection';
 import { auditChange, readCase, requestId } from './shared';
 import { canonical, sha256 } from './templates';
 
@@ -33,6 +40,23 @@ const generateInput = z.strictObject({
   selectionRevision: z.number().int().positive(),
   familyId: z.string().min(1).max(36).optional(),
 });
+const generateSetInput = z.strictObject({
+  requestId,
+  caseId: z.string().min(1).max(36),
+  expectedCaseRevision: z.number().int().positive(),
+  selectionRevision: z.number().int().positive(),
+  set: z.literal(true),
+});
+/** What happened to one document of a set. */
+export type SetResult = {
+  assemblyId: string;
+  assemblyVersionId: string;
+  name: string;
+  status: 'Ready' | 'Failed' | 'Pending' | 'Up to date' | 'Needs answers';
+  /** How many things a document that needs answers is still missing. */
+  missing: number;
+  failure: string | null;
+};
 export type GenerationDeps = {
   render: (doc: NonNullable<DocumentGeneration['resolved']>) => Promise<Buffer>;
   stage: typeof stageGenerated;
@@ -262,100 +286,19 @@ export async function generateDocument(
       const blocking = errorsOnly(compiled.issues);
       if (blocking.length) throw new IssuesError('Generation is blocked:', blocking);
 
-      const now = new Date().toISOString();
-      let familyId = request.familyId;
-      let newFamily: ResolutionCase['families'][number] | null = null;
-      if (familyId) {
-        if (!rc.families.some((f) => f.id === familyId))
-          throw new DomainError('The document family is unavailable.', 'NOT_FOUND', 404);
-      } else {
-        familyId = randomUUID();
-        // A director-change case prepares several documents, so name the family after its layout.
-        newFamily = {
-          id: familyId,
-          title:
-            rc.kind === 'board'
-              ? `${rc.title} (${template.outputType.name})`
-              : `${rc.title} (${template.assembly.name})`,
-          createdAt: now,
-          assemblyId: template.assembly.version.assemblyId,
-        };
-      }
-      await advanceCase(tx, actor, rc, now, newFamily, request.requestId);
-      const answers = { shared: rc.answers.shared, clauses: rc.answers.clauses };
-      const snapshot = pruneSnapshot(ctx, answers, rc.signers);
-      const [predecessor] = await tx
-        .select({ id: s.documentGenerations.id })
-        .from(s.documentGenerations)
-        .where(
-          and(
-            eq(s.documentGenerations.familyId, familyId),
-            eq(s.documentGenerations.status, 'Ready'),
-          ),
-        )
-        .orderBy(desc(s.documentGenerations.createdAt))
-        .limit(1);
-      const next: DocumentGeneration = {
-        id: randomUUID(),
-        familyId,
-        predecessorId: predecessor?.id ?? null,
-        caseId: rc.id,
-        companyId: rc.companyId,
-        outputTypeId: template.outputType.id,
-        assemblyVersionId: template.assembly.version.id,
-        clauseVersionIds: template.clauses.map((c) => c.version.id),
-        clauses: rc.selection.clauses.map(({ key, clauseId, clauseVersionId }) => ({
+      return (
+        await reserve(tx, actor, {
+          rc,
+          view: rc,
+          template,
+          ctx,
+          compiled,
+          familyId: request.familyId,
           key,
-          clauseId,
-          clauseVersionId,
-        })),
-        selectionRevision: rc.selection.revision,
-        signers: rc.signers,
-        executionRequirements: compiled.executionRequirements,
-        answers,
-        snapshot,
-        resolvedValues: compiled.values,
-        resolved: compiled.resolved,
-        snapshotHash: sha256(canonical(snapshot)),
-        rendererVersion: RENDERER_VERSION,
-        status: 'Pending',
-        failure: null,
-        documentId: null,
-        sha256: null,
-        requestHash,
-        createdBy: actor.id,
-        createdAt: now,
-        finalisedAt: null,
-      };
-      await tx.insert(s.documentGenerations).values({
-        id: next.id,
-        familyId,
-        caseId: rc.id,
-        companyId: rc.companyId,
-        status: 'Pending',
-        requestKey: key,
-        data: next,
-        createdAt: new Date(now),
-      });
-      await auditChange(tx, actor, {
-        companyId: rc.companyId,
-        entityType: 'document_generation',
-        entityId: next.id,
-        action: 'document_generation.created',
-        detail: {
-          caseId: rc.id,
-          familyId,
-          predecessorId: next.predecessorId,
-          outputTypeId: next.outputTypeId,
-          assemblyVersionId: next.assemblyVersionId,
-          clauseVersionIds: next.clauseVersionIds,
-          selectionRevision: next.selectionRevision,
-          snapshotHash: next.snapshotHash,
-          asAt,
-        },
-        requestId: request.requestId,
-      });
-      return next;
+          requestHash,
+          requestId: request.requestId,
+        })
+      ).generation;
     });
   } catch (error) {
     if (!isUniqueViolation(error)) throw error;
@@ -365,6 +308,230 @@ export async function generateDocument(
   }
   if (replayed || generation.status !== 'Pending') return generation;
   return finalise(actor, generation, deps);
+}
+
+/**
+ * Records a Pending generation and advances the case. `view` holds the wording and answers the
+ * document uses: the case itself, or another document of its set.
+ */
+async function reserve(
+  tx: Transaction,
+  actor: Actor,
+  work: {
+    rc: ResolutionCase;
+    view: ResolutionCase;
+    template: LoadedCaseTemplate;
+    ctx: ResolutionContext;
+    compiled: ReturnType<typeof compileDocument>;
+    familyId?: string;
+    key: string;
+    requestHash: string;
+    requestId: string;
+  },
+) {
+  const { rc, view, template, ctx, compiled } = work;
+  const now = new Date().toISOString();
+  let familyId = work.familyId;
+  let newFamily: ResolutionCase['families'][number] | null = null;
+  if (familyId) {
+    if (!rc.families.some((f) => f.id === familyId))
+      throw new DomainError('The document family is unavailable.', 'NOT_FOUND', 404);
+  } else {
+    familyId = randomUUID();
+    // A director-change case prepares several documents, so name the family after its layout.
+    newFamily = {
+      id: familyId,
+      title:
+        rc.kind === 'board'
+          ? `${rc.title} (${template.outputType.name})`
+          : `${rc.title} (${template.assembly.name})`,
+      createdAt: now,
+      assemblyId: template.assembly.version.assemblyId,
+    };
+  }
+  const advanced = await advanceCase(tx, actor, rc, now, newFamily, work.requestId);
+  const answers = { shared: view.answers.shared, clauses: view.answers.clauses };
+  const snapshot = pruneSnapshot(ctx, answers, view.signers);
+  const predecessor = await latestReady(tx, familyId);
+  const next: DocumentGeneration = {
+    id: randomUUID(),
+    familyId,
+    predecessorId: predecessor?.id ?? null,
+    caseId: rc.id,
+    companyId: rc.companyId,
+    outputTypeId: template.outputType.id,
+    assemblyVersionId: template.assembly.version.id,
+    clauseVersionIds: template.clauses.map((c) => c.version.id),
+    clauses: view.selection!.clauses.map(({ key, clauseId, clauseVersionId }) => ({
+      key,
+      clauseId,
+      clauseVersionId,
+    })),
+    selectionRevision: rc.selection!.revision,
+    signers: view.signers,
+    executionRequirements: compiled.executionRequirements,
+    answers,
+    snapshot,
+    resolvedValues: compiled.values,
+    resolved: compiled.resolved,
+    snapshotHash: sha256(canonical(snapshot)),
+    rendererVersion: RENDERER_VERSION,
+    status: 'Pending',
+    failure: null,
+    documentId: null,
+    sha256: null,
+    requestHash: work.requestHash,
+    createdBy: actor.id,
+    createdAt: now,
+    finalisedAt: null,
+  };
+  await tx.insert(s.documentGenerations).values({
+    id: next.id,
+    familyId,
+    caseId: rc.id,
+    companyId: rc.companyId,
+    status: 'Pending',
+    requestKey: work.key,
+    data: next,
+    createdAt: new Date(now),
+  });
+  await auditChange(tx, actor, {
+    companyId: rc.companyId,
+    entityType: 'document_generation',
+    entityId: next.id,
+    action: 'document_generation.created',
+    detail: {
+      caseId: rc.id,
+      familyId,
+      predecessorId: next.predecessorId,
+      outputTypeId: next.outputTypeId,
+      assemblyVersionId: next.assemblyVersionId,
+      clauseVersionIds: next.clauseVersionIds,
+      selectionRevision: next.selectionRevision,
+      snapshotHash: next.snapshotHash,
+      asAt: ctx.asAt,
+    },
+    requestId: work.requestId,
+  });
+  return { generation: next, rc: advanced };
+}
+
+async function latestReady(tx: Transaction, familyId: string) {
+  const [row] = await tx
+    .select({ data: s.documentGenerations.data })
+    .from(s.documentGenerations)
+    .where(
+      and(eq(s.documentGenerations.familyId, familyId), eq(s.documentGenerations.status, 'Ready')),
+    )
+    .orderBy(desc(s.documentGenerations.createdAt))
+    .limit(1);
+  return row?.data;
+}
+
+/**
+ * Generates every document of a director-change case in one go. Documents that still need answers
+ * are reported rather than stopping the rest, and one that would come out the same as its latest
+ * version is left alone.
+ */
+export async function generateSet(
+  actor: Actor,
+  input: unknown,
+  deps: GenerationDeps = defaults,
+): Promise<{ documents: SetResult[] }> {
+  assertPreparer(actor);
+  const request = generateSetInput.parse(input);
+  const key = requestKey(actor, 'generate-set', request.requestId);
+  const requestHash = sha256(canonical({ ...request, requestId: undefined }));
+  const planned = await transaction(async (tx) => {
+    let rc = await readCase(actor, request.caseId, tx);
+    if (rc.state !== 'Open') throw new DomainError('This case is closed.', 'CONFLICT', 409);
+    if (!rc.selection) throw new DomainError('Choose the layout and wording first.');
+    const asAt = caseAsAt(rc);
+    const documents = await setDocuments(rc, tx);
+    if (!documents.length)
+      throw new DomainError('This kind of resolution has no set of documents.');
+    const made = new Map<string, DocumentGeneration>();
+    for (const doc of documents) {
+      const row = await byRequestKey(tx, `${key}:${doc.assemblyId}`);
+      if (row) made.set(doc.assemblyId, replay(actor, row, requestHash));
+    }
+    // A repeated request finds the revision already moved on by its own first run.
+    const repeated = made.size > 0;
+    if (
+      !repeated &&
+      (rc.revision !== request.expectedCaseRevision ||
+        rc.selection.revision !== request.selectionRevision)
+    )
+      throw new DomainError(
+        'This resolution case changed. Refresh and review it before generating.',
+        'STALE',
+        409,
+      );
+    const ctx = await loadResolutionContext(actor, rc.id, asAt, tx);
+    const out: { result: SetResult; generation?: DocumentGeneration }[] = [];
+    for (const doc of documents) {
+      const result: SetResult = {
+        assemblyId: doc.assemblyId,
+        assemblyVersionId: doc.template.assembly.version.id,
+        name: doc.shortName,
+        status: 'Pending',
+        missing: 0,
+        failure: null,
+      };
+      const before = made.get(doc.assemblyId);
+      if (before) {
+        out.push({ result, generation: before });
+        continue;
+      }
+      let compiled: ReturnType<typeof compileDocument>;
+      try {
+        assertUsableVersions(doc.template, asAt);
+        compiled = compileDocument(caseInput(doc.template, ctx, doc.view), 'final');
+      } catch (error) {
+        if (!(error instanceof DomainError)) throw error;
+        out.push({ result: { ...result, status: 'Failed', failure: error.message } });
+        continue;
+      }
+      const missing = gapCount(caseInput(doc.template, ctx, doc.view), compiled.issues);
+      if (missing) {
+        out.push({ result: { ...result, status: 'Needs answers', missing } });
+        continue;
+      }
+      const familyId = rc.families.findLast((f) => f.assemblyId === doc.assemblyId)?.id;
+      const latest = familyId ? await latestReady(tx, familyId) : undefined;
+      if (repeated || (latest && canonical(latest.resolved) === canonical(compiled.resolved))) {
+        out.push({ result: { ...result, status: 'Up to date' } });
+        continue;
+      }
+      const reserved = await reserve(tx, actor, {
+        rc,
+        view: doc.view,
+        template: doc.template,
+        ctx,
+        compiled,
+        familyId,
+        key: `${key}:${doc.assemblyId}`,
+        requestHash,
+        requestId: request.requestId,
+      });
+      rc = reserved.rc;
+      out.push({ result, generation: reserved.generation });
+    }
+    return { out, fresh: !repeated };
+  });
+  const documents: SetResult[] = [];
+  for (const { result, generation } of planned.out) {
+    const done =
+      generation?.status === 'Pending' && planned.fresh
+        ? await finalise(actor, generation, deps)
+        : generation;
+    documents.push(
+      done
+        ? { ...result, status: done.status as SetResult['status'], failure: done.failure }
+        : result,
+    );
+  }
+  return { documents };
 }
 
 /** Advances the case revision for every generation; a new family is recorded on the case. */
@@ -404,7 +571,7 @@ async function advanceCase(
     .update(s.resolutionCases)
     .set({ data: next, revision: next.revision })
     .where(eq(s.resolutionCases.id, rc.id));
-  if (!family) return;
+  if (!family) return next;
   await auditChange(tx, actor, {
     companyId: rc.companyId,
     entityType: 'resolution_case',
@@ -415,6 +582,7 @@ async function advanceCase(
     detail: { fromRevision: rc.revision, toRevision: next.revision },
     requestId,
   });
+  return next;
 }
 
 async function finalise(actor: Actor, generation: DocumentGeneration, deps: GenerationDeps) {

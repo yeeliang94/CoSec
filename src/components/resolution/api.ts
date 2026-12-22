@@ -43,6 +43,32 @@ export class ApiError extends Error {
   }
 }
 
+/** The request may or may not have been carried out: no reply arrived, or an unreadable one. */
+export const isUnknownOutcome = (error: unknown) =>
+  error instanceof ApiError &&
+  (error.code === 'NETWORK' || (error.status >= 500 && error.code !== 'BUSY'));
+/** A failure that trying the same thing again can fix. */
+export const isPassing = (error: unknown) =>
+  isUnknownOutcome(error) || (error instanceof ApiError && error.code === 'BUSY');
+
+const REQUEST_TIMEOUT = 30_000;
+/** Uploads and document sets take longer than a save. */
+export const LONG_TIMEOUT = 180_000;
+
+/** `fetch` that gives up after a while, and says so in words rather than "Failed to fetch". */
+async function request(url: string, init: RequestInit, timeout: number) {
+  try {
+    return await fetch(url, { cache: 'no-store', ...init, signal: AbortSignal.timeout(timeout) });
+  } catch (error) {
+    const slow = error instanceof DOMException && error.name === 'TimeoutError';
+    throw new ApiError(
+      slow ? 'The server took too long to answer' : 'Could not reach the server',
+      0,
+      'NETWORK',
+    );
+  }
+}
+
 async function parse<T>(response: Response): Promise<T> {
   if (response.status === 401) {
     window.location.assign(signInUrl(window.location.pathname + window.location.search));
@@ -51,7 +77,10 @@ async function parse<T>(response: Response): Promise<T> {
   let body: unknown;
   try {
     body = await response.json();
-  } catch {
+  } catch (error) {
+    // The connection can also break off, or run out of time, while the reply is arriving.
+    if (!(error instanceof SyntaxError) && response.ok)
+      throw new ApiError('Could not reach the server', 0, 'NETWORK');
     if (response.status === 404)
       throw new ApiError('This feature is not available yet (the server has no route).', 404);
     throw new ApiError('The server did not respond. Try again.', response.status);
@@ -73,23 +102,37 @@ async function parse<T>(response: Response): Promise<T> {
 }
 
 export async function getJson<T>(url: string): Promise<T> {
-  return parse<T>(await fetch(url, { cache: 'no-store' }));
+  return parse<T>(await request(url, {}, REQUEST_TIMEOUT));
 }
-export async function postJson<T>(url: string, body: unknown): Promise<T> {
+export async function postJson<T>(
+  url: string,
+  body: unknown,
+  timeout = REQUEST_TIMEOUT,
+): Promise<T> {
   return parse<T>(
-    await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      cache: 'no-store',
-    }),
+    await request(
+      url,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      timeout,
+    ),
   );
 }
 /** Posts a multipart form, such as a file upload, with the same response handling as postJson. */
 export async function postForm<T>(url: string, body: FormData): Promise<T> {
-  return parse<T>(await fetch(url, { method: 'POST', body, cache: 'no-store' }));
+  return parse<T>(await request(url, { method: 'POST', body }, LONG_TIMEOUT));
 }
 export function errorText(error: unknown) {
+  // The server joins its issues with their internal locations; people read the plain wording.
+  if (error instanceof ApiError && error.issues.length) {
+    const lines = [...new Set(error.issues.map((issue) => plainIssue(issue)))];
+    return (
+      lines.slice(0, 3).join('; ') + (lines.length > 3 ? `; and ${lines.length - 3} more` : '')
+    );
+  }
   return error instanceof Error ? error.message : 'Something went wrong. Try again.';
 }
 export const newRequestId = () => crypto.randomUUID();
@@ -160,6 +203,7 @@ export type AvailableAssembly = {
   version: number;
   name: string;
   outputTypeId: string;
+  defaultFor?: ResolutionAssembly['defaultFor'];
   description: string;
   starterClauseIds: string[];
 };
@@ -176,9 +220,21 @@ export type DocumentSetItem = {
   assemblyId: string;
   assemblyVersionId: string;
   name: string;
+  shortName: string;
   outputTypeId: string;
   current: boolean;
   latest: { status: string; createdAt: string; familyId: string } | null;
+  /** How many things generating this document still needs. */
+  missing: number;
+};
+/** One document's result from generating a whole set. */
+export type SetResult = {
+  assemblyId: string;
+  assemblyVersionId: string;
+  name: string;
+  status: 'Ready' | 'Failed' | 'Pending' | 'Up to date' | 'Needs answers';
+  missing: number;
+  failure: string | null;
 };
 export type ClausesResponse = {
   selection: import('@/domain/resolution/model').CaseClauseSelection | null;

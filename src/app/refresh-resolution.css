@@ -14,6 +14,13 @@
 .document-set h2 {
   margin-bottom: 16px;
 }
+/* The names are short and the states are not, so the state gets the wider share. */
+.document-set-table th:nth-child(1) {
+  width: 45%;
+}
+.document-set-table th:nth-child(3) {
+  width: 102px;
+}
 .document-set-table tr[aria-current='true'] td:first-child {
   font-weight: 600;
 }

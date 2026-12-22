@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { asc, eq, inArray } from 'drizzle-orm';
+import { asc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { assertCapability, DomainError } from '../../domain/access';
 import type { Actor } from '../../domain/model';
@@ -209,6 +209,8 @@ export async function listTemplates(
     includeHidden?: boolean;
     usage?: string;
     outputTypeId?: string;
+    /** Leaves out the wording itself, for lists that only name templates and their versions. */
+    summary?: boolean;
   } = {},
 ) {
   assertTemplateReader(actor);
@@ -237,22 +239,39 @@ export async function listTemplates(
   const ids = matched.map((t) => t.id);
   const versions = !ids.length
     ? []
-    : kind === 'clause'
-      ? (
-          await db
-            .select()
-            .from(s.clauseTemplateVersions)
-            .where(inArray(s.clauseTemplateVersions.clauseId, ids))
-            .orderBy(asc(s.clauseTemplateVersions.version))
-        ).map((r) => r.data as AnyVersion)
-      : (
-          await db
-            .select()
-            .from(s.resolutionAssemblyVersions)
-            .where(inArray(s.resolutionAssemblyVersions.assemblyId, ids))
-            .orderBy(asc(s.resolutionAssemblyVersions.version))
-        ).map((r) => r.data as AnyVersion);
+    : filters.summary
+      ? await versionSummaries(kind, ids)
+      : kind === 'clause'
+        ? (
+            await db
+              .select()
+              .from(s.clauseTemplateVersions)
+              .where(inArray(s.clauseTemplateVersions.clauseId, ids))
+              .orderBy(asc(s.clauseTemplateVersions.version))
+          ).map((r) => r.data as AnyVersion)
+        : (
+            await db
+              .select()
+              .from(s.resolutionAssemblyVersions)
+              .where(inArray(s.resolutionAssemblyVersions.assemblyId, ids))
+              .orderBy(asc(s.resolutionAssemblyVersions.version))
+          ).map((r) => r.data as AnyVersion);
   return matched.map((t) => ({ ...t, versions: versions.filter((v) => parentOf(v) === t.id) }));
+}
+
+/** Versions without their wording: the database drops it, so it is never read or sent. */
+async function versionSummaries(kind: Kind, ids: string[]): Promise<AnyVersion[]> {
+  const table = kind === 'clause' ? s.clauseTemplateVersions : s.resolutionAssemblyVersions;
+  const parent =
+    kind === 'clause' ? s.clauseTemplateVersions.clauseId : s.resolutionAssemblyVersions.assemblyId;
+  const rows = await db
+    .select({
+      data: sql<string>`json_remove(${table.data}, '$.wordings', '$.header', '$.closing', '$.layout', '$.signature', '$.fields')`,
+    })
+    .from(table)
+    .where(inArray(parent, ids))
+    .orderBy(asc(table.version));
+  return rows.map((r) => JSON.parse(r.data) as AnyVersion);
 }
 
 export async function getVersion(actor: Actor, kind: Kind, templateId: string, versionId: string) {
@@ -336,6 +355,10 @@ const assemblyAction = z.discriminatedUnion('action', [
     expectedRevision: z.number().int().positive(),
     name: name.optional(),
     usageContexts: usage.optional(),
+    defaultFor: z
+      .array(z.enum(['board', 'director_appointment', 'director_resignation']))
+      .max(3)
+      .optional(),
     description: plainText(1000, true).optional(),
     archived: z.boolean().optional(),
     reason: plainText(1000).optional(),
@@ -403,6 +426,31 @@ export async function templateAction(actor: Actor, kind: Kind, input: unknown) {
         Object.entries(changes).filter(([, v]) => v !== undefined),
       );
       const next = { ...current, ...defined, revision: current.revision + 1 } as AnyTemplate;
+      if ('outputTypeId' in next && next.defaultFor) {
+        // Only a layout that is offered for a kind can be its default, and a kind has one default.
+        next.defaultFor = next.archived
+          ? []
+          : [...new Set(next.defaultFor)].filter((k) => next.usageContexts.includes(k));
+        for (const { data: other } of await tx.select().from(s.resolutionAssemblies)) {
+          if (other.id === next.id || !other.defaultFor?.some((k) => next.defaultFor!.includes(k)))
+            continue;
+          const changed = {
+            ...other,
+            defaultFor: other.defaultFor.filter((k) => !next.defaultFor!.includes(k)),
+            revision: other.revision + 1,
+          };
+          await writeTemplate(tx, kind, changed);
+          await auditChange(tx, actor, {
+            companyId: null,
+            entityType: templateEntity(kind),
+            entityId: other.id,
+            action: `${templateEntity(kind)}.updated`,
+            before: other,
+            after: changed,
+            requestId: action.requestId,
+          });
+        }
+      }
       await writeTemplate(tx, kind, next);
       await auditChange(tx, actor, {
         companyId: null,
@@ -461,7 +509,7 @@ export async function templateAction(actor: Actor, kind: Kind, input: unknown) {
         id: tid,
         name: action.name,
         archived: false,
-        ...('hidden' in source ? { hidden: false } : {}),
+        ...('hidden' in source ? { hidden: false } : { defaultFor: [] }),
         createdBy: actor.id,
         createdAt: now,
         revision: 1,

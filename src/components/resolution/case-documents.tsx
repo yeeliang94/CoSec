@@ -5,7 +5,6 @@ import {
   type DocumentGeneration,
   type GenerationRecord,
 } from '@/domain/resolution/model';
-import { hasUnsavedEdits } from '@/components/edit-guard';
 import { formatDate, formatDay, useWorkspace } from '@/components/workspace';
 import {
   Disclosure,
@@ -21,7 +20,14 @@ import {
   type Fact,
 } from '@/components/ui';
 import { documentTitle } from '@/domain/resolution/history';
-import { getJson, newRequestId, postJson, type ClausesResponse } from './api';
+import {
+  getJson,
+  LONG_TIMEOUT,
+  newRequestId,
+  postJson,
+  type ClausesResponse,
+  type SetResult,
+} from './api';
 import type { CaseApi } from './case-workspace';
 import { ActionFeedback, useAction } from './use-action';
 
@@ -76,64 +82,102 @@ export function CaseDocuments({ api }: { api: CaseApi }) {
   const families = new Map<string, DocumentGeneration[]>();
   for (const generation of [...generations].sort((a, b) => a.createdAt.localeCompare(b.createdAt)))
     families.set(generation.familyId, [...(families.get(generation.familyId) ?? []), generation]);
-  const familyTitle = (id: string) =>
-    documentTitle(item.families.find((f) => f.id === id)?.title || 'Resolution document');
-
-  const run = async () => {
-    if (!item.selection) return;
-    // The server uses saved answers, so wait for anything still being saved.
-    if (hasUnsavedEdits()) {
-      generate.setError('Wait for your changes to save, then try again.');
-      return;
-    }
-    const target = `${item.revision}:${item.selection.revision}:${familyId}`;
-    if (!requestId.current || requestFor.current !== target) {
-      requestId.current = newRequestId();
-      requestFor.current = target;
-    }
-    const created = await generate.run(() =>
-      postJson<DocumentGeneration>('/api/document-generations', {
-        requestId: requestId.current,
-        caseId: item.id,
-        expectedCaseRevision: item.revision,
-        selectionRevision: item.selection!.revision,
-        ...(familyId ? { familyId } : {}),
-      }),
+  const set = api.model.data?.documentSet ?? [];
+  const wholeSet = set.length > 1;
+  // In a set the document's own name tells them apart; the resolution's title is the page heading.
+  const familyTitle = (id: string) => {
+    const family = item.families.find((f) => f.id === id);
+    return (
+      set.find((doc) => doc.assemblyId === family?.assemblyId)?.shortName ??
+      documentTitle(family?.title || 'Resolution document')
     );
-    // Keep the id only when the outcome is unknown (network failure or an unreadable server
-    // reply), where the request may have landed. A coded rejection is final.
-    const code = generate.lastCode.current;
-    if (created || (code && code !== 'ERROR')) requestId.current = '';
+  };
+
+  /** Saves what is on screen, then asks for the document or the set from exactly that. */
+  async function request<T>(options: Record<string, unknown>) {
+    const result = await generate.run(async () => {
+      await api.flush();
+      return api.enqueue(() => {
+        const target = `${api.revision()}:${api.selectionRevision()}:${JSON.stringify(options)}`;
+        if (!requestId.current || requestFor.current !== target) {
+          requestId.current = newRequestId();
+          requestFor.current = target;
+        }
+        return postJson<T>(
+          '/api/document-generations',
+          {
+            requestId: requestId.current,
+            caseId: item.id,
+            expectedCaseRevision: api.revision(),
+            selectionRevision: api.selectionRevision(),
+            ...options,
+          },
+          LONG_TIMEOUT,
+        );
+      });
+    });
+    // Keep the id only when the outcome is unknown, where the request may have landed. A coded
+    // rejection is final.
+    if (!['NETWORK', 'SERVER', 'ERROR'].includes(generate.lastCode.current)) requestId.current = '';
+    return result;
+  }
+  const runSet = async () => {
+    const result = await request<{ documents: SetResult[] }>({ set: true });
+    if (!result) return;
+    const summary = setSummary(result.documents);
+    generate.setStatus(summary.done);
+    if (summary.failed) generate.setError(summary.failed);
+    await api.reload();
+  };
+  const run = async () => {
+    const created = await request<DocumentGeneration>(familyId ? { familyId } : {});
     if (created) {
       generate.setStatus(created.status === 'Ready' ? 'Word document ready' : '');
       if (created.status === 'Failed') generate.setError(created.failure || 'Generation failed.');
       await api.reload();
     }
   };
+  const gaps = api.ui.gaps;
+  // A set goes ahead with the documents that are ready; one document needs every answer.
+  const missing = !api.canEdit
+    ? 0
+    : wholeSet
+      ? set.every((doc) => (doc.current ? gaps.length : doc.missing))
+        ? gaps.length
+        : 0
+      : gaps.length;
   const why = !item.selection
     ? 'Choose the wording first'
     : pending
       ? 'Wait for the document being made'
-      : '';
+      : missing
+        ? `Fix the ${missing === 1 ? 'item' : `${missing} items`} first`
+        : '';
   const generateLabel = generate.pending
     ? 'Generating…'
-    : families.size
-      ? 'Generate new version'
-      : 'Generate Word document';
+    : wholeSet
+      ? 'Generate all documents'
+      : families.size
+        ? 'Generate new version'
+        : 'Generate Word document';
 
   return (
     <section className="sec" aria-labelledby="case-documents">
       <SectionHead
         id="case-documents"
-        title="Word document"
+        title={wholeSet ? 'Word documents' : 'Word document'}
         action={
           canGenerate ? (
-            <Hint text={why} disabled={!why}>
+            <Hint
+              text={why}
+              disabled={!why}
+              onActivate={missing ? () => api.ui.goToIssue(gaps[0]) : undefined}
+            >
               <button
                 type="button"
                 className="link"
                 disabled={generate.pending || Boolean(why)}
-                onClick={() => void run()}
+                onClick={() => void (wholeSet ? runSet() : run())}
               >
                 {generateLabel}
               </button>
@@ -149,10 +193,10 @@ export function CaseDocuments({ api }: { api: CaseApi }) {
       />
       {polling ? (
         <p className="muted" role="status">
-          Making the Word document…
+          Making the Word {wholeSet ? 'documents' : 'document'}…
         </p>
       ) : null}
-      {canGenerate && families.size ? (
+      {canGenerate && families.size && !wholeSet ? (
         <div className="form">
           <Field label="Generate as">
             <Dropdown
@@ -176,7 +220,7 @@ export function CaseDocuments({ api }: { api: CaseApi }) {
         [...families.entries()].map(([id, list]) => (
           <Family
             key={id}
-            title={families.size > 1 ? familyTitle(id) : ''}
+            title={families.size > 1 || wholeSet ? familyTitle(id) : ''}
             list={list}
             records={records}
             api={api}
@@ -187,6 +231,20 @@ export function CaseDocuments({ api }: { api: CaseApi }) {
       )}
     </section>
   );
+}
+
+/** "2 Word documents ready" for the status line, and what went wrong, by document. */
+export function setSummary(documents: SetResult[]) {
+  const made = documents.filter((d) => d.status === 'Ready').length;
+  const failed = documents.filter((d) => d.status === 'Failed');
+  return {
+    done: made
+      ? `${made} Word ${made === 1 ? 'document' : 'documents'} ready`
+      : documents.some((d) => d.status === 'Up to date')
+        ? 'Word documents are up to date'
+        : '',
+    failed: failed.map((d) => `${d.name}: ${d.failure ?? 'could not be made'}`).join('; '),
+  };
 }
 
 /** One document's versions: a table, then the latest version's details. */
@@ -296,7 +354,7 @@ function Family({
         generation={latest}
         number={numberOf(latest)}
         records={records.filter((r) => r.generationId === latest.id)}
-        clauses={api.ui.clauses}
+        clauses={api.model.data}
       />
       {opened && open?.mode === 'review' ? (
         <ReviewVersion

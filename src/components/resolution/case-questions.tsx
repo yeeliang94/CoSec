@@ -1,15 +1,12 @@
 'use client';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildForm, isResolutionDate, signersOf, type CaseInput } from '@/domain/resolution/form';
 import type { AnswerValue, Answers, SignerSelection } from '@/domain/resolution/model';
+import type { Draft } from './document-state';
 import {
   ApiError,
-  getJson,
   issueFields,
-  newRequestId,
   plainIssue,
-  postJson,
-  type ClausesResponse,
   type FormField,
   type FormModel,
   type Issue,
@@ -17,30 +14,15 @@ import {
 } from './api';
 import type { CaseApi } from './case-workspace';
 import { useCaseAutosave } from './use-case-autosave';
-import { useLoad } from './use-load';
 import { currentDate, formatDate } from '@/components/workspace';
 import { Disclosure, Empty, Message, SectionHead, LoadLine } from '@/components/ui';
 import { datesBeforeAppointment, shortDateLabel } from '@/domain/resolution/director-change';
 import { PerRowTable, Question, SignerList } from './case-question';
 
-type Draft = { shared: Answers; clauses: Record<string, Answers>; signers: SignerSelection };
-
 type QuestionStep = 'answers' | 'signers' | 'all';
 
 export function CaseQuestions({ api, step }: { api: CaseApi; step: QuestionStep }) {
-  const id = api.detail.case.id;
-  // On the single Prepare page the wording sits above; reload when its saved selection changes.
-  const selection = api.detail.case.selection;
-  const load = useLoad(
-    () => getJson<ClausesResponse>(`/api/resolution-cases/${id}/clauses`),
-    // The resolution date decides who is a director or member, so a new date reloads the lists.
-    [
-      id,
-      selection?.revision ?? 0,
-      selection?.assemblyVersionId ?? '',
-      api.detail.case.resolutionDate ?? '',
-    ],
-  );
+  const load = api.model;
   if (!load.data)
     return (
       <LoadLine
@@ -71,7 +53,6 @@ export function CaseQuestions({ api, step }: { api: CaseApi; step: QuestionStep 
       initialForm={load.data.form}
       formInput={load.data.formInput}
       selectionRevision={load.data.selection.revision}
-      reload={load.reload}
     />
   );
 }
@@ -163,27 +144,52 @@ export function carryOver(fresh: Draft, draft: Draft): Draft {
   };
 }
 
+function chosenPeople(form: FormModel, draft: Draft) {
+  const picks = (fields: FormField[], answers: Answers | undefined) =>
+    fields
+      .filter((f) => f.valueType === 'recordReference' || f.valueType === 'recordList')
+      .flatMap((f): unknown[] => [answers?.[f.id]].flat())
+      .filter((value): value is string => typeof value === 'string' && value !== '');
+  return [
+    ...picks(form.shared, draft.shared),
+    ...form.clauses.flatMap((clause) => picks(clause.fields, draft.clauses[clause.key])),
+  ];
+}
+const knownPeople = ({ ctx }: CaseInput) =>
+  new Set(
+    [
+      ...ctx.directors,
+      ...ctx.members,
+      ...ctx.companyPeople,
+      ...ctx.proposedPeople,
+      ...(ctx.secretaries ?? []),
+    ].map((p) => p.id),
+  );
+
 function QuestionForm({
   api,
   step,
   initialForm,
   formInput,
   selectionRevision,
-  reload,
 }: {
   api: CaseApi;
   step: QuestionStep;
   initialForm: FormModel;
   formInput: CaseInput;
   selectionRevision: number;
-  reload: () => Promise<void>;
 }) {
   const item = api.detail.case;
   // A read-only case keeps its stored answers; only an editable one copies the date from step 1.
   const copiedDate = api.canEdit ? item.resolutionDate : null;
   const start = () => initial(initialForm, item.signers, copiedDate);
   const [draft, setDraft] = useState<Draft>(() => start().draft);
+  // The preview follows the answers on screen, not the saved ones.
+  const store = api.draft;
+  useEffect(() => store.set(draft), [store, draft]);
+  useEffect(() => () => store.set(null), [store]);
   const [dirty, setDirty] = useState(false);
+  const [copied, setCopied] = useState(() => start().prefilled);
   // A date copied on opening goes out with the next save; it never starts one on its own,
   // so opening a resolution writes nothing and nobody has edited anything to lose by leaving.
   // A copy caused by a Details edit is different: it is unsaved work and saves like an answer.
@@ -201,6 +207,7 @@ function QuestionForm({
     setSeenRevision(selectionRevision);
     const next = start();
     setDraft(dirty ? carryOver(next.draft, draft) : next.draft);
+    setCopied(next.prefilled);
     setSaveIssues([]);
   }
   // Step 1's date changed: untouched copies follow it, and answers someone typed stay.
@@ -245,27 +252,36 @@ function QuestionForm({
   async function save() {
     setSaveIssues([]);
     const started = edits.current;
-    await api.enqueue(async () => {
-      await postJson(`/api/resolution-cases/${item.id}/clauses`, {
+    await api
+      .saveClauses({
         action: 'save_answers',
-        expectedRevision: api.revision(),
-        requestId: newRequestId(),
-        selectionRevision: api.selectionRevision(),
+        selectionRevision,
         shared: draft.shared,
         clauses: draft.clauses,
         signers: draft.signers,
-      }).catch((e: unknown) => {
+      })
+      .catch((e: unknown) => {
         if (e instanceof ApiError) setSaveIssues(e.issues);
         throw e;
       });
-      await api.refresh();
-    });
     if (edits.current === started) {
       setDirty(false);
+      setCopied(false);
     }
-    await reload();
+    // Someone added while answering is not in the loaded lists yet.
+    if (chosenPeople(form, draft).some((personId) => !knownPeople(formInput).has(personId)))
+      await api.model.reload();
   }
-  useCaseAutosave({ api, form: 'answers', pending: dirty, deps: [draft], save });
+  useCaseAutosave({
+    api,
+    form: 'answers',
+    // New wording brings new questions; answers wait until those are on screen.
+    pending: dirty && selectionRevision === (item.selection?.revision ?? 0),
+    // A date copied from Details shows as answered, so it is saved before anything relies on it.
+    onFlush: copied,
+    deps: [draft],
+    save,
+  });
 
   const held = (fields: FormField[]) => fields.filter((f) => f.active !== false);
   const fromRecord = (field: FormField, fields: FormField[]) =>
@@ -304,6 +320,7 @@ function QuestionForm({
       className="question-form"
       noValidate
       data-dirty={dirty ? 'true' : 'false'}
+      data-autosaved
       aria-label="Answers"
       onSubmit={(event) => event.preventDefault()}
       onFocusCapture={(event) => {
