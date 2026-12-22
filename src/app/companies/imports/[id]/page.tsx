@@ -267,8 +267,16 @@ function CompanyGroups({
             ) : (
               <h3>{group.title}</h3>
             )}
-            <table className="t import-companies">
+            <table className="t sized">
               <caption className="sr-only">{group.title}</caption>
+              <colgroup>
+                <col />
+                <col style={{ width: '10.4em' }} />
+                <col style={{ width: '10.5em' }} />
+                <col style={{ width: '5em' }} />
+                <col style={{ width: '7.5em' }} />
+                <col style={{ width: '28%' }} />
+              </colgroup>
               <thead>
                 <tr>
                   <th>Company</th>
@@ -369,8 +377,15 @@ function FileList({ v }: { v: ImportView }) {
           No matching files
         </Empty>
       ) : (
-        <table className="t">
+        <table className="t sized">
           <caption className="sr-only">Files in this import</caption>
+          <colgroup>
+            <col style={{ width: '27%' }} />
+            <col style={{ width: '20%' }} />
+            <col style={{ width: '21%' }} />
+            <col style={{ width: '5em' }} />
+            <col />
+          </colgroup>
           <thead>
             <tr>
               <th>File</th>

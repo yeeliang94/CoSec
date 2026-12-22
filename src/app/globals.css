@@ -204,6 +204,12 @@ textarea,
 :focus:not(:focus-visible) {
   outline: none;
 }
+/* Table cells and closed disclosures clip what they hold, so the ring sits inside the control. */
+td :focus-visible,
+td .hint-host:focus-visible,
+.disc > summary:focus-visible {
+  outline-offset: -2px;
+}
 /* A field a fix link moved focus to shows the ring too, though the move began with a click. */
 [data-focus-shown]:focus {
   outline: 2px solid var(--primary);
@@ -1337,8 +1343,8 @@ code {
   font-size: inherit;
   margin: 0 0 0.7em;
 }
-.document-table th,
-.document-table td {
+/* Past the row-table rule that sets the first and last cells flush: these cells have borders. */
+.document-table tr > :is(th, td) {
   border: 1px solid #999;
   padding: 4px 6px;
   background: transparent;
@@ -1352,10 +1358,7 @@ code {
 .document-table.border-outer table {
   border: 1px solid #999;
 }
-.document-table.border-outer th,
-.document-table.border-outer td,
-.document-table.border-none th,
-.document-table.border-none td {
+.document-table:is(.border-outer, .border-none) tr > :is(th, td) {
   border: 0;
 }
 .document-page-break {

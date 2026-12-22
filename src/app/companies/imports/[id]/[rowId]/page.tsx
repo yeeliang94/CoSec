@@ -24,6 +24,8 @@ import {
 } from '@/domain/ar1/company';
 import { openQuestions, type Source, type Suggestion } from '@/domain/imports';
 import { particularLabel, particularOptions } from '@/domain/resolution/particulars';
+import { formatMyr } from '@/domain/ar1/money';
+import { isMoney } from '@/domain/ar1/shares';
 import type { ParticularKey } from '@/domain/resolution/model';
 
 const CORE_LABELS: Record<string, string> = {
@@ -340,14 +342,21 @@ function Review() {
 }
 
 type Files = Map<string, CompanyDetail['row']['files'][number]>;
+/** An amount with thousands separators; anything that is not one is shown as it was read. */
+const amount = (value: string | null) =>
+  value && isMoney(value) ? formatMyr(value) : (value ?? '');
+
 function SourceCell({
   s,
   files,
   setSource,
+  short,
 }: {
   s: Suggestion | { source: Source };
   files: Files;
   setSource: (s: Source) => void;
+  /** In a table full of figures: the page only. The hint and the source panel name the file. */
+  short?: boolean;
 }) {
   const file = files.get(s.source.fileId);
   // A value the reviewer typed in has no file to show.
@@ -359,12 +368,17 @@ function SourceCell({
     );
   const label = `${file?.name ?? 'File'}${s.source.page ? `, p. ${s.source.page}` : ''}`;
   const corrected = 'correctedBy' in s && s.correctedBy;
+  const full = corrected ? `${label}, corrected by ${corrected}` : label;
+  const page = s.source.page ? `Page ${s.source.page}` : 'View';
   return (
-    <td className="source" title={corrected ? `${label}, corrected by ${corrected}` : label}>
-      <button type="button" onClick={() => setSource(s.source)}>
-        {label}
+    <td className="source" title={full}>
+      <button
+        type="button"
+        aria-label={short ? `${page}, ${full}` : undefined}
+        onClick={() => setSource(s.source)}
+      >
+        {short ? page : corrected ? `${label}, corrected` : label}
       </button>
-      {corrected ? ', corrected' : null}
     </td>
   );
 }
@@ -501,6 +515,8 @@ function StepBody({
     const differs = company.some(
       (s) => fixed(s.key) && d.current?.company[s.key] && d.current.company[s.key] !== s.value,
     );
+    // A column with nothing in it would only take room from the values.
+    const dated = company.some((s) => !fixed(s.key) && !key_core(s.key));
     return (
       <>
         <section>
@@ -510,19 +526,19 @@ function StepBody({
               <caption className="sr-only">{title}</caption>
               <colgroup>
                 <col className="check" />
-                <col style={{ width: '24%' }} />
-                <col style={{ width: '17%' }} />
-                <col style={{ width: '19%' }} />
-                <col style={{ width: '15%' }} />
+                <col />
+                {existing ? <col className="value" /> : null}
+                <col className="value" />
+                {dated ? <col className="date" /> : null}
                 <col />
               </colgroup>
               <thead>
                 <tr>
                   <AllCheck items={usable} setUse={setUse} reviewable={reviewable} />
                   <th>Field</th>
-                  <th>In the app</th>
+                  {existing ? <th>In the app</th> : null}
                   <th>Suggested</th>
-                  <th>Applies from</th>
+                  {dated ? <th>Applies from</th> : null}
                   <th>Source</th>
                 </tr>
               </thead>
@@ -555,19 +571,21 @@ function StepBody({
                         <CheckCell s={s} setUse={setUse} reviewable={reviewable} />
                       )}
                       <td title={fieldLabel(s.key)}>{fieldLabel(s.key)}</td>
-                      <td title={now}>{display(s.key, now)}</td>
+                      {existing ? <td title={now}>{display(s.key, now)}</td> : null}
                       <td title={s.value} className={same ? 'same' : undefined}>
                         {same ? 'Same' : display(s.key, s.value)}
                       </td>
-                      <td className={s.effectiveDate ? undefined : 'muted'}>
-                        {fixed(s.key) || key_core(s.key)
-                          ? ''
-                          : s.effectiveDate
-                            ? day(s.effectiveDate)
-                            : existing
-                              ? 'Today'
-                              : 'Incorporation'}
-                      </td>
+                      {dated ? (
+                        <td className={s.effectiveDate ? undefined : 'muted'}>
+                          {fixed(s.key) || key_core(s.key)
+                            ? ''
+                            : s.effectiveDate
+                              ? day(s.effectiveDate)
+                              : existing
+                                ? 'Today'
+                                : 'Incorporation'}
+                        </td>
+                      ) : null}
                       <SourceCell s={s} files={files} setSource={setSource} />
                     </tr>
                   );
@@ -647,9 +665,9 @@ function StepBody({
               <caption className="sr-only">People</caption>
               <colgroup>
                 <col className="check" />
-                <col style={{ width: '30%' }} />
-                <col style={{ width: '20%' }} />
-                <col style={{ width: '24%' }} />
+                <col />
+                <col className="number" />
+                <col />
                 <col />
               </colgroup>
               <thead>
@@ -725,10 +743,10 @@ function StepBody({
               <caption className="sr-only">Roles</caption>
               <colgroup>
                 <col className="check" />
-                <col style={{ width: '28%' }} />
-                <col style={{ width: '16%' }} />
-                <col style={{ width: '15%' }} />
-                <col style={{ width: '15%' }} />
+                <col />
+                <col className="short" />
+                <col className="date" />
+                <col className="date" />
                 <col />
               </colgroup>
               <thead>
@@ -794,12 +812,12 @@ function StepBody({
             <caption className="sr-only">Shareholdings</caption>
             <colgroup>
               <col className="check" />
-              <col style={{ width: '24%' }} />
-              <col style={{ width: '12%' }} />
-              <col style={{ width: '14%' }} />
-              <col style={{ width: '15%' }} />
-              <col style={{ width: '14%' }} />
               <col />
+              <col className="short" />
+              <col className="short" />
+              <col className="amount" />
+              <col className="date" />
+              <col className="page" />
             </colgroup>
             <thead>
               <tr>
@@ -819,9 +837,9 @@ function StepBody({
                   {nameCell(h, holder(h.personRefs))}
                   <td>{h.className}</td>
                   <td className="num">{Number(h.shares).toLocaleString('en-MY')}</td>
-                  <td className="num">{h.amountPaid ?? ''}</td>
+                  <td className="num">{amount(h.amountPaid)}</td>
                   <td>{day(h.date)}</td>
-                  <SourceCell s={h} files={files} setSource={setSource} />
+                  <SourceCell s={h} short files={files} setSource={setSource} />
                 </tr>
               ))}
             </tbody>
@@ -845,12 +863,12 @@ function StepBody({
             <caption className="sr-only">Charges</caption>
             <colgroup>
               <col className="check" />
-              <col style={{ width: '16%' }} />
-              <col style={{ width: '14%' }} />
-              <col style={{ width: '20%' }} />
-              <col style={{ width: '16%' }} />
-              <col style={{ width: '14%' }} />
+              <col className="number" />
+              <col className="date" />
               <col />
+              <col className="amount" />
+              <col className="date" />
+              <col className="page" />
             </colgroup>
             <thead>
               <tr>
@@ -870,9 +888,9 @@ function StepBody({
                   {nameCell(c, c.registeredNumber)}
                   <td>{day(c.registeredOn)}</td>
                   <td title={c.chargee}>{c.chargee}</td>
-                  <td className="num">{c.amount}</td>
+                  <td className="num">{amount(c.amount)}</td>
                   <td>{day(c.dischargedOn)}</td>
-                  <SourceCell s={c} files={files} setSource={setSource} />
+                  <SourceCell s={c} short files={files} setSource={setSource} />
                 </tr>
               ))}
             </tbody>

@@ -257,7 +257,7 @@
   font-size: var(--text-section);
   font-weight: 600;
 }
-.tb-new-field > summary {
+.tb-fields .tb-new-field > summary {
   position: absolute;
   top: 0;
   right: 8px;

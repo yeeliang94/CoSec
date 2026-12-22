@@ -94,7 +94,7 @@ When a screen feels crowded or "off" and nobody can say why, it is almost always
 3. **Full width or nothing.** Anything on top of a table spans the table's full width, starting and ending on its edges. A row of controls that stops short leaves a ragged right edge.
 4. **Earn the control.** Search and filters appear only on lists longer than 10 rows. A short list is a heading, one action and the table.
 5. **Same job, same look.** Parts that do the same job on one page look identical. Every section heading's action is a link at the right end of its heading line, whether it opens a page (Open people) or adds something (Add branch). So every heading row is the same height, and every heading sits the same distance above its table.
-6. **Stacked tables share columns.** Tables stacked in one column use one column grid: the first column takes half the width and the others split the rest equally. Their columns then start on the same lines down the page, whatever words are in them. Never let a table size its columns to its content.
+6. **Stacked tables share columns.** Tables stacked in one column use one column grid: the first column takes half the width and the others split the rest equally. Their columns then start on the same lines down the page, whatever words are in them. Never let a table size its columns to its content. When equal columns would cut a number or a date, or leave a sentence (a failure, a file name) no room, the table sets its widths in a `<colgroup>`: figures and dates get the em width they need, words share the rest, and every table in the stack uses the same set.
 
 ## Corners, heights, depth
 

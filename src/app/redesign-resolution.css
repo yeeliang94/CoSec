@@ -63,6 +63,12 @@
   /* Room between the fields and a scrollbar, which macOS draws over the content */
   padding-right: 8px;
   padding-bottom: 24px;
+  /* The pane clips what it scrolls: room for a focus ring at its left and top edges */
+  padding-left: 4px;
+  margin-left: -4px;
+  padding-top: 4px;
+  margin-top: -4px;
+  scroll-padding: 8px;
 }
 .case-pane-body [hidden] {
   display: none;
