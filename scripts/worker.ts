@@ -1,8 +1,10 @@
 import 'dotenv/config';
 import { pruneRequestRecords } from '../src/server/support';
 import { reconcilePendingGenerations } from '../src/server/resolution/generation';
+import { startImportRunner, stopImports } from '../src/server/imports/runner';
 
-// Housekeeping sweep. Each step is idempotent, so two workers are safe.
+// Housekeeping sweep, and the bulk import reader: opening large files here keeps the web app
+// quick. Each step is idempotent and each company has one reader, so two workers are safe.
 let stopping = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 async function tick() {
@@ -25,8 +27,17 @@ async function tick() {
 }
 for (const signal of ['SIGINT', 'SIGTERM'] as const)
   process.on(signal, () => {
+    if (stopping) return;
     stopping = true;
     if (timer) clearTimeout(timer);
-    process.exit(0);
+    // Companies being read go back in the queue; a slow one is handed back on exit instead.
+    const limit = setTimeout(() => process.exit(0), 3_000);
+    void stopImports()
+      .catch(() => undefined)
+      .then(() => {
+        clearTimeout(limit);
+        process.exit(0);
+      });
   });
+startImportRunner();
 void tick();

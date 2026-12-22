@@ -21,21 +21,34 @@ import {
   fieldCatalogue,
   isDate,
 } from './fields';
-import { GatewayError, type GatewayConfig, type ModelCaller, type ModelItem } from './gateway';
-import { MAX_VIEW_PAGES, openFile, pageParts, ReadError, type Opened } from './readers';
 import {
-  batchStatus,
+  GatewayError,
+  type GatewayConfig,
+  type ModelCaller,
+  type ModelItem,
+  type ModelReply,
+} from './gateway';
+import {
+  LITTLE_TEXT,
+  MAX_VIEW_PAGES,
+  openFile,
+  pageParts,
+  ReadError,
+  type Opened,
+} from './readers';
+import { checkQuote } from './quotes';
+import {
+  addUsage,
+  claimState,
   currentRecord,
   findByIdentity,
   heartbeat,
   readImportBytes,
   readRow,
-  releaseClaim,
-  saveRow,
   tokensUsedToday,
-  updateRow,
+  updateClaimedRow,
 } from './store';
-import { db, transaction } from '../db';
+import { db } from '../db';
 import * as s from '../schema';
 import { eq } from 'drizzle-orm';
 
@@ -50,7 +63,7 @@ const INSTRUCTIONS = `You read one company's files for a Malaysian company secre
 Principles:
 - Work only on this company. If a file is plainly about a different company, classify it as another_company and do not use it.
 - Look over the file list first, then read in the order you judge best: usually the latest annual return and registers first, then older forms for dates and history.
-- Every value needs its source: the file, the page, and a short exact quote from that page.
+- Every value needs its source: the file, the page, and a short exact quote from that page. The app checks the quote against the page, so copy it word for word; use ... where you skip words.
 - The latest dated document wins for current values. Use older documents for dates and history, such as when a director was appointed or resigned.
 - Never guess. Never invent an identity number, date, address or share count. If a value cannot be found, leave it out and list it in finish.
 - Use the exact field keys and allowed values from the field list. When a tool returns a problem, correct the value and try again, or leave it out.
@@ -254,8 +267,11 @@ type Context = {
   opened: Map<string, Opened>;
   existing: boolean;
   current: Record<string, string> | null;
+  owner: string;
   /** Pages to attach after this turn's tool outputs. */
-  attachments: { role: 'user'; content: unknown[] }[];
+  attachments: { message: { role: 'user'; content: unknown[] }; pages: number }[];
+  /** Pages the agent has looked at in this run, as "file id:page". */
+  viewed: Set<string>;
   finished: { summary: string; notFound: string[] } | null;
 };
 
@@ -279,17 +295,28 @@ function fileOf(ctx: Context, id: unknown) {
   return file;
 }
 class ToolProblem extends Error {}
-/** The row left Reading under the reader (the clean-up removed it); nothing more is saved. */
+/** The row is no longer this reader's (taken over, or cleaned up); nothing more is saved. */
 class ReaderStopped extends Error {}
 
-function sourceOf(ctx: Context, args: Args): Source {
+/** The source a tool call names, once its quote is found on that page. */
+async function sourceOf(ctx: Context, args: Args): Promise<Source> {
   const file = fileOf(ctx, args.file_id);
   const page = typeof args.page === 'number' ? args.page : null;
   if (page !== null && file.pages !== null && (page < 1 || page > file.pages))
     throw new ToolProblem(`That file has ${file.pages} pages.`);
   const quote = text(args.quote, 300);
   if (!quote) throw new ToolProblem('Give a short exact quote from the source page.');
-  return { fileId: file.id, page, quote };
+  const opened = await open(ctx, file);
+  const checked = checkQuote(quote, page, opened, (p) => ctx.viewed.has(`${file.id}:${p}`));
+  if ('problem' in checked) {
+    // A source already accepted in an earlier session stands: its page may have been a scan.
+    const known = ctx.row.suggestions.some(
+      (s) => s.source.fileId === file.id && s.source.page === page && s.source.quote === quote,
+    );
+    if (!known) throw new ToolProblem(checked.problem);
+    return { fileId: file.id, page, quote };
+  }
+  return { fileId: file.id, page: checked.page, quote };
 }
 function dateOrProblem(value: string | null, label: string) {
   if (!isDate(value)) throw new ToolProblem(`Give the ${label} as YYYY-MM-DD.`);
@@ -330,7 +357,7 @@ async function runTool(ctx: Context, name: string, args: Args): Promise<string> 
       if (file.kind !== 'pdf' && file.kind !== 'image')
         throw new ToolProblem('Only scanned PDFs and photos have pages to look at; use read_text.');
       to = Math.min(to, from + MAX_VIEW_PAGES - 1);
-      const parts = await pageParts(
+      const shown = await pageParts(
         file.kind,
         file.name,
         await readImportBytes(ctx.row.importId, file),
@@ -338,20 +365,32 @@ async function runTool(ctx: Context, name: string, args: Args): Promise<string> 
         to,
       );
       ctx.attachments.push({
-        role: 'user',
-        content: [
-          { type: 'input_text', text: `${file.name} (${file.id}), pages ${from} to ${to}:` },
-          ...parts,
-        ],
+        message: {
+          role: 'user',
+          content: [
+            {
+              type: 'input_text',
+              text: `${file.name} (${file.id}), pages ${from} to ${shown.to}:`,
+            },
+            ...shown.parts,
+          ],
+        },
+        pages: shown.to - from + 1,
       });
-      return `Pages ${from} to ${to} of ${file.name} are attached in the next message.`;
+      for (let p = from; p <= shown.to; p++) ctx.viewed.add(`${file.id}:${p}`);
+      return `Pages ${from} to ${shown.to} of ${file.name} are attached in the next message.${shown.to < to ? ` They are large, so look at page ${shown.to + 1} onwards separately.` : ''}`;
     }
     let out = '';
     let p = from;
-    for (; p <= to && out.length < 30_000; p++)
-      out += `--- page ${p} ---\n${opened.visual[p - 1] ? '(This page is a scan. Use view_pages to look at it.)' : opened.pages[p - 1]}\n`;
+    for (; p <= to && out.length < 30_000; p++) {
+      const page = opened.pages[p - 1];
+      out += `--- page ${p} ---\n${opened.visual[p - 1] ? '(This page is a scan. Use view_pages to look at it.)' : page}\n`;
+      if (file.kind === 'pdf' && !opened.visual[p - 1] && page.length < LITTLE_TEXT)
+        out +=
+          '(Little text on this page. It may be a scan with a typed stamp; use view_pages if it seems incomplete.)\n';
+    }
     if (out.length > 30_000 || p <= to)
-      return `${out.slice(0, 30_000)}\n(Stopped here to keep the reply short. Read on from page ${p - 1 < from ? from : p - 1}.)`;
+      return `${out.slice(0, 30_000)}\n(Stopped here to keep the reply short. Read on from page ${Math.max(from, p - 1)}.)`;
     return out || '(No text on these pages.)';
   }
   if (name === 'classify_file') {
@@ -394,10 +433,12 @@ async function runTool(ctx: Context, name: string, args: Args): Promise<string> 
     const question: Question = {
       id: 'Q' + randomUUID().slice(0, 8),
       text: text(args.text, 600),
-      choices: choices.slice(0, 6).map((c) => ({
-        label: text(c.label, 300),
-        source: c.file_id ? sourceOf(ctx, c) : null,
-      })),
+      choices: await Promise.all(
+        choices.slice(0, 6).map(async (c) => ({
+          label: text(c.label, 300),
+          source: c.file_id ? await sourceOf(ctx, c) : null,
+        })),
+      ),
       suggested:
         typeof args.suggested_choice === 'number' && choices[args.suggested_choice]
           ? args.suggested_choice
@@ -417,7 +458,7 @@ async function runTool(ctx: Context, name: string, args: Args): Promise<string> 
     };
     return 'Finished.';
   }
-  const src = sourceOf(ctx, args);
+  const src = await sourceOf(ctx, args);
   const file = ctx.row.files.find((f) => f.id === src.fileId)!;
   if (file.result === 'Another company')
     throw new ToolProblem('That file is about another company.');
@@ -661,6 +702,11 @@ function listing(row: ImportCompany, previews: Map<string, string>) {
       const head = `- ${f.id}: ${f.path} (${f.kind}${f.pages ? `, ${f.pages} pages` : ''})`;
       if (f.result === 'Could not read') return `${head}: could not be read (${f.note})`;
       if (row.run.done.includes(f.id)) return `${head}: already read as "${f.readAs}"`;
+      if (row.run.read.includes(f.id)) {
+        // Read before an interruption: what came out of it is kept, so it need not be read again.
+        const values = row.suggestions.filter((s) => s.source.fileId === f.id).length;
+        return `${head}: opened before the interruption${f.readAs ? ` as "${f.readAs}"` : ''}, ${values} ${values === 1 ? 'value' : 'values'} saved from it; open it again only for something still missing`;
+      }
       const preview = previews.get(f.id);
       return preview === undefined
         ? head
@@ -717,44 +763,166 @@ export type RunOptions = {
     'maxTurns' | 'maxMinutes' | 'maxTokensPerCompany' | 'dailyTokenLimit'
   >;
   owner: string;
+  /** Stops the run with the company put back in the queue, for an orderly shutdown. */
   signal?: AbortSignal;
+  /** Told when the gateway's address, model or key is wrong, so no other company is started. */
+  onSetupProblem?: () => void;
+  /** How often the run checks its claim, the pause button and the clock while it waits. */
+  watchMs?: number;
 };
+
+/** Minutes to wait after each gateway problem in a row; when these run out, a person decides. */
+const RETRY_MINUTES = [1, 5, 15, 60];
+const HEARTBEAT_MS = 30_000;
+/** Pages shown stay in the conversation for this many turns, and this many pages in all. */
+const SHOWN_TURNS = 3;
+const SHOWN_PAGES = 10;
+/** Past this many input tokens, text read more than a few turns ago is cut from the conversation. */
+const COMPACT_FROM = 120_000;
+const COMPACT_KEEP_TURNS = 4;
+
+type Stop = 'lost' | 'paused' | 'time' | 'shutdown';
+
+/**
+ * Watches a run from outside its own loop, so a slow model call or a long file cannot hold up a
+ * pause, outlast the time limit, or let the claim go stale. Aborts with the reason.
+ */
+function watchRun(rowId: string, options: RunOptions, deadline: number) {
+  const stop = new AbortController();
+  const shutdown = () => stop.abort('shutdown' satisfies Stop);
+  if (options.signal?.aborted) shutdown();
+  options.signal?.addEventListener('abort', shutdown, { once: true });
+  let lastBeat = Date.now();
+  let busy = false;
+  const timer = setInterval(async () => {
+    if (busy || stop.signal.aborted) return;
+    busy = true;
+    try {
+      const state = await claimState(rowId, options.owner);
+      if (state !== 'mine') stop.abort(state satisfies Stop);
+      else if (Date.now() > deadline) stop.abort('time' satisfies Stop);
+      else if (Date.now() - lastBeat >= HEARTBEAT_MS) {
+        await heartbeat(rowId, options.owner);
+        lastBeat = Date.now();
+      }
+    } catch {
+      // A busy database is asked again on the next round.
+    } finally {
+      busy = false;
+    }
+  }, options.watchMs ?? 5000);
+  timer.unref();
+  return {
+    signal: stop.signal,
+    end() {
+      clearInterval(timer);
+      options.signal?.removeEventListener('abort', shutdown);
+    },
+  };
+}
+
+/** Logs what broke and where, without the message: it can hold a client's file names or values. */
+function logFailure(what: string, error: unknown) {
+  const stack = error instanceof Error ? (error.stack ?? '') : '';
+  const frames = stack
+    .split('\n')
+    .filter((line) => /^\s+at /.test(line))
+    .slice(0, 4)
+    .map((line) => line.trim());
+  const code = (error as { code?: unknown } | null)?.code;
+  console.error(
+    [what, error instanceof Error ? error.name : 'Unknown', typeof code === 'string' ? code : '']
+      .filter(Boolean)
+      .join(', '),
+    frames.join(' | '),
+  );
+}
 
 /**
  * Reads one claimed company folder to the end, a pause, or a limit. Progress is saved after
  * every turn, so a restart resumes from the saved suggestions rather than starting over.
  */
 export async function runCompany(rowId: string, options: RunOptions) {
-  const started = Date.now();
+  const minutes = options.config.maxMinutes;
+  const watch = watchRun(rowId, options, Date.now() + minutes * 60_000);
+  const end = (fn: (row: ImportCompany) => void) => updateClaimedRow(rowId, options.owner, fn);
+  try {
+    return await readCompany(rowId, options, watch.signal);
+  } catch (error) {
+    if (error instanceof ReaderStopped) return null;
+    if (watch.signal.aborted) {
+      const reason = watch.signal.reason as Stop;
+      if (reason === 'lost') return null;
+      if (reason === 'time')
+        return end((r) => fail(r, stoppedBecause('it reached the time limit')));
+      return end((r) => {
+        r.status = 'Waiting';
+      });
+    }
+    if (!(error instanceof GatewayError)) {
+      logFailure('Import run failed', error);
+      return end((r) =>
+        fail(
+          r,
+          'Something went wrong while reading this company. The suggestions so far are kept.',
+        ),
+      );
+    }
+    if (error.failure === 'setup') {
+      // Every company would fail the same way, so this one keeps its place in the queue.
+      options.onSetupProblem?.();
+      return end((r) => {
+        r.status = 'Waiting';
+        r.run.error = error.message;
+      });
+    }
+    return end((r) => {
+      const wait = error.retryable ? RETRY_MINUTES[r.run.attempts] : undefined;
+      r.run.attempts += 1;
+      if (wait === undefined) return fail(r, `${error.message} The suggestions so far are kept.`);
+      r.status = 'Waiting';
+      r.run.retryAt = new Date(Date.now() + wait * 60_000).toISOString();
+      r.run.error = `${error.message} It will be tried again.`;
+    });
+  } finally {
+    watch.end();
+  }
+}
+const stoppedBecause = (limit: string) =>
+  `Reading stopped because ${limit}. The suggestions so far are kept.`;
+
+async function readCompany(rowId: string, options: RunOptions, signal: AbortSignal) {
+  const end = async (fn: (row: ImportCompany) => void) => {
+    const saved = await updateClaimedRow(rowId, options.owner, fn);
+    if (!saved) throw new ReaderStopped();
+    return saved;
+  };
   let row = structuredClone(await readRow(rowId));
   const actor = await getActorById((await batchCreator(row.importId)) ?? '');
   if (!actor)
-    return finishRow(rowId, options.owner, (r) =>
-      fail(r, 'The person who started this import no longer has an account.'),
-    );
+    return end((r) => fail(r, 'The person who started this import no longer has an account.'));
   if (!actor.capabilities.includes('prepare_job'))
-    return finishRow(rowId, options.owner, (r) =>
-      fail(r, 'The person who started this import can no longer prepare records.'),
-    );
+    return end((r) => fail(r, 'The person who started this import can no longer prepare records.'));
   const existing = row.target.mode === 'existing';
   let current = null;
   try {
     current = existing
       ? await currentRecord(actor, (row.target as { companyId: string }).companyId)
       : null;
-  } catch {
-    return finishRow(rowId, options.owner, (r) =>
-      fail(r, 'You no longer have access to this company.'),
-    );
+  } catch (error) {
+    if (!(error instanceof DomainError)) throw error;
+    return end((r) => fail(r, 'You no longer have access to this company.'));
   }
   row.run.seen = current ? current.revisions : null;
   const ctx: Context = {
     row,
     actor,
+    owner: options.owner,
     opened: new Map(),
     existing,
     current: current?.company ?? null,
     attachments: [],
+    viewed: new Set(),
     finished: null,
   };
   // Survey: open each waiting file once for its page count and first lines.
@@ -762,10 +930,10 @@ export async function runCompany(rowId: string, options: RunOptions) {
   for (const file of row.files) {
     if (file.leftOut || file.result === 'Could not read' || row.run.done.includes(file.id))
       continue;
+    signal.throwIfAborted();
     try {
       const opened = await open(ctx, file);
-      file.pages =
-        file.kind === 'pdf' ? opened.pages.length : file.kind === 'image' ? 1 : opened.pages.length;
+      file.pages = file.kind === 'image' ? 1 : opened.pages.length;
       previews.set(
         file.id,
         opened.visual.every(Boolean)
@@ -773,11 +941,15 @@ export async function runCompany(rowId: string, options: RunOptions) {
           : (opened.pages.find((p) => p.trim()) ?? '').slice(0, 600),
       );
     } catch (error) {
-      // A file missing from storage or changed since upload is reported like an unreadable one.
-      if (!(error instanceof ReadError) && !(error instanceof DomainError)) throw error;
+      // One bad file never stops the company: it is listed as unreadable and the rest are read.
       file.result = 'Could not read';
-      file.note =
-        error instanceof ReadError ? error.message : 'the stored copy is missing or has changed';
+      if (error instanceof ReadError) file.note = error.message;
+      else if (error instanceof DomainError)
+        file.note = 'the stored copy is missing or has changed';
+      else {
+        logFailure('Import file could not be opened', error);
+        file.note = 'the file could not be opened';
+      }
     }
   }
   row = await persist(ctx);
@@ -785,132 +957,210 @@ export async function runCompany(rowId: string, options: RunOptions) {
   const startTurns = row.run.turns;
   const startTokens = row.run.inputTokens + row.run.outputTokens;
 
-  const input: unknown[] = [{ role: 'user', content: openingMessage(row, current, previews) }];
+  const talk = new Conversation(openingMessage(row, current, previews));
   let sentBack = false;
   let nudged = false;
-  const shownAt: number[] = [];
-  try {
-    for (;;) {
-      if ((await batchStatus(row.importId)) !== 'Running')
-        return finishRow(rowId, options.owner, (r) => {
-          r.status = 'Waiting';
-        });
-      const limit =
-        ctx.row.run.turns - startTurns >= options.config.maxTurns
-          ? 'it reached the turn limit'
-          : Date.now() - started > options.config.maxMinutes * 60_000
-            ? 'it reached the time limit'
-            : ctx.row.run.inputTokens + ctx.row.run.outputTokens - startTokens >=
-                options.config.maxTokensPerCompany
-              ? 'it reached the token limit for one company'
-              : null;
-      if (limit)
-        return finishRow(rowId, options.owner, (r) =>
-          fail(r, `Reading stopped because ${limit}. The suggestions so far are kept.`),
-        );
-      if ((await tokensUsedToday()) >= options.config.dailyTokenLimit)
-        return finishRow(rowId, options.owner, (r) => {
-          r.status = 'Waiting';
-          r.run.error = 'The daily token limit was reached. Reading continues tomorrow.';
-        });
-
-      const reply = await options.call({
-        instructions: INSTRUCTIONS,
-        input,
-        tools: TOOLS,
-        signal: options.signal,
-      });
-      ctx.row.run.turns += 1;
-      ctx.row.run.inputTokens += reply.usage.inputTokens;
-      ctx.row.run.outputTokens += reply.usage.outputTokens;
-      const day = today();
-      ctx.row.run.usageByDay[day] =
-        (ctx.row.run.usageByDay[day] ?? 0) + reply.usage.inputTokens + reply.usage.outputTokens;
-      // Reasoning items are left out: with store=false the gateway cannot look them up again.
-      const kept = reply.output.filter((item) => item.type !== 'reasoning');
-      input.push(...kept);
-      const calls = kept.filter(
-        (item): item is ModelItem & { call_id: string; name: string; arguments: string } =>
-          item.type === 'function_call',
-      );
-      for (const call of calls) {
-        let output: string;
-        try {
-          output = await runTool(ctx, call.name, JSON.parse(call.arguments || '{}') as Args);
-        } catch (error) {
-          if (error instanceof ToolProblem || error instanceof ReadError)
-            output = `Not saved: ${error.message}`;
-          // A stored copy that has gone missing since an earlier read: tell the agent and go on.
-          else if (error instanceof DomainError && error.code === 'STORAGE')
-            output = `Not saved: ${error.message} Carry on without this file.`;
-          else if (error instanceof SyntaxError)
-            output = 'Not saved: the arguments were not valid JSON.';
-          else throw error;
-        }
-        input.push({ type: 'function_call_output', call_id: call.call_id, output });
-      }
-      // Pages shown on earlier turns are replaced by a note, so they are not paid for again on
-      // every later call; the agent can look at them again if it needs to.
-      for (const at of shownAt.splice(0))
-        input[at] = {
-          role: 'user',
-          content: [
-            {
-              type: 'input_text',
-              text: '(Pages shown earlier. Use view_pages again if you need them.)',
-            },
-          ],
-        };
-      for (const attachment of ctx.attachments.splice(0)) shownAt.push(input.push(attachment) - 1);
-      await persist(ctx);
-      await heartbeat(rowId, options.owner);
-
-      const stopped = !calls.length && nudged;
-      if (ctx.finished || stopped) {
-        const problems = appChecks(ctx.row, existing, await knownTerms(ctx, current));
-        if (problems.length && !sentBack) {
-          sentBack = true;
-          ctx.finished = null;
-          input.push({
-            role: 'user',
-            content: `Before finishing, the app found these problems:\n- ${problems.join('\n- ')}\nFix them, then call finish again.`,
-          });
-          continue;
-        }
-        const done = ctx.finished ?? {
-          summary: 'The agent stopped without calling finish.',
-          notFound: [],
-        };
-        // Anything still wrong is shown to the reviewer rather than dropped.
-        return finishRow(rowId, options.owner, (r) =>
-          complete(r, done.summary, [...done.notFound, ...problems]),
-        );
-      }
-      if (!calls.length) {
-        nudged = true;
-        input.push({
-          role: 'user',
-          content: 'Carry on with the tools. Call finish when you are done.',
-        });
-      }
-    }
-  } catch (error) {
-    const message =
-      error instanceof GatewayError
-        ? error.message
-        : 'Something went wrong while reading this company.';
-    if (!(error instanceof GatewayError) && !(error instanceof ReaderStopped))
-      console.error('Import run failed', error instanceof Error ? error.name : 'Unknown');
-    await persist(ctx).catch(() => undefined);
-    return finishRow(rowId, options.owner, (r) => {
-      r.run.attempts += 1;
-      // A dropped gateway is tried again later; after three tries the company needs a person.
-      if (error instanceof GatewayError && error.retryable && r.run.attempts < 3) {
+  for (;;) {
+    if ((await claimState(rowId, options.owner)) === 'paused')
+      return end((r) => {
         r.status = 'Waiting';
-        r.run.error = `${message} It will be tried again.`;
-      } else fail(r, `${message} The suggestions so far are kept.`);
-    });
+      });
+    signal.throwIfAborted();
+    const limit =
+      ctx.row.run.turns - startTurns >= options.config.maxTurns
+        ? 'it reached the turn limit'
+        : ctx.row.run.inputTokens + ctx.row.run.outputTokens - startTokens >=
+            options.config.maxTokensPerCompany
+          ? 'it reached the token limit for one company'
+          : null;
+    if (limit) return end((r) => fail(r, stoppedBecause(limit)));
+    if ((await tokensUsedToday()) >= options.config.dailyTokenLimit)
+      return end((r) => {
+        r.status = 'Waiting';
+        r.run.error = 'The daily token limit was reached. Reading continues tomorrow.';
+      });
+
+    ctx.row.run.turns += 1;
+    let reply: ModelReply;
+    try {
+      reply = await options.call({
+        instructions: INSTRUCTIONS,
+        input: talk.input,
+        tools: TOOLS,
+        include: talk.include,
+        signal,
+      });
+    } catch (error) {
+      // A refused request is slimmed down and sent again while there is anything to take out.
+      if (error instanceof GatewayError && error.failure === 'rejected' && talk.slimDown(error))
+        continue;
+      throw error;
+    }
+    const used = reply.usage.inputTokens + reply.usage.outputTokens;
+    ctx.row.run.inputTokens += reply.usage.inputTokens;
+    ctx.row.run.outputTokens += reply.usage.outputTokens;
+    const day = today();
+    ctx.row.run.usageByDay[day] = (ctx.row.run.usageByDay[day] ?? 0) + used;
+    await addUsage(day, used);
+    const calls = talk.answered(reply);
+    for (const call of calls) {
+      signal.throwIfAborted();
+      const args = parseArgs(call.arguments);
+      const output = args
+        ? await toolOutput(ctx, call.name, args)
+        : 'Not saved: the arguments were not a valid JSON object.';
+      talk.result(call, output);
+    }
+    talk.show(ctx.attachments.splice(0));
+    await persist(ctx);
+
+    const stopped = !calls.length && nudged;
+    if (ctx.finished || stopped) {
+      const problems = appChecks(ctx.row, existing, await knownTerms(ctx, current));
+      if (problems.length && !sentBack) {
+        sentBack = true;
+        ctx.finished = null;
+        talk.say(
+          `Before finishing, the app found these problems:\n- ${problems.join('\n- ')}\nFix them, then call finish again.`,
+        );
+        continue;
+      }
+      const done = ctx.finished ?? {
+        summary: 'The agent stopped without calling finish.',
+        notFound: [],
+      };
+      // Anything still wrong is shown to the reviewer rather than dropped.
+      return end((r) => complete(r, done.summary, [...done.notFound, ...problems]));
+    }
+    if (!calls.length) {
+      nudged = true;
+      talk.say('Carry on with the tools. Call finish when you are done.');
+    }
   }
+}
+
+function parseArgs(raw: string): Args | null {
+  try {
+    const value: unknown = JSON.parse(raw || '{}');
+    return value && typeof value === 'object' && !Array.isArray(value) ? (value as Args) : null;
+  } catch {
+    return null;
+  }
+}
+/** Runs one tool. A problem with the call, or with one file, is an answer to the agent. */
+async function toolOutput(ctx: Context, name: string, args: Args) {
+  try {
+    return await runTool(ctx, name, args);
+  } catch (error) {
+    if (error instanceof ToolProblem || error instanceof ReadError)
+      return `Not saved: ${error.message}`;
+    // A stored copy that has gone missing since an earlier read: tell the agent and go on.
+    if (error instanceof DomainError && error.code === 'STORAGE')
+      return `Not saved: ${error.message} Carry on without this file.`;
+    if (name === 'read_text' || name === 'view_pages') {
+      logFailure('Import page could not be opened', error);
+      return 'Not saved: those pages could not be opened. Carry on without them.';
+    }
+    throw error;
+  }
+}
+
+type FunctionCall = ModelItem & { call_id: string; name: string; arguments: string };
+type InputItem = Record<string, unknown>;
+
+/**
+ * What the model is sent each turn. It keeps the model's own encrypted reasoning, holds shown
+ * pages for a few turns, and drops old page text once the conversation grows long.
+ */
+export class Conversation {
+  input: InputItem[];
+  include: string[] | undefined = ['reasoning.encrypted_content'];
+  private turn = 0;
+  private shown: { item: InputItem; turn: number; pages: number }[] = [];
+  private reads: { item: InputItem; turn: number }[] = [];
+
+  constructor(opening: string) {
+    this.input = [{ role: 'user', content: opening }];
+  }
+  say(content: string) {
+    this.input.push({ role: 'user', content });
+  }
+  /** Records the model's reply and returns its tool calls. */
+  answered(reply: ModelReply): FunctionCall[] {
+    this.turn += 1;
+    this.input.push(...reply.output);
+    // With store=false the gateway cannot look reasoning up again, so it is only sent back whole.
+    if (
+      this.include &&
+      reply.output.some((i) => i.type === 'reasoning' && typeof i.encrypted_content !== 'string')
+    )
+      this.dropReasoning();
+    else if (!this.include) this.dropReasoning();
+    if (reply.usage.inputTokens > COMPACT_FROM) this.compact();
+    return reply.output.filter((i): i is FunctionCall => i.type === 'function_call');
+  }
+  result(call: FunctionCall, output: string) {
+    const item = { type: 'function_call_output', call_id: call.call_id, output };
+    this.input.push(item);
+    if (call.name === 'read_text' && output.length > 1000)
+      this.reads.push({ item, turn: this.turn });
+  }
+  /** Adds pages to look at, and takes out ones shown long enough ago. */
+  show(attachments: Context['attachments']) {
+    for (const { message, pages } of attachments) {
+      this.input.push(message);
+      this.shown.push({ item: message, turn: this.turn, pages });
+    }
+    let total = 0;
+    this.shown = this.shown.reverse().filter((s) => {
+      total += s.pages;
+      const keep =
+        s.turn === this.turn || (s.turn > this.turn - SHOWN_TURNS && total <= SHOWN_PAGES);
+      if (!keep) putAway(s.item, '(Pages shown earlier. Use view_pages again if you need them.)');
+      return keep;
+    });
+    this.shown.reverse();
+  }
+  /**
+   * Takes something out of a request the gateway refused: the pages just shown, then reasoning
+   * it may not accept, then every page, then old text. False when nothing is left to take out.
+   */
+  slimDown(error: GatewayError) {
+    const latest = this.shown.filter((s) => s.turn === this.turn);
+    if (latest.length) return this.refuse(latest);
+    if (this.include && error.status !== 413) {
+      this.dropReasoning();
+      return true;
+    }
+    if (this.shown.length) return this.refuse([...this.shown]);
+    return this.compact(0);
+  }
+  private refuse(refused: typeof this.shown) {
+    for (const s of refused)
+      putAway(
+        s.item,
+        '(The gateway would not accept these pages, often because they are too large. Look at fewer pages at a time, or carry on without them.)',
+      );
+    this.shown = this.shown.filter((s) => !refused.includes(s));
+    return true;
+  }
+  private dropReasoning() {
+    this.include = undefined;
+    this.input = this.input.filter((i) => i.type !== 'reasoning');
+    // Ids point at the reasoning they came with, which the gateway no longer has.
+    for (const item of this.input) if (item.type) delete item.id;
+  }
+  private compact(keepTurns = COMPACT_KEEP_TURNS) {
+    const old = this.reads.filter((r) => r.turn <= this.turn - keepTurns);
+    for (const r of old)
+      r.item.output =
+        '(Text read earlier, cut to keep the conversation short. Read those pages again if you need them.)';
+    this.reads = this.reads.filter((r) => !old.includes(r));
+    return old.length > 0;
+  }
+}
+function putAway(item: InputItem, note: string) {
+  item.content = [{ type: 'input_text', text: note }];
 }
 
 /** The app's director terms for each suggested person who is already in the app. */
@@ -945,9 +1195,7 @@ async function batchCreator(importId: string) {
 
 /** Saves the agent's working copy, keeping any change a person made meanwhile to file moves. */
 async function persist(ctx: Context) {
-  const saved = await updateRow(ctx.row.id, (latest) => {
-    // Only the 90-day clean-up moves a row out of Reading while its reader works: stop, keep nothing.
-    if (latest.status !== 'Reading') throw new ReaderStopped();
+  const saved = await updateClaimedRow(ctx.row.id, ctx.owner, (latest) => {
     const files = new Map(ctx.row.files.map((f) => [f.id, f]));
     // Files a person moved in or out while the agent worked follow the saved row.
     latest.files = latest.files.map((f) => files.get(f.id) ?? f);
@@ -955,6 +1203,7 @@ async function persist(ctx: Context) {
     latest.questions = mergeQuestions(latest.questions, ctx.row.questions);
     latest.run = ctx.row.run;
   });
+  if (!saved) throw new ReaderStopped();
   ctx.row = structuredClone(saved);
   return saved;
 }
@@ -972,6 +1221,7 @@ function complete(row: ImportCompany, summary: string, notFound: string[]) {
   row.run.notFound = notFound;
   row.run.finishedAt = new Date().toISOString();
   row.run.error = null;
+  row.run.attempts = 0;
   for (const q of row.questions) if (q.answer) q.settled = true;
   for (const f of row.files) {
     if (f.result !== 'Waiting' && f.result !== 'Used') continue;
@@ -996,17 +1246,4 @@ function fail(row: ImportCompany, message: string) {
   row.status = 'Could not finish';
   row.run.error = message;
   row.run.finishedAt = new Date().toISOString();
-}
-async function finishRow(rowId: string, owner: string, fn: (row: ImportCompany) => void) {
-  return transaction(async (tx) => {
-    const row = structuredClone(await readRow(rowId, tx));
-    if (row.status !== 'Reading') {
-      await releaseClaim(rowId, owner, tx);
-      return row;
-    }
-    fn(row);
-    const saved = await saveRow(tx, row);
-    await releaseClaim(rowId, owner, tx);
-    return saved;
-  });
 }

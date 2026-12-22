@@ -3,7 +3,7 @@ const config: NextConfig = {
   agentRules: false,
   poweredByHeader: false,
   devIndicators: false,
-  serverExternalPackages: ['better-sqlite3', 'pdfjs-dist', 'exceljs', 'mammoth', 'pdf-lib'],
+  serverExternalPackages: ['better-sqlite3', 'pdfjs-dist', 'exceljs', 'mammoth', '@cantoo/pdf-lib'],
   outputFileTracingExcludes: {
     '/*': ['./.local/**/*', './private-storage/**/*'],
   },

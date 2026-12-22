@@ -1,5 +1,5 @@
 'use client';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { formatDay, useDocumentTitle, useWorkspace } from '@/components/workspace';
@@ -62,6 +62,8 @@ const RESULT_FILTERS: DropdownOption[] = [
   { value: 'Another company', label: 'Looks like another company' },
   { value: 'Could not read', label: 'Could not read' },
 ];
+/** The import as loaded, and whether its file list holds every file. */
+type PageView = ImportView & { allFiles: boolean };
 const TABS = [
   { id: 'companies' as const, label: 'Companies' },
   { id: 'files' as const, label: 'Files' },
@@ -83,7 +85,18 @@ function ImportPage() {
   const search = useSearchParams();
   const tab = search.get('tab') === 'files' ? 'files' : 'companies';
   const { data } = useWorkspace();
-  const view = useLoad(() => getJson<ImportView>(`/api/imports/${id}`), [id]);
+  const last = useRef<{ url: string; view: PageView } | null>(null);
+  const view = useLoad(async () => {
+    const url = `/api/imports/${id}?files=${tab === 'files' ? 1 : 0}`;
+    const known = last.current?.url === url ? last.current.view : null;
+    const reply = await getJson<ImportView | { unchanged: true }>(
+      known ? `${url}&version=${known.version}` : url,
+    );
+    if (reply.unchanged) return known!;
+    const next = { ...reply, allFiles: tab === 'files' };
+    last.current = { url, view: next };
+    return next;
+  }, [id, tab]);
   const [sorting, setSorting] = useState(false);
   const [actionError, setActionError] = useState('');
   useDocumentTitle(view.data?.batch.name);
@@ -100,7 +113,7 @@ function ImportPage() {
   const v = view.data;
   const stray = v?.files.filter((f) => f.result === 'Another company') ?? [];
   const next = v?.companies.find((c) => c.status === 'Needs answer' || c.status === 'Ready');
-  async function act(action: 'pause' | 'resume') {
+  async function act(action: 'pause' | 'resume' | 'run_failed_again') {
     setActionError('');
     try {
       await postJson(`/api/imports/${id}`, { action });
@@ -172,7 +185,18 @@ function ImportPage() {
             idPrefix="import"
           />
           <TabPanel idPrefix="import" tabKey={tab} className="tabpanel">
-            {tab === 'companies' ? <CompanyGroups v={v} id={id} /> : <FileList v={v} />}
+            {tab === 'companies' ? (
+              <CompanyGroups v={v} id={id} onRunAgain={() => act('run_failed_again')} />
+            ) : v.allFiles ? (
+              <FileList v={v} />
+            ) : (
+              <LoadLine
+                loading={view.loading}
+                error=""
+                reload={() => undefined}
+                label="the files"
+              />
+            )}
           </TabPanel>
           {sorting ? (
             <StrayFiles
@@ -200,12 +224,21 @@ function progressText(v: ImportView) {
   if (v.reading || v.waiting)
     return `Reading ${v.reading} ${v.reading === 1 ? 'company' : 'companies'}, ${v.waiting} waiting`;
   if (v.companies.some((c) => c.status === 'Could not finish'))
-    return 'Reading stopped for some companies. Open one to see why and run it again.';
+    return 'Reading stopped for some companies';
   return 'All companies have been read';
 }
 
 /** The companies, one table per group; the tables share one column grid. */
-function CompanyGroups({ v, id }: { v: ImportView; id: string }) {
+function CompanyGroups({
+  v,
+  id,
+  onRunAgain,
+}: {
+  v: ImportView;
+  id: string;
+  onRunAgain: () => Promise<void>;
+}) {
+  const [sending, setSending] = useState(false);
   return (
     <div className="days">
       {GROUPS.map((group) => {
@@ -213,7 +246,27 @@ function CompanyGroups({ v, id }: { v: ImportView; id: string }) {
         if (!rows.length) return null;
         return (
           <section className="day" key={group.title}>
-            <h3>{group.title}</h3>
+            {group.title === 'Could not finish' &&
+            rows.length > 1 &&
+            v.batch.status !== 'Finished' ? (
+              <div className="sechead">
+                <h3>{group.title}</h3>
+                <button
+                  type="button"
+                  className="link"
+                  disabled={sending}
+                  onClick={async () => {
+                    setSending(true);
+                    await onRunAgain();
+                    setSending(false);
+                  }}
+                >
+                  {sending ? 'Starting…' : 'Run all again'}
+                </button>
+              </div>
+            ) : (
+              <h3>{group.title}</h3>
+            )}
             <table className="t import-companies">
               <caption className="sr-only">{group.title}</caption>
               <thead>

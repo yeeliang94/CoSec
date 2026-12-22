@@ -47,12 +47,24 @@ export function gatewayConfig(settings: Settings): GatewayConfig | null {
   return { ...values, apiKey: process.env.OPENAI_API_KEY! };
 }
 
+/**
+ * Why a call failed, so the reader can choose what to do next:
+ * setup: the address, model or key is wrong, so every company would fail the same way;
+ * rejected: this request was refused (too large, or a page the model cannot take);
+ * busy: the gateway is down, slow or answered with nothing usable; worth another try;
+ * stopped: the app itself cancelled the call.
+ */
+export type GatewayFailure = 'setup' | 'rejected' | 'busy' | 'stopped';
 export class GatewayError extends Error {
   constructor(
     message: string,
-    readonly retryable: boolean,
+    readonly failure: GatewayFailure,
+    readonly status: number | null = null,
   ) {
     super(message);
+  }
+  get retryable() {
+    return this.failure === 'busy';
   }
 }
 
@@ -66,15 +78,25 @@ export type ModelRequest = {
   input: unknown[];
   tools?: unknown[];
   maxOutputTokens?: number;
+  /** Extra reply parts to ask for, such as the encrypted reasoning a later turn sends back. */
+  include?: string[];
+  /** A connection check: any reply that did not fail will do, even one cut short. */
+  anyReply?: boolean;
   signal?: AbortSignal;
 };
 /** One model call. Replaced in tests by a scripted model. */
 export type ModelCaller = (request: ModelRequest) => Promise<ModelReply>;
 
-const RETRY_STATUS = new Set([408, 429, 500, 502, 503, 504]);
+const RETRY_STATUS = new Set([408, 409, 425, 429]);
 const DELAYS_MS = [2000, 5000, 10000];
 const ATTEMPT_TIMEOUT_MS = 180_000;
+/** A gateway may ask for a longer wait with Retry-After; longer than this is left to a later run. */
+const MAX_RETRY_AFTER_MS = 60_000;
 
+function failureOf(status: number): GatewayFailure {
+  if (status === 401 || status === 403 || status === 404) return 'setup';
+  return RETRY_STATUS.has(status) || status >= 500 ? 'busy' : 'rejected';
+}
 function statusMessage(status: number) {
   if (status === 401 || status === 403) return 'The gateway refused the key. Check OPENAI_API_KEY.';
   if (status === 404) return 'The gateway address or model name was not found. Check Settings.';
@@ -83,17 +105,57 @@ function statusMessage(status: number) {
   if (status >= 500) return 'The gateway had a problem answering.';
   return `The gateway did not accept the request (status ${status}).`;
 }
+/** Retry-After as milliseconds: a number of seconds, or a date. */
+export function retryAfterMs(header: string | null, now = Date.now()): number | null {
+  if (!header) return null;
+  const seconds = Number(header);
+  const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - now;
+  return Number.isFinite(ms) && ms >= 0 ? ms : null;
+}
 const sleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(resolve, ms);
-    signal?.addEventListener('abort', () => {
+    const stop = () => {
       clearTimeout(timer);
-      reject(new GatewayError('Stopped.', false));
-    });
+      reject(new GatewayError('Stopped.', 'stopped'));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', stop);
+      resolve();
+    }, ms);
+    if (signal?.aborted) stop();
+    else signal?.addEventListener('abort', stop, { once: true });
   });
 
+type ReplyBody = {
+  status?: string;
+  output?: ModelItem[];
+  usage?: { input_tokens?: number; output_tokens?: number };
+};
+/** A 200 reply still has to hold an answer: a failed or empty response is not one. */
+function readReply(json: ReplyBody | null, anyReply = false): ModelReply {
+  if (!json || typeof json !== 'object' || !Array.isArray(json.output))
+    throw new GatewayError('The gateway sent a reply the app could not read.', 'busy');
+  const usable = json.output.some((i) => i.type === 'function_call' || i.type === 'message');
+  if (json.status === 'failed' || json.status === 'cancelled' || !(usable || anyReply))
+    throw new GatewayError('The model did not finish its answer.', 'busy');
+  // A cut-off answer can end in the middle of a tool call; only complete items are used.
+  const output =
+    json.status === 'incomplete'
+      ? json.output.filter((i) => i.type !== 'function_call' || i.status !== 'incomplete')
+      : json.output;
+  if (!anyReply && !output.some((i) => i.type === 'function_call' || i.type === 'message'))
+    throw new GatewayError('The model did not finish its answer.', 'busy');
+  return {
+    output,
+    usage: {
+      inputTokens: json.usage?.input_tokens ?? 0,
+      outputTokens: json.usage?.output_tokens ?? 0,
+    },
+  };
+}
+
 /** Calls the gateway's Responses endpoint, retrying dropped connections and busy replies. */
-export function gatewayCaller(config: GatewayConfig): ModelCaller {
+export function gatewayCaller(config: GatewayConfig, delays = DELAYS_MS): ModelCaller {
   const url = config.gatewayUrl.replace(/\/+$/, '') + '/responses';
   return async (request) => {
     const body = JSON.stringify({
@@ -102,6 +164,7 @@ export function gatewayCaller(config: GatewayConfig): ModelCaller {
       input: request.input,
       ...(request.tools?.length ? { tools: request.tools, tool_choice: 'auto' } : {}),
       ...(request.maxOutputTokens ? { max_output_tokens: request.maxOutputTokens } : {}),
+      ...(request.include?.length ? { include: request.include } : {}),
       // Nothing is kept by the provider; every call sends what the model needs.
       store: false,
     });
@@ -111,47 +174,48 @@ export function gatewayCaller(config: GatewayConfig): ModelCaller {
       ...(config.providerHeader ? { 'custom-llm-provider': config.providerHeader } : {}),
     };
     let last: GatewayError | null = null;
-    for (let attempt = 0; attempt <= DELAYS_MS.length; attempt++) {
-      if (attempt > 0) await sleep(DELAYS_MS[attempt - 1], request.signal);
-      let response: Response;
+    let wait = 0;
+    for (let attempt = 0; attempt <= delays.length; attempt++) {
+      if (attempt > 0) await sleep(Math.max(delays[attempt - 1], wait), request.signal);
+      wait = 0;
+      const signals = [AbortSignal.timeout(ATTEMPT_TIMEOUT_MS)];
+      if (request.signal) signals.push(request.signal);
       try {
-        const signals = [AbortSignal.timeout(ATTEMPT_TIMEOUT_MS)];
-        if (request.signal) signals.push(request.signal);
-        response = await fetch(url, {
+        const response = await fetch(url, {
           method: 'POST',
           headers,
           body,
           signal: AbortSignal.any(signals),
         });
+        // The body is read inside the same try: a connection can drop halfway through it.
+        if (response.ok)
+          return readReply(JSON.parse(await response.text()) as ReplyBody, request.anyReply);
+        last = new GatewayError(
+          statusMessage(response.status),
+          failureOf(response.status),
+          response.status,
+        );
+        wait = retryAfterMs(response.headers.get('retry-after')) ?? 0;
+        await response.body?.cancel().catch(() => undefined);
+        if (!last.retryable || wait > MAX_RETRY_AFTER_MS) break;
       } catch (error) {
-        if (request.signal?.aborted) throw new GatewayError('Stopped.', false);
+        if (request.signal?.aborted) throw new GatewayError('Stopped.', 'stopped');
+        if (error instanceof GatewayError) {
+          last = error;
+          continue;
+        }
         const name = error instanceof Error ? error.name : '';
         last = new GatewayError(
-          name === 'TimeoutError'
-            ? 'The gateway took too long to answer.'
-            : 'The gateway could not be reached. Check the address, proxy and certificates.',
-          true,
+          error instanceof SyntaxError
+            ? 'The gateway sent a reply the app could not read.'
+            : name === 'TimeoutError'
+              ? 'The gateway took too long to answer.'
+              : 'The gateway could not be reached. Check the address, proxy and certificates.',
+          'busy',
         );
-        continue;
       }
-      if (response.ok) {
-        const json = (await response.json()) as {
-          output?: ModelItem[];
-          usage?: { input_tokens?: number; output_tokens?: number };
-        };
-        return {
-          output: json.output ?? [],
-          usage: {
-            inputTokens: json.usage?.input_tokens ?? 0,
-            outputTokens: json.usage?.output_tokens ?? 0,
-          },
-        };
-      }
-      last = new GatewayError(statusMessage(response.status), RETRY_STATUS.has(response.status));
-      await response.body?.cancel().catch(() => undefined);
-      if (!last.retryable) throw last;
     }
-    throw last ?? new GatewayError('The gateway could not be reached.', true);
+    throw last ?? new GatewayError('The gateway could not be reached.', 'busy');
   };
 }
 
@@ -174,6 +238,7 @@ export async function checkConnection(config: GatewayConfig, call = gatewayCalle
   const reply = await call({
     input: [{ role: 'user', content: 'Reply with the single word OK.' }],
     maxOutputTokens: 16,
+    anyReply: true,
   });
   return {
     ok: true as const,

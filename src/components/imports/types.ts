@@ -33,8 +33,12 @@ export type RowSummary = {
   applied: { by: string; at: string; companyId: string } | null;
 };
 export type ImportView = {
+  unchanged: false;
+  /** Sent back on the next look, so an import that has not moved is answered in one line. */
+  version: string;
   batch: ImportBatch;
   companies: RowSummary[];
+  /** Every file when the Files tab asks, otherwise only those that look like another company. */
   files: (ImportFile & { companyRowId: string; companyName: string })[];
   reading: number;
   waiting: number;
