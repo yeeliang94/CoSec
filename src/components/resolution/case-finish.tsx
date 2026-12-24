@@ -21,7 +21,7 @@ import { CaseDocuments } from './case-documents';
 import { prepareDocument } from './case-clauses';
 import type { CaseApi } from './case-workspace';
 import { ActionFeedback, useAction } from './use-action';
-import { formDateWarnings, shortDateLabel } from '@/domain/resolution/director-change';
+import { shortDateLabel } from '@/domain/resolution/director-change';
 import { DirectorListUpdate } from './director-list';
 
 /** When the resolution was completed or cancelled: the last such entry in its history. */
@@ -52,8 +52,7 @@ function LockLine({ children }: { children: React.ReactNode }) {
 function FinishProblems({ api }: { api: CaseApi }) {
   const item = api.detail.case;
   const { gaps, gapFields, goToIssue, goToField, goToAnswers } = api.ui;
-  const form = api.model.data?.form ?? null;
-  const early = form && item.state === 'Open' ? formDateWarnings(form) : [];
+  const early = item.state === 'Open' ? api.ui.early : [];
   const items: ErrorItem[] = [
     ...early.map((warning) => ({
       key: 'early:' + warning.unit + warning.fieldId,

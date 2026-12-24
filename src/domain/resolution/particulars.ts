@@ -1,3 +1,4 @@
+import { HIDDEN_DATE } from './values';
 import { isCalendarDate, valueAt } from './records';
 import {
   addressProblems,
@@ -160,15 +161,21 @@ export const RECORD_PROPERTY_LABELS: Record<RecordProperty, string> = {
   otherDirectorships: 'other directorships',
 };
 
-/** A person snapshot with identity values masked, for staff without `view_identity`. */
+/**
+ * A person snapshot with identity values masked, for staff without `view_identity`. A recorded date
+ * becomes `HIDDEN_DATE` rather than nothing, so a document that prints it does not read as
+ * unfinished: the server makes it from the full record.
+ */
 export function maskSnapshot(person: PersonSnapshot): PersonSnapshot {
   if (!person.particulars) return person;
-  const { identityNumber, passportExpiry: _p, dateOfBirth: _d, ...rest } = person.particulars;
+  const { identityNumber, passportExpiry, dateOfBirth, ...rest } = person.particulars;
   return {
     ...person,
     particulars: {
       ...rest,
       ...(identityNumber ? { identityNumber: maskIdentity(identityNumber) } : {}),
+      ...(passportExpiry ? { passportExpiry: HIDDEN_DATE } : {}),
+      ...(dateOfBirth ? { dateOfBirth: HIDDEN_DATE } : {}),
     },
   };
 }

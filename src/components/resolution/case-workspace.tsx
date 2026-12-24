@@ -53,6 +53,7 @@ import {
   type FormFlush,
   type UnsavedState,
 } from './use-case-autosave';
+import type { DateWarning } from '@/domain/resolution/director-change';
 import { createDraftStore, type DraftStore } from './document-state';
 import { createSender, retryDelay } from './sender';
 
@@ -66,7 +67,9 @@ export type CaseUi = {
   setCandidateVersionId: (id: string | null) => void;
   gaps: Issue[];
   gapFields: IssueField[];
-  setGaps: (gaps: Issue[], fields: IssueField[]) => void;
+  /** Dates on screen that are earlier than the chosen person's appointment. */
+  early: DateWarning[];
+  setGaps: (gaps: Issue[], fields: IssueField[], early: DateWarning[]) => void;
   goToField: (field: { unit?: string; id: string }) => void;
   goToSigners: () => void;
   goToWording: () => void;
@@ -161,7 +164,12 @@ export function CaseWorkspace({ id }: { id: string }) {
   const [activeFieldIds, setActiveFieldIds] = useState<string[]>([]);
   const [highlightClause, setHighlightClause] = useState<string | null>(null);
   const [candidateVersionId, setCandidateVersionId] = useState<string | null>(null);
-  const [gapState, setGapState] = useState<{ gaps: Issue[]; fields: IssueField[] }>({
+  const [gapState, setGapState] = useState<{
+    gaps: Issue[];
+    fields: IssueField[];
+    early: DateWarning[];
+  }>({
+    early: [],
     gaps: [],
     fields: [],
   });
@@ -331,8 +339,8 @@ export function CaseWorkspace({ id }: { id: string }) {
     goToIssue(gaps[gapIndex.current]);
   }, [goToIssue]);
   // Reported on every keystroke, so only a real difference re-renders the page.
-  const setGaps = useCallback((gaps: Issue[], fields: IssueField[]) => {
-    const next = { gaps, fields };
+  const setGaps = useCallback((gaps: Issue[], fields: IssueField[], early: DateWarning[]) => {
+    const next = { gaps, fields, early };
     setGapState((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
   }, []);
 
@@ -500,6 +508,7 @@ export function CaseWorkspace({ id }: { id: string }) {
       setCandidateVersionId,
       gaps: gapState.gaps,
       gapFields: gapState.fields,
+      early: gapState.early,
       setGaps,
       goToField,
       goToSigners,

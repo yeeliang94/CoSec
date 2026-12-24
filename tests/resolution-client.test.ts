@@ -13,6 +13,8 @@ import { createSender, retryDelay } from '../src/components/resolution/sender';
 import { distinctGaps } from '../src/domain/resolution/gaps';
 import { shortNames, startingLayout, startingType } from '../src/domain/resolution/layouts';
 import type { CaseInput } from '../src/domain/resolution/form';
+import type { FieldDefinition } from '../src/domain/resolution/model';
+import { maskContext } from '../src/domain/resolution/particulars';
 import {
   sampleAnswers,
   sampleContext,
@@ -195,6 +197,93 @@ describe('the document while answering', () => {
     const after = documentState(input, full);
     expect(after.gaps).toEqual([]);
     expect(JSON.stringify(after.resolved)).toContain('AMINAH BINTI YUSOF');
+  });
+  /** The same document, asking for the chosen person's date of birth and a date counted from it. */
+  const withBirth = (ctx: CaseInput['ctx']): CaseInput => {
+    const [clause] = input.clauses;
+    const birth = (id: string, source: FieldDefinition['source']) =>
+      ({ id, label: id, valueType: 'date', required: true, source }) as FieldDefinition;
+    const person = [...input.assembly.version.fields, ...clause.version.fields].find(
+      (f) => f.valueType === 'recordReference',
+    )!;
+    const fields = [
+      birth('born_on', { kind: 'binding', path: `selection.${person.id}.dateOfBirth` }),
+      birth('after_birth', {
+        kind: 'derived',
+        op: 'addDays',
+        fieldId: 'born_on',
+        days: 30,
+        sourceNote: 'x',
+      }),
+    ];
+    return {
+      ...input,
+      ctx,
+      assembly: {
+        ...input.assembly,
+        version: {
+          ...input.assembly.version,
+          fields: [...input.assembly.version.fields, ...fields],
+          closing: [
+            ...input.assembly.version.closing,
+            {
+              type: 'paragraph',
+              content: fields.map(({ id }) => ({ type: 'field' as const, fieldId: id })),
+            },
+          ],
+        },
+      },
+    };
+  };
+  it('does not call a particular the reader may not see missing', () => {
+    expect(documentState(withBirth(ctx), full).gaps).toEqual([]);
+    const masked = documentState(withBirth(maskContext(ctx)), full);
+    expect(masked.gaps).toEqual([]);
+    expect(JSON.stringify(masked.resolved)).toContain('****-**-**');
+    // Nothing recorded is still a gap.
+    const none = {
+      ...ctx,
+      proposedPeople: ctx.proposedPeople.map((p) => ({ ...p, particulars: {} })),
+    };
+    expect(documentState(withBirth(maskContext(none)), full).gaps.length).toBeGreaterThan(0);
+  });
+  it('warns about a date before the appointment from the answers on screen', () => {
+    const date = { ...input.assembly.version.fields[0], id: 'left_on', label: 'Left date' };
+    const asked: CaseInput = {
+      ...input,
+      assembly: {
+        ...input.assembly,
+        version: {
+          ...input.assembly.version,
+          fields: [
+            ...input.assembly.version.fields,
+            {
+              ...date,
+              valueType: 'recordReference',
+              id: 'leaver',
+              label: 'Leaver',
+              source: { kind: 'question' },
+              record: { context: 'currentDirectors' },
+            } as FieldDefinition,
+            { ...date, valueType: 'date', source: { kind: 'question' } } as FieldDefinition,
+          ],
+          // A question the document does not use is not asked.
+          closing: [
+            ...input.assembly.version.closing,
+            {
+              type: 'paragraph',
+              content: ['leaver', 'left_on'].map((id) => ({ type: 'field' as const, fieldId: id })),
+            },
+          ],
+        },
+      },
+    };
+    const leaver = ctx.directors.find((d) => d.appointedOn)!;
+    const on = (left_on: string) =>
+      documentState(asked, { ...full, shared: { ...full.shared, leaver: leaver.id, left_on } })
+        .early;
+    expect(on('1900-01-01')).toMatchObject([{ fieldId: 'left_on', unit: '@shared' }]);
+    expect(on('2099-01-01')).toEqual([]);
   });
   it('counts a value worked out from a missing answer once, at that answer', () => {
     const fields = [

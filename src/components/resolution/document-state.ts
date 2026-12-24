@@ -1,6 +1,7 @@
 import { compileDocument } from '@/domain/resolution/compile';
 import { buildForm, type CaseInput } from '@/domain/resolution/form';
 import type { Answers, ResolvedDocument, SignerSelection } from '@/domain/resolution/model';
+import { formDateWarnings, type DateWarning } from '@/domain/resolution/director-change';
 import { distinctGaps } from '@/domain/resolution/gaps';
 import { errorsOnly } from '@/domain/resolution/validate';
 import { issueFields, type Issue, type IssueField } from './api';
@@ -35,6 +36,8 @@ export type DocumentState = {
   /** Exactly what generating this document would refuse. */
   gaps: Issue[];
   fields: IssueField[];
+  /** Dates earlier than the chosen person's appointment. */
+  early: DateWarning[];
 };
 
 /** The document and what it still needs, worked out in the browser by the server's own rules. */
@@ -48,7 +51,8 @@ export function documentState(saved: CaseInput, draft: Draft | null): DocumentSt
     : saved;
   try {
     // Only what names a field, so an unchanged list stays equal while its answers change.
-    const fields = issueFields(buildForm(input)).map(({ id, label, valueType, source, unit }) => ({
+    const form = buildForm(input);
+    const fields = issueFields(form).map(({ id, label, valueType, source, unit }) => ({
       id,
       label,
       valueType,
@@ -59,12 +63,14 @@ export function documentState(saved: CaseInput, draft: Draft | null): DocumentSt
       resolved: compileDocument(input, 'preview').resolved,
       gaps: distinctGaps(errorsOnly(compileDocument(input, 'final').issues), fields),
       fields,
+      early: formDateWarnings(form),
     };
   } catch (error) {
     return {
       resolved: null,
       gaps: [{ message: error instanceof Error ? error.message : 'No preview', location: '' }],
       fields: [],
+      early: [],
     };
   }
 }

@@ -257,8 +257,8 @@ export async function loadCaseTemplate(
 export const caseAsAt = (rc: ResolutionCase) => rc.resolutionDate ?? today();
 
 /**
- * Context for screens and previews: identity numbers masked, and dates of birth and passport
- * expiry dates removed, for staff without `view_identity`. Generated documents use the full
+ * Context for screens and previews: identity numbers, dates of birth and passport expiry dates
+ * masked, for staff without `view_identity`. Generated documents use the full
  * context, so they print the particulars for anyone who may generate.
  */
 export const viewable = (actor: Actor, ctx: ResolutionContext) =>

@@ -162,6 +162,13 @@
       "h": 900,
       "title": "New resolution drawer"
     },
+    "NewResolutionLayout.dc.html": {
+      "x": 24320,
+      "y": 1300,
+      "w": 1440,
+      "h": 900,
+      "title": "New resolution: no default layout"
+    },
     "ResolutionDetails.dc.html": {
       "x": 4560,
       "y": 1300,
@@ -1022,6 +1029,7 @@
     "ConfirmDiscard.dc.html",
     "ResolutionsEmpty.dc.html",
     "NewResolution.dc.html",
+    "NewResolutionLayout.dc.html",
     "ResolutionDetails.dc.html",
     "ResolutionWording.dc.html",
     "ResolutionAnswers.dc.html",

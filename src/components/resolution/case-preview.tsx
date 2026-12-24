@@ -31,7 +31,7 @@ export function CasePreview({ api }: { api: CaseApi }) {
 
   const { setGaps } = ui;
   useEffect(() => {
-    setGaps(state?.gaps ?? [], state?.fields ?? []);
+    setGaps(state?.gaps ?? [], state?.fields ?? [], state?.early ?? []);
   }, [state, setGaps]);
 
   // Wording being tried out shows in the page; the saved document returns as soon as it stops.
