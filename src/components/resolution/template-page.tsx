@@ -18,6 +18,7 @@ import {
   download,
   errorText,
   getJson,
+  isPassing,
   latest,
   newRequestId,
   plainIssue,
@@ -26,6 +27,7 @@ import {
   type ClauseWithVersions,
   type Issue,
 } from './api';
+import { createSender, retryDelay } from './sender';
 import { DocumentPreview } from './document-preview';
 import { Empty, ErrorList, type ErrorItem, Icon, TabPanel, Tabs } from '@/components/ui';
 
@@ -51,8 +53,9 @@ export function useTemplateVersion<K extends Kind>(kind: K, id: string) {
   const [ready, setReady] = useState(false);
   const [state, setState] = useState<{
     template: Template<K>;
-    all: Template<K>[];
     version: Version<K>;
+    /** The published version this one was made from, for the summary of changes. */
+    previous: Version<K> | null;
     issues: Issue[];
     changes: Change[];
     outputTypes: OutputType[];
@@ -82,7 +85,8 @@ export function useTemplateVersion<K extends Kind>(kind: K, id: string) {
       setError('');
       setUnavailable(false);
       try {
-        const listUrl = base(kind) + '?includeHidden=true';
+        // Lists carry names and versions; the wording comes with the one version being edited.
+        const listUrl = base(kind) + '?includeHidden=true&view=summary';
         const [list, types, definitions, clauses] = await Promise.all([
           getJson<Record<string, Template<K>[]>>(listUrl),
           getJson<{ outputTypes: OutputType[] }>('/api/output-types'),
@@ -92,7 +96,7 @@ export function useTemplateVersion<K extends Kind>(kind: K, id: string) {
           kind === 'clause'
             ? null
             : getJson<{ clauses: ClauseWithVersions[] }>(
-                '/api/clause-templates?includeHidden=true',
+                '/api/clause-templates?includeHidden=true&view=summary',
               ),
         ]);
         const all = (kind === 'clause' ? list.clauses : list.assemblies) as Template<K>[];
@@ -102,15 +106,18 @@ export function useTemplateVersion<K extends Kind>(kind: K, id: string) {
         const chosen =
           versions.find((v) => v.id === target) || (latest(versions) as Version<K> | undefined);
         if (!chosen) throw new ApiError('This template has no versions.', 404);
-        const detail = await getJson<{ version: Version<K>; issues: Issue[]; changes: Change[] }>(
-          `${base(kind)}/${id}/versions/${chosen.id}`,
-        );
+        const detail = await getJson<{
+          version: Version<K>;
+          previous: Version<K> | null;
+          issues: Issue[];
+          changes: Change[];
+        }>(`${base(kind)}/${id}/versions/${chosen.id}`);
         if (!current()) return;
         revision.current = detail.version.revision;
         setState({
           template,
-          all,
           version: detail.version,
+          previous: detail.previous,
           issues: detail.issues ?? [],
           changes: detail.changes ?? [],
           outputTypes: [...types.outputTypes].sort((a, b) => a.order - b.order),
@@ -141,17 +148,10 @@ export function useTemplateVersion<K extends Kind>(kind: K, id: string) {
     setVersionId(next);
   };
 
-  async function saveDraft(content: Record<string, unknown>) {
-    if (!state) throw new Error('Not loaded');
-    const result = await postJson<{ version: Version<K>; issues: Issue[] }>(
-      `${base(kind)}/${id}/versions/${state.version.id}`,
-      {
-        action: 'save_draft',
-        expectedRevision: revision.current,
-        requestId: newRequestId(),
-        ...content,
-      },
-    );
+  type Saved = { version: Version<K>; issues: Issue[] };
+  const saved = useRef<(result: Saved) => void>(() => {});
+  const [send] = useState(() => createSender<Saved>(postJson, (result) => saved.current(result)));
+  saved.current = (result) => {
     revision.current = result.version.revision;
     // A late reply must not replace another version the author has since opened.
     setState((current) =>
@@ -169,7 +169,14 @@ export function useTemplateVersion<K extends Kind>(kind: K, id: string) {
           }
         : current,
     );
-    return result;
+  };
+  async function saveDraft(content: Record<string, unknown>) {
+    if (!state) throw new Error('Not loaded');
+    return send(
+      `${base(kind)}/${id}/versions/${state.version.id}`,
+      { action: 'save_draft', ...content },
+      () => ({ expectedRevision: revision.current }),
+    );
   }
 
   async function updateTemplate(patch: Record<string, unknown>) {
@@ -203,7 +210,8 @@ export function useTemplateVersion<K extends Kind>(kind: K, id: string) {
 /**
  * Saves a draft about a second after the last edit. Saves never overlap: an edit made during a
  * save starts another one afterwards. `dirty` stays true until the server holds the latest edit,
- * so the edit guards keep working. A rejected save waits for the next edit or Try again; a
+ * so the edit guards keep working. A save that never reached the server is tried again by itself;
+ * a rejected one waits for the next edit or Try again; a
  * conflict stops saving and keeps the local edits until the author reloads.
  */
 export function useDraftAutosave({
@@ -226,6 +234,7 @@ export function useDraftAutosave({
   const timer = useRef<number | undefined>(undefined);
   const inFlight = useRef(false);
   const stopped = useRef(false);
+  const failures = useRef(0);
   const mounted = useRef(true);
   const latestProps = useRef({ enabled, blocked, save });
   latestProps.current = { enabled, blocked, save };
@@ -239,6 +248,7 @@ export function useDraftAutosave({
     try {
       await send();
       if (!mounted.current) return;
+      failures.current = 0;
       setError('');
       setSavedAt(new Date().toISOString());
       if (edits.current === started) setDirty(false);
@@ -249,6 +259,10 @@ export function useDraftAutosave({
         setConflict(true);
       }
       setError(errorText(e));
+      if (isPassing(e)) {
+        timer.current = window.setTimeout(() => void flushDraft(), retryDelay(failures.current++));
+        return;
+      }
     } finally {
       inFlight.current = false;
     }
@@ -258,11 +272,16 @@ export function useDraftAutosave({
 
   useEffect(() => {
     mounted.current = true;
+    const online = () => {
+      if (failures.current) void flush();
+    };
+    window.addEventListener('online', online);
     return () => {
       mounted.current = false;
+      window.removeEventListener('online', online);
       window.clearTimeout(timer.current);
     };
-  }, []);
+  }, [flush]);
 
   const edited = useCallback(() => {
     edits.current += 1;
@@ -588,6 +607,7 @@ export function SamplePreview({
   const [attempt, setAttempt] = useState(0);
   /** Try again is offered only for a failed preview; a failed download is retried with its own link. */
   const [previewFailed, setPreviewFailed] = useState(false);
+  const [passing, setPassing] = useState(false);
   useEffect(() => {
     if (!active || requested.current?.signature === signature) return;
     // A first load or a new document type should not wait for the typing delay.
@@ -612,6 +632,7 @@ export function SamplePreview({
           if (id === ticket.current) {
             setError(errorText(e));
             setPreviewFailed(true);
+            setPassing(isPassing(e));
             // Forget the failed request so reopening the tab or Try again asks again at once.
             requested.current = null;
           }
@@ -625,6 +646,17 @@ export function SamplePreview({
     // The signature covers the draft and the document type.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature, active, attempt]);
+  // A preview that failed on the way comes back by itself, like a save does.
+  useEffect(() => {
+    if (!previewFailed || !passing) return;
+    const again = () => setAttempt((n) => n + 1);
+    const timer = window.setTimeout(again, 5000);
+    window.addEventListener('online', again);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('online', again);
+    };
+  }, [previewFailed, passing, attempt]);
   const answers = sampleAnswerRows(fields, result?.values ?? {});
   return (
     <section className="tb-preview" aria-label="Sample preview" aria-busy={pending}>

@@ -192,6 +192,8 @@ it('creates an import with one row per company folder and stores each file', asy
     await wordFile([
       'Certificate of incorporation',
       `Kenanga Logistics Sdn. Bhd. registration no. ${newReg} incorporated on 3 March 2021`,
+      'Registered office: 12 Jalan Kenanga, 50450 Kuala Lumpur, Malaysia',
+      'Business: logistics. First year end: 31 December. Tan Mei Ling, first director and secretary',
     ]),
   );
   await upload(
@@ -208,7 +210,7 @@ it('creates an import with one row per company folder and stores each file', asy
     importId,
     existingRowId,
     'AR 2024.docx',
-    await wordFile(['Annual return 2024', 'Phone 03-2100 0000']),
+    await wordFile(['Annual return 2024', 'Phone 03-2100 0000', 'Financial year end 30 June']),
   );
   await upload(
     importId,
@@ -788,6 +790,7 @@ it('pauses and resumes; a paused import is not read', async () => {
 async function freshImport(
   folder: string,
   target: { mode: 'new' } | { mode: 'existing'; companyId: string },
+  lines: string[] = [],
 ) {
   const batch = await createImport(actor, {
     requestId: randomUUID(),
@@ -796,14 +799,14 @@ async function freshImport(
     folders: [{ folder, target }],
   });
   const rowId = (await getImport(actor, batch.id)).companies[0].id;
-  await upload(batch.id, rowId, 'Form 9.docx', await wordFile([`${folder} source`]));
+  await upload(batch.id, rowId, 'Form 9.docx', await wordFile([`${folder} source`, ...lines]));
   await changeImport(actor, batch.id, { action: 'start' });
   return { importId: batch.id, rowId };
 }
 const company = (ids: Record<string, string>, values: Record<string, string>) =>
   Object.entries(values).map(([key, value]) => ({
     name: 'suggest_company_value',
-    args: { key, value, effective_date: null, ...src(ids['Form'], value) },
+    args: { key, value, effective_date: null, ...src(ids['Form'], 'source') },
   }));
 const classify = (ids: Record<string, string>) => ({
   name: 'classify_file',
@@ -819,7 +822,9 @@ const classify = (ids: Record<string, string>) => ({
 const jatiId = `900101${String(Math.floor(Math.random() * 1e6)).padStart(6, '0')}`;
 it('lets the reviewer type in a missing value, and masks identity numbers in save responses', async () => {
   const reg = `2023${String(Date.now()).slice(-8)}`;
-  const { importId: id, rowId } = await freshImport('Jati', { mode: 'new' });
+  const { importId: id, rowId } = await freshImport('Jati', { mode: 'new' }, [
+    `Jati Person ${jatiId}`,
+  ]);
   await tickImports(
     scripted({
       Jati: (ids) => [
@@ -950,7 +955,7 @@ it('asks the reviewer about a same-name person instead of merging, and records a
               full_name: 'Rahim Same Name',
               values: {},
               effective_date: null,
-              ...src(ids['Form'], 'Rahim'),
+              ...src(ids['Form'], 'source'),
             },
           },
           {
@@ -961,7 +966,7 @@ it('asks the reviewer about a same-name person instead of merging, and records a
               start_date: '2020-02-14',
               end_date: null,
               cessation: null,
-              ...src(ids['Form'], 'secretary'),
+              ...src(ids['Form'], 'source'),
             },
           },
           {
@@ -972,7 +977,7 @@ it('asks the reviewer about a same-name person instead of merging, and records a
               full_name: 'Director Known',
               values: { identityType: 'MyKad', identityNumber: '820715084321' },
               effective_date: null,
-              ...src(ids['Form'], 'Director Known'),
+              ...src(ids['Form'], 'source'),
             },
           },
           {
@@ -983,7 +988,7 @@ it('asks the reviewer about a same-name person instead of merging, and records a
               start_date: '2020-02-14',
               end_date: '2024-06-30',
               cessation: 'resignation',
-              ...src(ids['Form'], 'resigned 30 June 2024'),
+              ...src(ids['Form'], 'source'),
             },
           },
           classify(ids),
@@ -1037,7 +1042,7 @@ it('sends an overlapping director term back to the agent, and refuses unsafe mov
             full_name: 'Director Known',
             values: { identityType: 'MyKad', identityNumber: '820715084321' },
             effective_date: null,
-            ...src(ids['Form'], 'x'),
+            ...src(ids['Form'], 'source'),
           },
         },
         {
@@ -1048,7 +1053,7 @@ it('sends an overlapping director term back to the agent, and refuses unsafe mov
             start_date: '2021-01-01',
             end_date: null,
             cessation: null,
-            ...src(ids['Form'], 'x'),
+            ...src(ids['Form'], 'source'),
           },
         },
         classify(ids),
@@ -1133,10 +1138,11 @@ it('keeps reviewer choices on a re-read, ends a known secretary once, and hides 
     startDate: '2020-02-14',
     evidenceIds: [],
   });
-  const { importId: id, rowId } = await freshImport('Meranti secretary', {
-    mode: 'existing',
-    companyId: existingId,
-  });
+  const { importId: id, rowId } = await freshImport(
+    'Meranti secretary',
+    { mode: 'existing', companyId: existingId },
+    ['Secretary Known, born 2 March 1975 (02/03/1975)'],
+  );
   const script = scripted({
     'Meranti secretary': (ids) => [
       [
@@ -1159,7 +1165,7 @@ it('keeps reviewer choices on a re-read, ends a known secretary once, and hides 
             start_date: '2020-02-14',
             end_date: '2024-01-31',
             cessation: 'resignation',
-            ...src(ids['Form'], 'resigned'),
+            ...src(ids['Form'], 'source'),
           },
         },
         {
@@ -1170,7 +1176,7 @@ it('keeps reviewer choices on a re-read, ends a known secretary once, and hides 
             full_name: 'Unwanted Person',
             values: { identityType: 'MyKad', identityNumber: randomMyKad('880808') },
             effective_date: null,
-            ...src(ids['Form'], 'Unwanted Person'),
+            ...src(ids['Form'], 'source'),
           },
         },
         classify(ids),
@@ -1289,7 +1295,7 @@ it('keeps nothing a reader saves after the 90-day clean-up removed its import', 
                 full_name: 'Purged Person',
                 values: { identityType: 'MyKad', identityNumber: randomMyKad('910101') },
                 effective_date: null,
-                ...src(ids['Form'], 'Purged Person'),
+                ...src(ids['Form'], 'source'),
               },
             },
           ],
@@ -1337,7 +1343,7 @@ it('lets the reviewer correct a person, role and holding, and keeps the correcti
             full_name: 'Resak Persn',
             values: { identityType: 'MyKad', identityNumber: pid },
             effective_date: null,
-            ...src(ids['Form'], 'Resak Persn'),
+            ...src(ids['Form'], 'source'),
           },
         },
         {
@@ -1348,7 +1354,7 @@ it('lets the reviewer correct a person, role and holding, and keeps the correcti
             start_date: '2025-02-01',
             end_date: null,
             cessation: null,
-            ...src(ids['Form'], 'appointed'),
+            ...src(ids['Form'], 'source'),
           },
         },
         {
@@ -1362,7 +1368,7 @@ it('lets the reviewer correct a person, role and holding, and keeps the correcti
             amount_payable: null,
             consideration: 'Cash',
             date: '2025-01-05',
-            ...src(ids['Form'], '600000'),
+            ...src(ids['Form'], 'source'),
           },
         },
         classify(ids),
@@ -1465,7 +1471,7 @@ it('renames someone already in the app only when the reviewer corrected the name
               full_name: fullName,
               values: { identityType: 'MyKad', identityNumber: pid },
               effective_date: null,
-              ...src(ids['Form'], fullName),
+              ...src(ids['Form'], 'source'),
             },
           },
           classify(ids),

@@ -1,4 +1,4 @@
-import { PDFDocument } from 'pdf-lib';
+import { EncryptedPDFError, PDFDocument } from '@cantoo/pdf-lib';
 import type { FileKind } from '../../domain/imports';
 
 /**
@@ -12,8 +12,12 @@ import type { FileKind } from '../../domain/imports';
 const PAGE_CHARS = 6000;
 /** A PDF page with less text than this is treated as a scan. */
 const SCAN_TEXT_MIN = 40;
+/** A PDF page with less text than this may be a scan with a typed stamp or header. */
+export const LITTLE_TEXT = 250;
 export const MAX_EXCEL_BYTES = 25 * 1024 * 1024;
 export const MAX_VIEW_PAGES = 5;
+/** The most a page or photo shown to the model may weigh; gateways refuse larger requests. */
+export const MAX_SHOWN_BYTES = 15 * 1024 * 1024;
 
 export type Survey = {
   kind: FileKind;
@@ -174,7 +178,8 @@ const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg
 
 /**
  * The model input parts that show pages `from`..`to` (1-based, inclusive) of a scan or photo:
- * the image itself, or a PDF holding only those pages.
+ * the image itself, or a PDF holding only those pages. Fewer pages are shown when together they
+ * would be too large to send; `to` in the result is the last page included.
  */
 export async function pageParts(
   kind: FileKind,
@@ -182,41 +187,71 @@ export async function pageParts(
   bytes: Uint8Array,
   from: number,
   to: number,
-) {
+  maxBytes = MAX_SHOWN_BYTES,
+): Promise<{ parts: Record<string, unknown>[]; from: number; to: number }> {
   if (kind === 'image') {
+    if (bytes.byteLength > maxBytes)
+      throw new ReadError(`the photo is over ${Math.floor(maxBytes / 1024 / 1024)} MB`);
     const ext = name.split('.').pop()!.toLowerCase();
-    return [
-      {
-        type: 'input_image',
-        image_url: `data:${MIME[ext] ?? 'image/jpeg'};base64,${Buffer.from(bytes).toString('base64')}`,
-        detail: 'high',
-      },
-    ];
+    return {
+      parts: [
+        {
+          type: 'input_image',
+          image_url: `data:${MIME[ext] ?? 'image/jpeg'};base64,${Buffer.from(bytes).toString('base64')}`,
+          detail: 'high',
+        },
+      ],
+      from: 1,
+      to: 1,
+    };
   }
   if (kind !== 'pdf') throw new ReadError('only PDFs and images have pages to look at');
+  const locked = new ReadError('these pages could not be shown; the PDF is damaged or locked');
   let source: PDFDocument;
   try {
-    // Some PDFs only restrict copying or printing; their pages still open.
-    source = await PDFDocument.load(bytes, { ignoreEncryption: true });
-  } catch {
-    throw new ReadError('these pages could not be shown; the PDF is damaged or locked');
+    // Some PDFs only restrict copying or printing; they are encrypted, with no password to open.
+    source = await PDFDocument.load(bytes);
+  } catch (error) {
+    if (!(error instanceof EncryptedPDFError)) throw locked;
+    source = await PDFDocument.load(bytes, { password: '' }).catch(() => {
+      throw locked;
+    });
   }
   const count = source.getPageCount();
   const first = Math.max(1, from);
-  const last = Math.min(count, to, first + MAX_VIEW_PAGES - 1);
   if (first > count) throw new ReadError(`the file has ${count} pages`);
-  const out = await PDFDocument.create();
-  const pages = await out.copyPages(
-    source,
-    Array.from({ length: last - first + 1 }, (_, i) => first - 1 + i),
-  );
-  pages.forEach((p) => out.addPage(p));
-  const data = Buffer.from(await out.save()).toString('base64');
-  return [
-    {
-      type: 'input_file',
-      filename: `${name.replace(/\.pdf$/i, '')} pages ${first}-${last}.pdf`,
-      file_data: `data:application/pdf;base64,${data}`,
-    },
-  ];
+  let last = Math.min(count, to, first + MAX_VIEW_PAGES - 1);
+  for (;;) {
+    let data: Uint8Array;
+    try {
+      const out = await PDFDocument.create();
+      const pages = await out.copyPages(
+        source,
+        Array.from({ length: last - first + 1 }, (_, i) => first - 1 + i),
+      );
+      pages.forEach((p) => out.addPage(p));
+      data = await out.save();
+    } catch {
+      throw locked;
+    }
+    if (data.byteLength > maxBytes) {
+      if (last === first)
+        throw new ReadError(
+          `page ${first} is over ${Math.floor(maxBytes / 1024 / 1024)} MB, too large to show`,
+        );
+      last = first + Math.floor((last - first) / 2);
+      continue;
+    }
+    return {
+      parts: [
+        {
+          type: 'input_file',
+          filename: `${name.replace(/\.pdf$/i, '')} pages ${first}-${last}.pdf`,
+          file_data: `data:application/pdf;base64,${Buffer.from(data).toString('base64')}`,
+        },
+      ],
+      from: first,
+      to: last,
+    };
+  }
 }

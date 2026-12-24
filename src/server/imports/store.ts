@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNull, like, lt, lte, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { db, transaction, type Transaction } from '../db';
+import { connections, db, transaction, type Transaction } from '../db';
 import * as s from '../schema';
 import { getCompany, getSettings, prior, remember, requestKey } from '../repository';
 import { assertCapability, assertCompany, DomainError, today } from '../../domain/access';
@@ -97,12 +97,17 @@ async function batchRows(importId: string, tx?: Transaction) {
   ).map((r) => r.data);
 }
 
-/** Saves a changed row: bumps its revision and keeps the status column in step. */
+/** Saves a changed row: bumps its revision and keeps the status and retry columns in step. */
 export async function saveRow(tx: Transaction, next: ImportCompany) {
   next.revision += 1;
   await tx
     .update(s.importCompanies)
-    .set({ status: next.status, revision: next.revision, data: next })
+    .set({
+      status: next.status,
+      retryAt: next.run.retryAt ? new Date(next.run.retryAt) : null,
+      revision: next.revision,
+      data: next,
+    })
     .where(eq(s.importCompanies.id, next.id));
   return next;
 }
@@ -112,6 +117,25 @@ export function updateRow(id: string, fn: (row: ImportCompany) => void | ImportC
     const row = structuredClone(await readRow(id, tx));
     const next = fn(row) ?? row;
     return saveRow(tx, next);
+  });
+}
+
+/**
+ * The same, for the reader working on the row. It returns null, saving nothing, once the row is
+ * no longer this reader's: another reader took it over, or the clean-up removed it.
+ */
+export function updateClaimedRow(id: string, owner: string, fn: (row: ImportCompany) => void) {
+  return transaction(async (tx) => {
+    const [found] = await tx
+      .select({ data: s.importCompanies.data, claimedBy: s.importCompanies.claimedBy })
+      .from(s.importCompanies)
+      .where(eq(s.importCompanies.id, id));
+    if (!found || found.claimedBy !== owner || found.data.status !== 'Reading') return null;
+    const row = structuredClone(found.data);
+    fn(row);
+    const saved = await saveRow(tx, row);
+    if (saved.status !== 'Reading') await releaseClaim(id, owner, tx);
+    return saved;
   });
 }
 
@@ -160,24 +184,58 @@ function setupOf(settings: ImportSettings) {
   return { gatewayProblem: gatewayProblem(settings), setupMissing: missingSetup(settings) };
 }
 
-export async function getImport(actor: Actor, id: string) {
+/**
+ * One import for its page. Every file is listed only when the Files tab wants them; files that
+ * look like another company are always listed.
+ */
+export async function getImport(actor: Actor, id: string, options: { files?: boolean } = {}) {
   const batch = await readBatch(actor, id);
+  const problem = gatewayProblem(importSettingsOf(await getSettings()));
+  const version = await importVersion(actor, batch, problem, Boolean(options.files));
   const rows = (await batchRows(id)).map((row) => rowForActor(actor, row));
-  const settings = importSettingsOf(await getSettings());
   return {
+    unchanged: false as const,
+    version,
     batch,
     companies: rows.map(summary).sort((a, b) => a.name.localeCompare(b.name)),
     files: rows.flatMap((row) =>
-      row.files.map((f) => ({
-        ...f,
-        companyRowId: row.id,
-        companyName: row.name,
-      })),
+      row.files
+        .filter((f) => options.files || f.result === 'Another company')
+        .map((f) => ({ ...f, companyRowId: row.id, companyName: row.name })),
     ),
     reading: rows.filter((r) => r.status === 'Reading').length,
     waiting: rows.filter((r) => r.status === 'Waiting').length,
-    gatewayProblem: gatewayProblem(settings),
+    gatewayProblem: problem,
   };
+}
+/** The same for a page asking again: a short `unchanged` reply when nothing moved since then. */
+export async function pollImport(
+  actor: Actor,
+  id: string,
+  options: { files: boolean; version: string | null },
+) {
+  if (options.version) {
+    const batch = await readBatch(actor, id);
+    const problem = gatewayProblem(importSettingsOf(await getSettings()));
+    if ((await importVersion(actor, batch, problem, options.files)) === options.version)
+      return { unchanged: true as const, version: options.version };
+  }
+  return getImport(actor, id, options);
+}
+/** A mark that differs whenever the import's page would show something different. */
+async function importVersion(
+  actor: Actor,
+  batch: ImportBatch,
+  problem: string | null,
+  files: boolean,
+) {
+  const rows = await db
+    .select({ id: s.importCompanies.id, revision: s.importCompanies.revision })
+    .from(s.importCompanies)
+    .where(eq(s.importCompanies.importId, batch.id))
+    .orderBy(asc(s.importCompanies.id));
+  const seen = [batch.revision, problem, files, actor.capabilities, rows];
+  return createHash('sha256').update(JSON.stringify(seen)).digest('hex').slice(0, 16);
 }
 
 /** What the app holds today for an existing company, for comparison and for the agent. */
@@ -242,7 +300,19 @@ export type CurrentRecord = Awaited<ReturnType<typeof currentRecord>>;
 export async function findByIdentity(actor: Actor, identityType: string | null, number: string) {
   const wanted = normaliseIdentity(identityType, number).toUpperCase();
   if (!wanted || wanted.includes('*')) return [];
-  const rows = await db.select().from(s.people);
+  // SQLite narrows the list to people whose record holds the number in any spacing; the exact
+  // check below then looks only at the number in force today.
+  const pattern = wanted.replace(/[\s-]/g, '');
+  if (!pattern) return [];
+  const rows = await db
+    .select()
+    .from(s.people)
+    .where(
+      like(
+        sql`replace(replace(upper(${s.people.data}), '-', ''), ' ', '')`,
+        `%${JSON.stringify(pattern).slice(1, -1).replace(/[%_]/g, '_')}%`,
+      ),
+    );
   const hits = rows.filter((r) => {
     const value = particularsAt(r.data, today()).identityNumber;
     return (
@@ -595,8 +665,21 @@ export async function addImportFile(
   return { id: kept.id, result: kept.result };
 }
 
+/** Puts a company back in the queue with a clean run; its suggestions and files stay. */
+function readAgain(row: ImportCompany) {
+  row.status = 'Waiting';
+  row.run = {
+    ...row.run,
+    error: null,
+    attempts: 0,
+    retryAt: null,
+    startedAt: null,
+    finishedAt: null,
+    turns: 0,
+  };
+}
 export const batchActionInput = z.object({
-  action: z.enum(['start', 'pause', 'resume', 'discard']),
+  action: z.enum(['start', 'pause', 'resume', 'discard', 'run_failed_again']),
 });
 export async function changeImport(
   actor: Actor,
@@ -619,9 +702,28 @@ export async function changeImport(
     } else if (input.action === 'pause') {
       if (batch.status !== 'Running') throw new DomainError('This import is not running.');
       batch.status = 'Paused';
+    } else if (input.action === 'run_failed_again') {
+      if (batch.status === 'Finished')
+        throw new DomainError(
+          'This import has finished and its files are removed. Start a new import.',
+        );
+      for (const row of await batchRows(id, tx))
+        if (row.status === 'Could not finish') {
+          const next = structuredClone(row);
+          readAgain(next);
+          await saveRow(tx, next);
+        }
     } else {
       if (batch.status !== 'Paused') throw new DomainError('This import is not paused.');
       batch.status = 'Running';
+      // Resuming is a person saying "try now", so nothing waits out an earlier gateway problem.
+      for (const row of await batchRows(id, tx))
+        if (row.status === 'Waiting' && row.run.retryAt) {
+          const next = structuredClone(row);
+          next.run.retryAt = null;
+          next.run.error = null;
+          await saveRow(tx, next);
+        }
     }
     batch.revision += 1;
     await tx
@@ -858,15 +960,7 @@ export async function changeImportRow(
         );
       if (!['Could not finish', 'Ready', 'Needs answer', 'Left out'].includes(row.status))
         throw new DomainError('This company is already waiting or being read.');
-      row.status = 'Waiting';
-      row.run = {
-        ...row.run,
-        error: null,
-        attempts: 0,
-        startedAt: null,
-        finishedAt: null,
-        turns: 0,
-      };
+      readAgain(row);
     }
     return rowForActor(actor, await saveRow(tx, row));
   });
@@ -888,48 +982,96 @@ export async function checkGateway(actor: Actor) {
   }
 }
 
-/** Rows a runner may pick up: waiting, or reading with a stale claim (a stopped process). */
-export async function claimRows(owner: string, limit: number, staleBefore: Date) {
+/** A company whose reader died this many times is left for a person: its files may be the cause. */
+export const MAX_CRASHES = 3;
+/**
+ * Takes up to `limit` companies for this reader, counting those other readers hold: waiting ones,
+ * and ones whose reader stopped (a stale heartbeat, or a process `isGone` knows has ended).
+ * Imports take turns, so one large import does not hold up a small one started after it.
+ */
+export async function claimRows(
+  owner: string,
+  limit: number,
+  staleBefore: Date,
+  isGone: (claimedBy: string) => boolean = () => false,
+) {
   if (limit <= 0) return [];
-  return transaction(async (tx) => {
-    const running = (
-      await tx.select({ id: s.imports.id }).from(s.imports).where(eq(s.imports.status, 'Running'))
-    ).map((r) => r.id);
-    if (!running.length) return [];
-    const candidates = await tx
-      .select()
+  const now = new Date();
+  // A plain read first: most ticks find nothing to do and need no write lock.
+  const waiting = and(
+    eq(s.imports.status, 'Running'),
+    or(
+      and(
+        eq(s.importCompanies.status, 'Waiting'),
+        or(isNull(s.importCompanies.retryAt), lte(s.importCompanies.retryAt, now)),
+      ),
+      eq(s.importCompanies.status, 'Reading'),
+    ),
+  );
+  const find = (from: Transaction | typeof db) =>
+    from
+      .select({
+        id: s.importCompanies.id,
+        importId: s.importCompanies.importId,
+        status: s.importCompanies.status,
+        claimedBy: s.importCompanies.claimedBy,
+        claimedAt: s.importCompanies.claimedAt,
+      })
       .from(s.importCompanies)
-      .where(
-        and(
-          inArray(s.importCompanies.importId, running),
-          inArray(s.importCompanies.status, ['Waiting', 'Reading']),
-        ),
-      );
-    const fresh = candidates.filter(
-      (c) => c.status === 'Reading' && c.claimedAt && c.claimedAt >= staleBefore,
-    ).length;
-    const room = Math.max(0, limit - fresh);
-    const picked = candidates
-      .filter((c) => c.status === 'Waiting' || !c.claimedAt || c.claimedAt < staleBefore)
-      .slice(0, room);
-    const now = new Date();
-    for (const c of picked) {
-      const next = structuredClone(c.data);
+      .innerJoin(s.imports, eq(s.imports.id, s.importCompanies.importId))
+      .where(waiting)
+      .orderBy(asc(s.imports.createdAt), sql`${s.importCompanies}.rowid`);
+  type Found = Awaited<ReturnType<typeof find>>[number];
+  const held = (c: Found) =>
+    c.status === 'Reading' &&
+    c.claimedBy !== null &&
+    c.claimedAt !== null &&
+    c.claimedAt >= staleBefore &&
+    !isGone(c.claimedBy);
+  if ((await find(db)).every(held)) return [];
+  return transaction(async (tx) => {
+    const found = await find(tx);
+    const reading = new Map<string, number>();
+    for (const c of found.filter(held)) reading.set(c.importId, (reading.get(c.importId) ?? 0) + 1);
+    let room = limit - found.filter(held).length;
+    const free = found.filter((c) => !held(c));
+    const claimed: string[] = [];
+    while (room > 0 && free.length) {
+      // The import with the fewest companies being read goes next; ties go to the oldest import.
+      let at = 0;
+      free.forEach((c, i) => {
+        if ((reading.get(c.importId) ?? 0) < (reading.get(free[at].importId) ?? 0)) at = i;
+      });
+      const [c] = free.splice(at, 1);
+      const next = structuredClone(await readRow(c.id, tx));
+      // A claim still in place means its reader died; one released on shutdown is empty.
+      if (c.status === 'Reading' && c.claimedBy) next.run.attempts += 1;
+      if (next.run.attempts >= MAX_CRASHES && c.status === 'Reading') {
+        next.status = 'Could not finish';
+        next.run.error =
+          'The app stopped each time it read this company. Leave out any very large or damaged file, then run it again.';
+        next.run.finishedAt = now.toISOString();
+        await saveRow(tx, next);
+        await tx
+          .update(s.importCompanies)
+          .set({ claimedBy: null, claimedAt: null })
+          .where(eq(s.importCompanies.id, c.id));
+        continue;
+      }
       next.status = 'Reading';
-      if (!next.run.startedAt) next.run.startedAt = now.toISOString();
-      next.revision += 1;
+      next.run.startedAt ??= now.toISOString();
+      next.run.retryAt = null;
+      next.run.error = null;
+      await saveRow(tx, next);
       await tx
         .update(s.importCompanies)
-        .set({
-          status: 'Reading',
-          claimedBy: owner,
-          claimedAt: now,
-          revision: next.revision,
-          data: next,
-        })
+        .set({ claimedBy: owner, claimedAt: now })
         .where(eq(s.importCompanies.id, c.id));
+      reading.set(c.importId, (reading.get(c.importId) ?? 0) + 1);
+      claimed.push(c.id);
+      room -= 1;
     }
-    return picked.map((c) => c.id);
+    return claimed;
   });
 }
 export async function heartbeat(id: string, owner: string) {
@@ -946,16 +1088,70 @@ export async function releaseClaim(id: string, owner: string, tx: Transaction) {
     .set({ claimedBy: null, claimedAt: null })
     .where(and(eq(s.importCompanies.id, id), eq(s.importCompanies.claimedBy, owner)));
 }
-export async function batchStatus(importId: string, tx?: Transaction) {
-  const [row] = await (tx ?? db)
-    .select({ status: s.imports.status })
-    .from(s.imports)
-    .where(eq(s.imports.id, importId));
-  return row?.status ?? null;
+/**
+ * Gives up every company this reader holds as the process exits, so the next start picks them up
+ * at once. Synchronous, because nothing asynchronous runs any more while a process exits.
+ */
+export function releaseAllClaims(owner: string) {
+  const { writer } = connections;
+  if (!writer.open) return;
+  if (writer.inTransaction) writer.exec('ROLLBACK');
+  writer
+    .prepare('UPDATE import_companies SET claimed_by=NULL, claimed_at=NULL WHERE claimed_by=?')
+    .run(owner);
+  writer.prepare('DELETE FROM import_readers WHERE id=?').run(owner);
+}
+/** Whether a reader may carry on: still its company, and the import still running. */
+export async function claimState(id: string, owner: string) {
+  const [row] = await db
+    .select({
+      status: s.importCompanies.status,
+      claimedBy: s.importCompanies.claimedBy,
+      batch: s.imports.status,
+    })
+    .from(s.importCompanies)
+    .innerJoin(s.imports, eq(s.imports.id, s.importCompanies.importId))
+    .where(eq(s.importCompanies.id, id));
+  if (!row || row.claimedBy !== owner || row.status !== 'Reading') return 'lost' as const;
+  return row.batch === 'Running' ? ('mine' as const) : ('paused' as const);
+}
+
+/** Adds to today's running total. Counted at once, so a run that is later lost still counts. */
+export async function addUsage(day: string, tokens: number) {
+  if (tokens <= 0) return;
+  await transaction((tx) =>
+    tx
+      .insert(s.importUsage)
+      .values({ day, tokens })
+      .onConflictDoUpdate({
+        target: s.importUsage.day,
+        set: { tokens: sql`${s.importUsage.tokens} + ${tokens}` },
+      }),
+  );
 }
 /** Tokens used today across all imports, for the daily limit. */
 export async function tokensUsedToday() {
-  const rows = await db.select({ data: s.importCompanies.data }).from(s.importCompanies);
-  const day = today();
-  return rows.reduce((sum, r) => sum + (r.data.run.usageByDay?.[day] ?? 0), 0);
+  const [row] = await db.select().from(s.importUsage).where(eq(s.importUsage.day, today()));
+  return row?.tokens ?? 0;
+}
+
+/** Notes that a background reader is up, and forgets ones not seen for a day. */
+export async function markReader(id: string, now = new Date()) {
+  await transaction(async (tx) => {
+    await tx
+      .insert(s.importReaders)
+      .values({ id, seenAt: now })
+      .onConflictDoUpdate({ target: s.importReaders.id, set: { seenAt: now } });
+    await tx
+      .delete(s.importReaders)
+      .where(lt(s.importReaders.seenAt, new Date(now.getTime() - 24 * 60 * 60_000)));
+  });
+}
+export async function readerSeenSince(since: Date) {
+  const [row] = await db
+    .select({ id: s.importReaders.id })
+    .from(s.importReaders)
+    .where(gte(s.importReaders.seenAt, since))
+    .limit(1);
+  return Boolean(row);
 }

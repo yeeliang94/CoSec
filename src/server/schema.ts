@@ -403,6 +403,8 @@ export const importCompanies = sqliteTable(
     /** The process reading this company and its last heartbeat; a stale claim is resumed. */
     claimedBy: text('claimed_by'),
     claimedAt: integer('claimed_at', { mode: 'timestamp_ms' }),
+    /** A company that hit a gateway problem is not picked up again before this time. */
+    retryAt: integer('retry_at', { mode: 'timestamp_ms' }),
     revision: integer('revision').notNull(),
     data: text('data', { mode: 'json' }).$type<ImportCompany>().notNull(),
   },
@@ -411,3 +413,13 @@ export const importCompanies = sqliteTable(
     index('import_companies_status').on(t.status, t.claimedAt),
   ],
 );
+/** Tokens used per day across every import, for the daily limit. */
+export const importUsage = sqliteTable('import_usage', {
+  day: text('day').primaryKey(),
+  tokens: integer('tokens').notNull(),
+});
+/** Background readers and when each last looked for work, so the web app knows to stand by. */
+export const importReaders = sqliteTable('import_readers', {
+  id: text('id').primaryKey(),
+  seenAt: integer('seen_at', { mode: 'timestamp_ms' }).notNull(),
+});

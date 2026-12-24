@@ -15,12 +15,14 @@
     "db:seed": "tsx scripts/seed.ts",
     "db:sync-accounts": "tsx scripts/sync-local-accounts.ts",
     "worker": "tsx scripts/worker.ts",
+    "eval:import": "tsx scripts/eval-import.ts",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"scripts/*.ts\" \"tests/**/*.ts\" \"*.config.{ts,mjs}\"",
     "db:provision": "tsx scripts/provision-local.ts",
     "check:design": "node scripts/check-design-tokens.mjs",
     "check:canvas": "node scripts/check-canvas.mjs"
   },
   "dependencies": {
+    "@cantoo/pdf-lib": "^2.11.1",
     "@tailwindcss/postcss": "^4.3.3",
     "@tiptap/extension-table": "^3.32.0",
     "@tiptap/extension-text-align": "^3.32.0",
@@ -34,7 +36,6 @@
     "exceljs": "^4.4.0",
     "mammoth": "^1.13.0",
     "next": "^16.4.6",
-    "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

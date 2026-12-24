@@ -288,8 +288,13 @@ export function NewImport({
           ) : null}
           {clash ? <Message kind="blocker">Two folders point to one company</Message> : null}
           {grouped.folders.length ? (
-            <table className="t">
+            <table className="t sized">
               <caption className="sr-only">Company folders and the company each matches</caption>
+              <colgroup>
+                <col style={{ width: '50%' }} />
+                <col style={{ width: '15%' }} />
+                <col />
+              </colgroup>
               <thead>
                 <tr>
                   <th>Folder</th>

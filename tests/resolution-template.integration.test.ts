@@ -16,6 +16,7 @@ import {
 import type {
   CompanyProfile,
   DocumentGeneration,
+  ResolutionAssembly,
   ResolutionCase,
 } from '../src/domain/resolution/model';
 import { changeCase, createCase } from '../src/server/records/cases';
@@ -30,7 +31,11 @@ import {
 import { applyOutputTypeAction } from '../src/server/resolution/output-types';
 import { previewTemplate } from '../src/server/resolution/template-preview';
 import { applyClauseAction, getCaseClauses, previewCase } from '../src/server/resolution/selection';
-import { generateDocument, reconcilePendingGenerations } from '../src/server/resolution/generation';
+import {
+  generateDocument,
+  generateSet,
+  reconcilePendingGenerations,
+} from '../src/server/resolution/generation';
 import {
   applyGenerationAction,
   downloadGeneration,
@@ -466,6 +471,10 @@ describe('resolution templates, selection and generation against SQLite', () => 
     });
     // A13: the draft is saved with its issues; submission is blocked with the location.
     expect(saved.issues.some((i) => i.location.endsWith('paragraph 1 › field "nope"'))).toBe(true);
+    // What review will ask for is listed while drafting, not first on submitting.
+    expect(saved.issues.map((i) => i.location.split(' › ').at(-1))).toEqual(
+      expect.arrayContaining(['source', 'effective date']),
+    );
     v = saved.version;
     const blocked = await errorOf(
       applyVersionAction(author, 'clause', created.id, v.id, {
@@ -1374,6 +1383,143 @@ describe('resolution templates, selection and generation against SQLite', () => 
       model.documentSet!.find((d) => d.assemblyVersionId === lib.appointmentAssembly.versionId)!
         .current,
     ).toBe(true);
+  });
+
+  it('restores the wording a document was left with, and generates the whole set at once', async () => {
+    const generateAll = (
+      current: ResolutionCase,
+      requestId = rid(),
+      deps?: Parameters<typeof generateSet>[2],
+    ) =>
+      generateSet(
+        author,
+        {
+          requestId,
+          caseId: current.id,
+          expectedCaseRevision: current.revision,
+          selectionRevision: current.selection!.revision,
+          set: true,
+        },
+        deps,
+      );
+    const switchTo = async (current: ResolutionCase, assemblyVersionId: string) =>
+      applyClauseAction(author, current.id, {
+        action: 'switch_document',
+        expectedRevision: current.revision,
+        requestId: rid(),
+        assemblyVersionId,
+      });
+    let rc = await newCase('director_appointment');
+    rc = await select(rc, [], lib.appointmentAssembly.versionId);
+    // The preparer drops the director wording from this document only.
+    rc = await select(
+      rc,
+      rc.selection!.clauses.filter((c) => c.clauseId === lib.authority.templateId),
+      lib.appointmentAssembly.versionId,
+    );
+    rc = await answer(rc, { authority: answers.authority });
+
+    const listed = (await getCaseClauses(author, rc.id)).documentSet!;
+    const appointment = listed.find((d) => d.current)!;
+    const plainLayout = listed.find((d) => d.assemblyVersionId === directorsAssembly.versionId)!;
+    expect(appointment.missing).toBe(0);
+    expect(plainLayout.missing).toBeGreaterThan(0);
+
+    const requestId = rid();
+    const before = rc;
+    const first = await generateAll(before, requestId);
+    const status = (result: typeof first, id: string) =>
+      result.documents.find((d) => d.assemblyId === id)!;
+    expect(status(first, appointment.assemblyId).status).toBe('Ready');
+    expect(status(first, plainLayout.assemblyId)).toMatchObject({
+      status: 'Needs answers',
+      missing: plainLayout.missing,
+    });
+    // The same request again makes nothing new; a new one built on the old revision is refused.
+    const again = await generateAll(before, requestId);
+    expect(status(again, appointment.assemblyId).status).toBe('Ready');
+    expect((await errorOf(generateAll(before))).code).toBe('STALE');
+    rc = await readCase(author, rc.id);
+    expect(rc.families.map((f) => f.assemblyId)).toEqual([appointment.assemblyId]);
+
+    // Leaving and coming back keeps the wording as it was, without the starter wording again.
+    rc = await switchTo(rc, directorsAssembly.versionId);
+    rc = await select(rc, [pin('authority')], directorsAssembly.versionId);
+    rc = await switchTo(rc, lib.appointmentAssembly.versionId);
+    expect(rc.selection!.clauses.map((c) => c.clauseId)).toEqual([lib.authority.templateId]);
+    expect(rc.answers.clauses[rc.selection!.clauses[0].key]).toEqual(answers.authority);
+
+    // The other document is ready now; the one already made has not changed.
+    const second = await generateAll(rc);
+    expect(status(second, appointment.assemblyId).status).toBe('Up to date');
+    expect(status(second, plainLayout.assemblyId).status).toBe('Ready');
+
+    // The same print for another signer (someone of the same name) is not the same document.
+    rc = await readCase(author, rc.id);
+    const familyId = rc.families.find((f) => f.assemblyId === appointment.assemblyId)!.id;
+    const [made] = await db
+      .select()
+      .from(s.documentGenerations)
+      .where(eq(s.documentGenerations.familyId, familyId));
+    await writerDb
+      .update(s.documentGenerations)
+      .set({
+        data: {
+          ...made.data,
+          executionRequirements: [{ personId: randomUUID(), role: 'directors' }],
+        },
+      })
+      .where(eq(s.documentGenerations.id, made.id));
+    const third = await generateAll(rc);
+    expect(status(third, appointment.assemblyId).status).toBe('Ready');
+    expect(status(third, plainLayout.assemblyId).status).toBe('Up to date');
+
+    // A board resolution is one document.
+    const board = await select(await newCase(), [pin('authority')]);
+    expect((await errorOf(generateAll(board))).message).toMatch(/no set/);
+  });
+
+  it('keeps one default layout for each kind of resolution', async () => {
+    const layouts = async () =>
+      (await listTemplates(author, 'assembly')).filter(
+        (t): t is ResolutionAssembly & { versions: never[] } => 'outputTypeId' in t,
+      );
+    const mark = async (id: string, defaultFor: string[]) => {
+      const current = (await layouts()).find((l) => l.id === id)!;
+      return templateAction(author, 'assembly', {
+        action: 'update',
+        requestId: rid(),
+        id,
+        expectedRevision: current.revision,
+        defaultFor,
+      });
+    };
+    await mark(directorsAssembly.templateId, ['board', 'director_appointment']);
+    await mark(lib.appointmentAssembly.templateId, ['director_appointment', 'board']);
+    const now = await layouts();
+    const defaults = (id: string) => now.find((l) => l.id === id)!.defaultFor;
+    expect(defaults(directorsAssembly.templateId)).toEqual(['board']);
+    // Not offered for board resolutions, so it cannot be their default.
+    expect(defaults(lib.appointmentAssembly.templateId)).toEqual(['director_appointment']);
+    const set = (await getCaseClauses(author, (await newCase('director_appointment')).id))
+      .documentSet!;
+    expect(set[0].assemblyId).toBe(lib.appointmentAssembly.templateId);
+    await mark(directorsAssembly.templateId, []);
+    await mark(lib.appointmentAssembly.templateId, []);
+  });
+
+  it('lists templates without their wording when only names are needed', async () => {
+    for (const kind of ['clause', 'assembly'] as const) {
+      const [full, summary] = await Promise.all([
+        listTemplates(author, kind),
+        listTemplates(author, kind, { summary: true }),
+      ]);
+      expect(summary.map((t) => t.id)).toEqual(full.map((t) => t.id));
+      const version = summary.find((t) => t.versions.length)!.versions[0];
+      expect(version).toMatchObject({ id: expect.any(String), status: expect.any(String) });
+      expect(version).not.toHaveProperty('wordings');
+      expect(version).not.toHaveProperty('header');
+    }
   });
 
   it('execution follows rendered roles, requires each capacity, and handles legacy generations safely', async () => {

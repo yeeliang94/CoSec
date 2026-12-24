@@ -183,7 +183,8 @@
   display: flex;
   flex: none;
   flex-direction: column;
-  width: 480px;
+  /* Narrower on a small desktop, so the wording and its toolbar keep one row. */
+  width: clamp(424px, 33.34vw, 480px);
   min-height: 0;
   border-left: 1px solid var(--line);
   background: var(--fill);
@@ -256,7 +257,7 @@
   font-size: var(--text-section);
   font-weight: 600;
 }
-.tb-new-field > summary {
+.tb-fields .tb-new-field > summary {
   position: absolute;
   top: 0;
   right: 8px;
@@ -280,6 +281,7 @@
 .tb-new-field > .form,
 .tb-fields .tb-field-none,
 .tb-fields .tb-shared,
+.tb-fields .tb-blanks > .sechead,
 .tb-fields .inspector-section {
   padding: 0 8px;
 }
@@ -289,6 +291,12 @@
 .tb-fields .tb-field-none {
   margin: 0;
   color: var(--muted);
+}
+.tb-blank-make {
+  margin-right: 8px;
+}
+.tb-blanks .tb-field-list {
+  margin-top: 8px;
 }
 .tb-field-list {
   display: flex;
@@ -388,13 +396,24 @@ button.tb-field-row:hover {
 }
 
 /* Centre pane: the toolbar stays visible while the wording scrolls beneath it */
-.tb-centre .wording-actions {
-  margin: 0;
-  padding: 16px 24px 0;
-  font-size: var(--text-body);
+.tb-centre .wording-start {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 24px;
 }
-.tb-centre .wording-actions label {
-  width: 200px;
+.tb .wording-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding-right: 24px;
+  border-bottom: 1px solid var(--line);
+}
+.tb .wording-head .wording-tabs {
+  flex: 1;
+  min-width: 0;
+  border-bottom: 0;
 }
 .tb-centre .template-editor {
   border: 0;
@@ -402,18 +421,40 @@ button.tb-field-row:hover {
   background: var(--surface);
 }
 .tb-centre .template-toolbar {
-  gap: 4px 8px;
-  padding: 4px 32px;
+  gap: 4px;
+  padding: 4px 24px;
   border-radius: 0;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
-.tb-centre .template-toolbar button {
+.tb-centre .template-toolbar button:not(.menu-item) {
   min-height: 28px;
   padding: 0 8px;
   color: var(--muted);
 }
-.tb-centre .template-toolbar button:hover:not(:disabled) {
+.tb-centre .template-toolbar .link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.tb-centre .template-toolbar .toolbar-end {
+  margin-left: auto;
+}
+.tb-centre .template-toolbar .dd {
+  flex: none;
+  width: 112px;
+}
+.tb-centre .template-import {
+  margin: 0;
+  padding: 16px 24px 0;
+}
+.tb-parts .template-import {
+  padding: 16px 16px 0;
+}
+.tb-centre .template-toolbar button:not(.menu-item, :disabled):hover {
   background: var(--fill-strong);
   color: var(--ink);
 }
@@ -422,6 +463,9 @@ button.tb-field-row:hover {
 .inline-editor-toolbar .dd-btn {
   min-height: 28px;
   height: 28px;
+}
+.tb-centre .template-toolbar .dd-btn {
+  padding: 0 8px;
 }
 .tb-centre .template-canvas {
   padding: 24px;
@@ -441,6 +485,18 @@ button.tb-field-row:hover {
 }
 .tb-parts .template-toolbar {
   padding: 4px 8px;
+}
+/* In a layout's narrower boxes the toolbar closes up rather than losing its right end. */
+.tb-parts .template-editor {
+  container-type: inline-size;
+}
+@container (max-width: 580px) {
+  .tb-centre.tb-centre .template-toolbar button:not(.menu-item, .dd-btn) {
+    padding: 0 4px;
+  }
+  .tb-centre.tb-centre .template-toolbar .dd {
+    width: 104px;
+  }
 }
 .tb-parts .template-canvas {
   padding: 16px;

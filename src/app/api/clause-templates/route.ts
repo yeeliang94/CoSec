@@ -12,6 +12,7 @@ export async function GET(request: Request) {
         act: q.get('act') ?? undefined,
         usage: q.get('usage') ?? undefined,
         outputTypeId: q.get('outputTypeId') ?? undefined,
+        summary: q.get('view') === 'summary',
         includeHidden: q.get('includeHidden') === 'true',
       }),
     };

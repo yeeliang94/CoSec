@@ -133,6 +133,10 @@
 :is(.text-large, .text-larger) .t th:not(:first-child) {
   width: auto;
 }
+/* A table with its own <colgroup> (DESIGN.md Grouping 6) */
+.t.sized tr > th:first-child {
+  width: auto;
+}
 .t th {
   height: 36px;
   padding: 8px 16px;
@@ -866,6 +870,10 @@ form[data-checked] .filefield:has(.filefield-input:invalid),
 }
 .menu-item.danger {
   color: var(--danger);
+}
+.menu-item .menu-check {
+  margin-left: auto;
+  color: var(--muted);
 }
 
 /* ---------- Hint ---------- */

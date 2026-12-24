@@ -4,6 +4,10 @@ import { focusBack } from './ui/focus';
 export function hasUnsavedEdits() {
   return Boolean(document.querySelector('[data-dirty="true"]'));
 }
+/** Edits that wait for a Save button, leaving out forms that save by themselves. */
+export function hasEditsToSave() {
+  return Boolean(document.querySelector('[data-dirty="true"]:not([data-autosaved])'));
+}
 
 let pending: Promise<boolean> | null = null;
 /**

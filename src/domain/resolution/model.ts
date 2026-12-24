@@ -242,6 +242,8 @@ export type ResolutionAssembly = {
   name: string;
   outputTypeId: string;
   usageContexts: UsageContext[];
+  /** Kinds of resolution that start from this layout; at most one layout per kind. */
+  defaultFor?: UsageContext[];
   archived: boolean;
   description: string;
   createdBy: string;
@@ -510,6 +512,8 @@ export type CaseClauseSelection = {
   clauses: ClauseEntry[];
   /** Reasons recorded when a default clause was removed from a case linked to a retired director-change job. */
   removals: { clauseId: string; reason: string; actorId: string; at: string }[];
+  /** The wording last chosen for each other document of the set, by layout id. */
+  parked?: Record<string, { clauseId: string; clauseVersionId: string }[]>;
 };
 export type ExecutionRequirement = { personId: string; role: SignerRole };
 /** Ordered person ids per role; `subject` is absent on cases saved before individual forms. */

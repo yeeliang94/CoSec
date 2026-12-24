@@ -14,6 +14,7 @@ a{color:#284b5c;text-decoration:none}a:hover{color:#1e3b4b;text-decoration:under
 th{font-size:12px;font-weight:400;color:#65707a;text-align:left;padding:0 10px 10px 0;border-bottom:1px solid #e0e3e6}
 td{padding:14px 10px 14px 0;border-bottom:1px solid #e7eaed;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .num{text-align:right;font-variant-numeric:tabular-nums}
+.num + :not(.num){padding-left:22px}
 h2{margin:40px 0 8px;font-size:15px;font-weight:600}
 .tab{padding:10px 0;color:#606972;font-size:14px;text-decoration:none}
 .sec{display:inline-flex;align-items:center;height:36px;padding:0 14px;box-sizing:border-box;border:1px solid #cbd1d6;border-radius:4px;color:#252b32;background:#ffffff;font:inherit}
@@ -37,7 +38,7 @@ h2{margin:40px 0 8px;font-size:15px;font-weight:600}
 <a href="ImportBatchFiles.dc.html" class="tab">Files</a>
 </nav>
 <table style="width: 100%; border-collapse: collapse; margin-top: 8px; table-layout: fixed">
-<colgroup><col style="width: 26%"><col style="width: 14%"><col style="width: 15%"><col style="width: 8%"><col style="width: 12%"><col style="width: 25%"></colgroup>
+<colgroup><col><col style="width: 146px"><col style="width: 147px"><col style="width: 70px"><col style="width: 105px"><col style="width: 28%"></colgroup>
 <tbody>
 <tr><td colspan="6" style="border: 0; padding: 0"><h2 style="margin-top: 24px">Needs your answer</h2></td></tr>
 <tr><th>Company</th><th>Registration no.</th><th>In the app</th><th class="num">Files</th><th class="num">Suggestions</th><th style="padding-right: 0">Status</th></tr>
@@ -47,6 +48,9 @@ h2{margin:40px 0 8px;font-size:15px;font-weight:600}
 <tr><td><a href="ImportReview.dc.html" style="font-weight: 600">Bayu Services Sdn. Bhd.</a></td><td>202000000006</td><td>Existing company</td><td class="num">9</td><td class="num">22</td><td style="padding-right: 0">All files read</td></tr>
 <tr><td><a href="ImportReview.dc.html" style="font-weight: 600">Cempaka Holdings Berhad</a></td><td>202000000017</td><td>New company</td><td class="num">23</td><td class="num">58</td><td style="padding-right: 0">All files read</td></tr>
 <tr><td><a href="ImportReview.dc.html" style="font-weight: 600">Damar Engineering Sdn. Bhd.</a></td><td>202000000019</td><td>New company</td><td class="num">8</td><td class="num">27</td><td style="padding-right: 0">All files read</td></tr>
+<tr><td colspan="6" style="border: 0; padding: 0"><h2 style="display: flex; justify-content: space-between; align-items: center">Could not finish<a href="ImportBatch.dc.html" style="font-size: 14px; font-weight: 400">Run all again</a></h2></td></tr>
+<tr><td><a href="ImportReview.dc.html" style="font-weight: 600">Embun Capital Sdn. Bhd.</a></td><td>202000000024</td><td>New company</td><td class="num">31</td><td class="num">12</td><td style="padding-right: 0; color: #a83230">Reading stopped because it reached the time limit</td></tr>
+<tr><td><a href="ImportReview.dc.html" style="font-weight: 600">Firus Ventures Sdn. Bhd.</a></td><td>202000000025</td><td>New company</td><td class="num">7</td><td class="num"></td><td style="padding-right: 0; color: #a83230">The gateway had a problem answering</td></tr>
 <tr><td colspan="6" style="border: 0; padding: 0"><h2>In progress</h2></td></tr>
 <tr><td><span style="font-weight: 600">Gaharu Properties Sdn. Bhd.</span></td><td>202000000021</td><td>New company</td><td class="num">12</td><td class="num"></td><td style="padding-right: 0">5 of 12 files read</td></tr>
 <tr><td><span style="font-weight: 600">Halia Foods Sdn. Bhd.</span></td><td>202000000023</td><td>New company</td><td class="num">6</td><td class="num"></td><td style="padding-right: 0">Waiting to be read</td></tr>

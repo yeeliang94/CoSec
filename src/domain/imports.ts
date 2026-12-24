@@ -138,7 +138,10 @@ export type RunRecord = {
   turns: number;
   inputTokens: number;
   outputTokens: number;
+  /** Runs that ended without finishing since the last clean start, by a crash or the gateway. */
   attempts: number;
+  /** After a gateway problem: not tried again before this time. */
+  retryAt?: string | null;
   error: string | null;
   summary: string;
   notFound: string[];

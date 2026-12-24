@@ -162,6 +162,13 @@
       "h": 900,
       "title": "New resolution drawer"
     },
+    "NewResolutionLayout.dc.html": {
+      "x": 24320,
+      "y": 1300,
+      "w": 1440,
+      "h": 900,
+      "title": "New resolution: no default layout"
+    },
     "ResolutionDetails.dc.html": {
       "x": 4560,
       "y": 1300,
@@ -979,6 +986,34 @@
       "w": 1440,
       "h": 900,
       "title": "Holder search, waiting for current results"
+    },
+    "TemplatesLayoutMenu.dc.html": {
+      "x": 22800,
+      "y": 6500,
+      "w": 1440,
+      "h": 900,
+      "title": "Templates: More actions menu for a layout"
+    },
+    "WordingEmpty.dc.html": {
+      "x": 24320,
+      "y": 6500,
+      "w": 1440,
+      "h": 900,
+      "title": "Wording: no wording yet"
+    },
+    "WordingImported.dc.html": {
+      "x": 25840,
+      "y": 6500,
+      "w": 1440,
+      "h": 900,
+      "title": "Wording: Word file imported"
+    },
+    "WordingInsertMenu.dc.html": {
+      "x": 27360,
+      "y": 6500,
+      "w": 1440,
+      "h": 900,
+      "title": "Wording: Insert menu"
     }
   },
   "order": [
@@ -994,6 +1029,7 @@
     "ConfirmDiscard.dc.html",
     "ResolutionsEmpty.dc.html",
     "NewResolution.dc.html",
+    "NewResolutionLayout.dc.html",
     "ResolutionDetails.dc.html",
     "ResolutionWording.dc.html",
     "ResolutionAnswers.dc.html",
@@ -1069,9 +1105,13 @@
     "Templates.dc.html",
     "TemplatesMenu.dc.html",
     "TemplatesLayouts.dc.html",
+    "TemplatesLayoutMenu.dc.html",
     "TemplatesDocumentTypes.dc.html",
     "NewWording.dc.html",
     "WordingEditor.dc.html",
+    "WordingEmpty.dc.html",
+    "WordingImported.dc.html",
+    "WordingInsertMenu.dc.html",
     "LayoutEditor.dc.html",
     "TemplatesNewLayout.dc.html",
     "TemplatesNewDocumentType.dc.html",
