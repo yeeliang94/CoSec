@@ -18,9 +18,9 @@ export type Field = {
 const RichEditor = dynamic(() => import('./rich-editor').then((module) => module.RichEditor), {
   ssr: false,
   loading: () => (
-    <div className="skeleton" role="status">
+    <p className="loading-line" role="status">
       Loading editor…
-    </div>
+    </p>
   ),
 });
 

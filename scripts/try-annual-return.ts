@@ -41,7 +41,7 @@ const { changeCharge, readCharges } = await import('../src/server/records/charge
 const { changeRelationship } = await import('../src/server/records/relationships');
 const { getReturn, startReturn, updateReturn } = await import('../src/server/ar1/returns');
 const { createDownload, downloadVersion, uploadBlank } = await import('../src/server/ar1/download');
-const { defaultPreferences, ROLE_CAPABILITIES } = await import('../src/domain/model');
+const { defaultPreferences, ACCESS_CAPABILITIES } = await import('../src/domain/model');
 const { emptyAnswers } = await import('../src/domain/ar1/returns');
 
 const rid = () => randomUUID();
@@ -56,7 +56,7 @@ const [owner] = await db
   .where(eq(s.user.email, 'owner@cosec.local'));
 if (!owner) throw new Error('Run npm run db:seed first.');
 
-// The company, and the owner's access to it.
+// The company; every account can open every company.
 if (!(await db.select().from(s.companies).where(eq(s.companies.id, companyId))).length)
   await writerDb.insert(s.companies).values({
     id: companyId,
@@ -75,12 +75,6 @@ if (!(await db.select().from(s.companies).where(eq(s.companies.id, companyId))).
       revision: 1,
     },
   });
-const [user] = await db.select().from(s.user).where(eq(s.user.id, owner.id));
-if (!user.companyIds.includes(companyId))
-  await writerDb
-    .update(s.user)
-    .set({ companyIds: [...user.companyIds, companyId] })
-    .where(eq(s.user.id, owner.id));
 const actor = (await getActorById(owner.id))!;
 // Share entries need a second person to post them; this one exists only for the local run. Its
 // user row is kept inactive, so it can never sign in: posting checks the actor passed here, not
@@ -89,7 +83,7 @@ const reviewer: Actor = {
   id: 'fictional-reviewer',
   name: 'Fictional Reviewer',
   email: 'reviewer@example.invalid',
-  capabilities: [...ROLE_CAPABILITIES.user],
+  capabilities: [...ACCESS_CAPABILITIES.member],
   companyIds: [companyId],
   preferences: defaultPreferences,
 };
@@ -101,8 +95,7 @@ if (!(await db.select().from(s.user).where(eq(s.user.id, reviewer.id))).length)
     emailVerified: true,
     createdAt: new Date(),
     updatedAt: new Date(),
-    capabilities: reviewer.capabilities,
-    companyIds: reviewer.companyIds,
+    access: 'member',
     preferences: reviewer.preferences,
     active: false,
   });

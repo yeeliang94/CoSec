@@ -52,7 +52,9 @@
   justify-content: flex-start;
   text-align: left;
   text-decoration: none;
-  transition: background var(--t-fast) var(--ease-out);
+  transition:
+    background-color var(--t-fast) var(--ease-out),
+    color var(--t-fast) var(--ease-out);
 }
 .application .rail .rail-item > svg,
 .application .rail .rail-me > svg {
@@ -244,6 +246,7 @@
   color: inherit;
   font-weight: 400;
   text-align: left;
+  transition: background-color var(--t-fast) var(--ease-out);
 }
 .audit-open:hover,
 .audit-open:active {
@@ -339,6 +342,7 @@
   color: var(--ink);
   font-weight: 400;
   text-align: left;
+  transition: background-color var(--t-fast) var(--ease-out);
 }
 .people-row:hover {
   background: var(--fill);
@@ -348,6 +352,12 @@
 }
 .people-row[aria-current='true'] {
   background: var(--fill-strong);
+}
+.person {
+  transition: opacity var(--t-fast) var(--ease-out);
+}
+.person[data-loading] {
+  opacity: 0.6;
 }
 .people-row > .cut {
   flex: 1 1 auto;
@@ -431,4 +441,13 @@
 }
 .directorships-edit td.ctl > input {
   width: 100%;
+}
+
+/* A person's own activity has no By column: it sits on the user page's half-and-quarters lines. */
+.audit-table.audit-own th:first-child {
+  width: 50%;
+}
+.audit-own th:nth-child(2),
+.audit-own th:nth-child(3) {
+  width: 25%;
 }

@@ -179,8 +179,9 @@ export function CheckStep({
                     }),
                   );
                   if (result) {
-                    await onChanged();
+                    // Start the workbook download immediately; refresh the Downloads table in parallel.
                     window.location.href = `/api/annual-returns/${record.id}/download?version=${result.download.version}`;
+                    void onChanged();
                   }
                 }}
               >

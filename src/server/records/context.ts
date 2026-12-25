@@ -1,7 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { readSnapshot, type Transaction } from '../db';
 import * as s from '../schema';
-import { getSettings } from '../repository';
+import { getSettings, listCompanyIds } from '../repository';
 import { readCase } from '../resolution/shared';
 import { readProfile } from './profile';
 import { companyRelationships, directorsAsAt } from './relationships';
@@ -117,17 +117,16 @@ async function readContext(
     ),
   );
   const proposedIds = [...visible, ...answeredVisible, ...throughCase];
-  const proposedPeople: PersonSnapshot[] = proposedIds.length
-    ? (
-        await tx
-          .select({ id: s.people.id, name: s.people.fullName, data: s.people.data })
-          .from(s.people)
-          .where(inArray(s.people.id, proposedIds))
-      )
-        .filter((p) => (p.data.kind ?? 'individual') === 'individual')
-        .map((p) => ({ id: p.id, name: p.name, capacity: '', appointedOn: null, ceasedOn: null }))
-        .sort((a, b) => a.name.localeCompare(b.name))
+  const proposedRows = proposedIds.length
+    ? await tx
+        .select({ id: s.people.id, name: s.people.fullName, data: s.people.data })
+        .from(s.people)
+        .where(inArray(s.people.id, proposedIds))
     : [];
+  const proposedPeople: PersonSnapshot[] = proposedRows
+    .filter((p) => (p.data.kind ?? 'individual') === 'individual')
+    .map((p) => ({ id: p.id, name: p.name, capacity: '', appointedOn: null, ceasedOn: null }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 
   const secretaries = new Map<string, PersonSnapshot>();
   for (const r of relationships)
@@ -149,14 +148,15 @@ async function readContext(
     proposedPeople.filter((p) => !throughCase.has(p.id)),
   ];
   const personIds = [...new Set(pools.flat().map((p) => p.id))];
-  const people = new Map(
-    personIds.length
-      ? (await tx.select().from(s.people).where(inArray(s.people.id, personIds))).map((r) => [
-          r.id,
-          r.data,
-        ])
-      : [],
-  );
+  const people = new Map(proposedRows.map((r) => [r.id, r.data]));
+  const missingPersonIds = personIds.filter((id) => !people.has(id));
+  if (missingPersonIds.length) {
+    for (const r of await tx
+      .select({ id: s.people.id, data: s.people.data })
+      .from(s.people)
+      .where(inArray(s.people.id, missingPersonIds)))
+      people.set(r.id, r.data);
+  }
   const elsewhere = await otherDirectorships(actor, companyId, personIds, asAt, tx);
   const enrich = (p: PersonSnapshot): PersonSnapshot => {
     const person = people.get(p.id);
@@ -313,23 +313,23 @@ export function referencedPeople(units: Unit[], answers: CaseAnswers): string[] 
 
 /**
  * Of these people (not visible to the actor), the ones someone working on the case could
- * legitimately choose: visible to a user who created, owns or acted on the case and still has
- * access to its company. Every save checks a chosen person against the saver's offered list.
+ * legitimately choose: visible to an active user who created, owns or acted on the case. Every save checks a chosen person against the saver's offered list.
  */
 async function reachableThroughCase(rc: ResolutionCase, ids: string[], tx: Transaction) {
   if (!ids.length) return [];
   const actorIds = [...new Set([rc.createdBy, rc.ownerId, ...rc.history.map((h) => h.actorId)])];
   const participants = (
     await tx
-      .select({ id: s.user.id, companyIds: s.user.companyIds, active: s.user.active })
+      .select({ id: s.user.id, active: s.user.active })
       .from(s.user)
       .where(inArray(s.user.id, actorIds))
-  ).filter((u) => u.active && (u.companyIds ?? []).includes(rc.companyId));
+  ).filter((u) => u.active);
   const found = new Set<string>();
+  const companyIds = await listCompanyIds(tx);
   for (const user of participants) {
     const left = ids.filter((id) => !found.has(id));
     if (!left.length) break;
-    const as: Actor = { ...systemActor, id: user.id, companyIds: user.companyIds ?? [] };
+    const as: Actor = { ...systemActor, id: user.id, companyIds };
     for (const id of await visiblePersonIds(as, { ids: left, kind: 'individual' }, tx))
       found.add(id);
   }

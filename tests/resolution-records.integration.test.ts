@@ -24,6 +24,7 @@ import {
   type Actor,
   type Company,
   type OfficerEvent,
+  levelOf,
 } from '../src/domain/model';
 import type { ResolutionCase } from '../src/domain/resolution/model';
 
@@ -125,8 +126,7 @@ beforeAll(async () => {
       emailVerified: true,
       createdAt: new Date(),
       updatedAt: new Date(),
-      capabilities: actor.capabilities,
-      companyIds: actor.companyIds,
+      access: levelOf(actor.capabilities),
       preferences: actor.preferences,
       active: true,
     });
@@ -527,7 +527,8 @@ describe('audit', () => {
       label: 'Board meeting venue',
       valueType: 'text',
     });
-    expect((await queryAudit(limited, { entityId: fieldId })).total).toBe(0);
+    // Template and record-field history is open to everyone.
+    expect((await queryAudit(limited, { entityId: fieldId })).total).toBe(1);
     expect((await queryAudit(admin, { entityId: fieldId })).total).toBe(1);
     const limitedPage = await queryAudit(limited, { entityType: 'company_relationship' });
     expect(limitedPage.entries.every((e) => e.companyId === A)).toBe(true);
@@ -585,8 +586,8 @@ describe('firm-level audit rows', () => {
     expect(JSON.stringify((await queryAudit(admin, { entityId: person.id })).entries)).toContain(
       `private-${tag}@example.invalid`,
     );
-    // Record field definitions (A21) are for template administrators, not user administrators.
-    expect((await queryAudit(userAdmin, { entityId: fieldId })).total).toBe(0);
+    // Record field definitions (A21) have an open history, like every template.
+    expect((await queryAudit(userAdmin, { entityId: fieldId })).total).toBe(1);
     expect((await queryAudit(templateAdmin, { entityId: fieldId })).total).toBe(1);
   });
 });

@@ -296,9 +296,26 @@ dialog.import-apply {
   border-radius: 8px;
   box-shadow: var(--shadow);
   color: var(--ink);
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--t-exit) var(--ease-out),
+    transform var(--t-exit) var(--ease-out),
+    display var(--t-exit) allow-discrete,
+    overlay var(--t-exit) allow-discrete;
 }
-dialog.import-apply::backdrop {
-  background: var(--overlay-backdrop);
+dialog.import-apply[open] {
+  transition-duration: var(--t-panel);
+}
+dialog.import-apply:not([open]) {
+  opacity: 0;
+  transform: scale(0.98);
+}
+@starting-style {
+  dialog.import-apply[open] {
+    opacity: 0;
+    transform: scale(0.98);
+  }
 }
 .import-apply-body {
   padding: 24px 24px 0;

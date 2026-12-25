@@ -8,7 +8,7 @@ export async function GET(request: Request) {
     const actor = await requireActor(request);
     const [companies, users, support] = await Promise.all([
       listCompanies(actor),
-      listUsers(actor),
+      listUsers(),
       getWorkspaceSupport(actor),
     ]);
     return { actor, companies, users, ...support };

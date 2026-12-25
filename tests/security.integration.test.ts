@@ -50,8 +50,7 @@ describe('scope regression security against SQLite', () => {
       emailVerified: true,
       createdAt: now,
       updatedAt: now,
-      capabilities: actor.capabilities,
-      companyIds: actor.companyIds,
+      access: 'member',
       preferences: actor.preferences,
       active: true,
     });
@@ -68,37 +67,27 @@ describe('scope regression security against SQLite', () => {
     await writerDb.delete(tables.user).where(eq(tables.user.id, actor.id));
     closeDatabase();
   });
-  it('does not replay an out-of-scope company record when a creation request id is reused', async () => {
+  it('does not replay a creation request for a different company', async () => {
     const requestId = randomUUID();
     const first = await createCase(actor, input(companyIds[0], requestId));
     const replay = await createCase(actor, input(companyIds[0], requestId));
     expect(replay.id).toBe(first.id);
-    // Simulate the authoritative scope update, then establish the fresh actor used on every request.
-    await writerDb
-      .update(tables.user)
-      .set({ companyIds: [companyIds[1]], updatedAt: new Date() })
-      .where(eq(tables.user.id, actor.id));
-    const restricted = await getActorById(actor.id);
-    expect(restricted?.companyIds).toEqual([companyIds[1]]);
-    const second = await createCase(restricted!, input(companyIds[1], requestId));
+    // An actor kept to one company (the scoping code still honours companyIds) cannot reuse the id.
+    const restricted = { ...actor, companyIds: [companyIds[1]] };
+    const second = await createCase(restricted, input(companyIds[1], requestId));
     expect(second.id).not.toBe(first.id);
     expect(second.companyId).toBe(companyIds[1]);
-    await expect(createCase(restricted!, input(companyIds[0], requestId))).rejects.toMatchObject({
+    await expect(createCase(restricted, input(companyIds[0], requestId))).rejects.toMatchObject({
       status: 404,
     });
-    await expect(getCaseDetail(restricted!, first.id)).rejects.toMatchObject({ status: 404 });
+    await expect(getCaseDetail(restricted, first.id)).rejects.toMatchObject({ status: 404 });
   });
-  it('exposes only minimal company picker identities to an administrator without company scope', async () => {
-    const admin = {
-      ...actor,
-      capabilities: ['manage_users'] as Actor['capabilities'],
-      companyIds: [],
-    };
-    const result = await readUsers(admin);
-    for (const record of result.companies)
-      expect(Object.keys(record).sort()).toEqual(['id', 'name']);
-    const selected = result.companies.find((item) => item.id === companyIds[0]);
-    expect(selected).toEqual({ id: companyIds[0], name: companyFixtures[0].name });
-    expect(JSON.stringify(result.companies)).not.toContain(companyFixtures[0].address);
+  it('gives every signed-in person every company, worked out on each request', async () => {
+    const loaded = await getActorById(actor.id);
+    expect(loaded?.companyIds).toEqual(expect.arrayContaining(companyIds));
+    expect(loaded?.capabilities).not.toContain('manage_users');
+  });
+  it('keeps the user list to admins', async () => {
+    await expect(readUsers(actor)).rejects.toMatchObject({ status: 403 });
   });
 });

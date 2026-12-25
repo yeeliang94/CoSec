@@ -8,7 +8,7 @@ import { hashPassword, verifyPassword } from 'better-auth/crypto';
 import { and, eq, inArray } from 'drizzle-orm';
 import { closeDatabase, db, writerDb } from '../src/server/db';
 import * as s from '../src/server/schema';
-import { defaultPreferences } from '../src/domain/model';
+import { defaultPreferences, levelOf } from '../src/domain/model';
 import {
   accountsMarkdown,
   localAccountFiles,
@@ -61,8 +61,7 @@ beforeAll(async () => {
       emailVerified: true,
       createdAt: now,
       updatedAt: now,
-      capabilities: [],
-      companyIds: [],
+      access: levelOf([]),
       preferences: defaultPreferences,
       active: true,
     });

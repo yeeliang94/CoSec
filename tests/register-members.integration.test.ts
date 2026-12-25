@@ -8,7 +8,7 @@ import { carryRegisterMembers, memberTerms } from '../src/server/records/registe
 import { lockCompany } from '../src/server/records/scope';
 import { loadResolutionContext } from '../src/server/records/context';
 import { createCase } from '../src/server/records/cases';
-import { defaultPreferences, ROLE_CAPABILITIES, type Actor } from '../src/domain/model';
+import { defaultPreferences, ACCESS_CAPABILITIES, type Actor, levelOf } from '../src/domain/model';
 
 const ann = { id: randomUUID(), name: 'Ann Holder (fictional)' };
 const ben = { id: randomUUID(), name: 'Ben Buyer (fictional)' };
@@ -49,7 +49,7 @@ describe('carrying the retired share register into members', () => {
     id: randomUUID(),
     name: 'Register carry (test)',
     email: `carry-${companyId}@example.invalid`,
-    capabilities: ROLE_CAPABILITIES.user,
+    capabilities: ACCESS_CAPABILITIES.member,
     companyIds: [companyId],
     preferences: defaultPreferences,
   };
@@ -63,8 +63,7 @@ describe('carrying the retired share register into members', () => {
       emailVerified: true,
       createdAt: new Date(),
       updatedAt: new Date(),
-      capabilities: actor.capabilities,
-      companyIds: actor.companyIds,
+      access: levelOf(actor.capabilities),
       preferences: actor.preferences,
       active: true,
     });

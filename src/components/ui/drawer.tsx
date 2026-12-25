@@ -36,6 +36,8 @@ export function Drawer({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const opener = useRef<Element | null>(null);
+  const closing = useRef(false);
+  const closeTimer = useRef<number | null>(null);
   const titleId = `drawer-title-${useId()}`;
   const fallback = useRef(returnFocus);
   fallback.current = returnFocus;
@@ -47,15 +49,43 @@ export function Drawer({
       firstField(dialog.querySelector('.drawer-body'))?.focus();
     }
     return () => {
+      if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
       // Close first: while the modal is open the rest of the page is inert and cannot take focus.
       if (dialog?.open) dialog.close();
       focusBack(opener.current, fallback.current?.());
     };
   }, []);
   const dirty = () => Boolean(ref.current?.querySelector('[data-dirty="true"]'));
+  const dismiss = () => {
+    if (closing.current) return;
+    closing.current = true;
+    const dialog = ref.current;
+    if (!dialog || !dialog.open) {
+      onClose();
+      return;
+    }
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      if (closeTimer.current !== null) {
+        window.clearTimeout(closeTimer.current);
+        closeTimer.current = null;
+      }
+      dialog.removeEventListener('transitionend', onEnd);
+      onClose();
+    };
+    const onEnd = (event: TransitionEvent) => {
+      if (event.target === dialog && event.propertyName === 'opacity') finish();
+    };
+    dialog.addEventListener('transitionend', onEnd);
+    dialog.close();
+    // Fallback ensures unmount even when transitions are disabled or in jsdom tests.
+    closeTimer.current = window.setTimeout(finish, 120);
+  };
   const close = async () => {
     if (dirty() && !(await canLeaveEditing())) return;
-    onClose();
+    dismiss();
   };
   return (
     <dialog
@@ -68,7 +98,7 @@ export function Drawer({
       }}
       onClick={(event) => {
         // The backdrop is the dialog itself: a click outside closes only when nothing is unsaved.
-        if (event.target === ref.current && !dirty()) onClose();
+        if (event.target === ref.current && !dirty()) dismiss();
       }}
     >
       <div className="drawer-header">

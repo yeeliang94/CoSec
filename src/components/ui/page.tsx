@@ -22,6 +22,7 @@ export function PageHeader({
   back,
   meta,
   actions,
+  status,
   titleId,
 }: {
   title: ReactNode;
@@ -30,6 +31,8 @@ export function PageHeader({
   meta?: ReactNode;
   /** Links, or at most one primary button, at the right end of the title line. */
   actions?: ReactNode;
+  /** An action's result (a StatusLine), on the title line just before the actions. */
+  status?: ReactNode;
   titleId?: string;
 }) {
   return (
@@ -37,7 +40,12 @@ export function PageHeader({
       {back ? <BackLink href={back.href}>{back.label}</BackLink> : null}
       <div className="pagehead-row">
         <h1 id={titleId}>{title}</h1>
-        {actions ? <div className="pagehead-actions">{actions}</div> : null}
+        {actions || status ? (
+          <div className="pagehead-actions">
+            {status}
+            {actions}
+          </div>
+        ) : null}
       </div>
       {meta ? <p className="regno">{meta}</p> : null}
     </header>
@@ -51,11 +59,17 @@ export function PageHeader({
 export function SectionHead({
   title,
   action,
+  status,
   id,
   level = 2,
 }: {
   title: ReactNode;
   action?: ReactNode;
+  /**
+   * An action's result (a StatusLine), at the right end of the heading line just before the link,
+   * so nothing under the heading moves when it appears or fades.
+   */
+  status?: ReactNode;
   id?: string;
   level?: 2 | 3;
 }) {
@@ -63,7 +77,16 @@ export function SectionHead({
   return (
     <div className="sechead">
       <Heading id={id}>{title}</Heading>
-      {action}
+      {/* Kept whenever the screen shows results here, even with none showing, so the link is not
+          rebuilt (losing keyboard focus) as a result appears or fades. */}
+      {status !== undefined ? (
+        <div className="sechead-end">
+          {status}
+          {action}
+        </div>
+      ) : (
+        action
+      )}
     </div>
   );
 }

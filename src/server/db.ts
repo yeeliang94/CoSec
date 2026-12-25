@@ -20,11 +20,17 @@ function open(readonly: boolean) {
   if (!readonly) connection.pragma('journal_mode = WAL');
   connection.pragma('foreign_keys = ON');
   connection.pragma('synchronous = NORMAL');
+  // Keep hot pages and temporary sort/group B-trees in memory so low-spec cloud disk I/O stays low.
+  // Avoid mmap_size because the SQLite file may sit on networked storage (e.g. Azure Files).
+  connection.pragma('cache_size = -16000');
+  connection.pragma('temp_store = MEMORY');
   return connection;
 }
+const MAX_SNAPSHOT_POOL = 4;
 type Connections = {
   writer: Database.Database;
   reader: Database.Database;
+  snapshotPool: Database.Database[];
   queued: AsyncLocalStorage<true>;
   tail: Promise<unknown>;
 };
@@ -36,12 +42,18 @@ function connect(): Connections {
   return {
     writer,
     reader: open(true),
+    snapshotPool: [],
     queued: new AsyncLocalStorage<true>(),
     tail: Promise.resolve(),
   };
 }
 export const connections = globalDb.cosecSqlite ?? connect();
 if (process.env.NODE_ENV !== 'production') globalDb.cosecSqlite = connections;
+
+/** Monotonic SQLite data version on the read connection; changes whenever any connection commits. */
+export function dbDataVersion(): number {
+  return connections.reader.pragma('data_version', { simple: true }) as number;
+}
 
 /** Read-only. Writes must go through `transaction`; a write here fails immediately. */
 export const db = drizzle(connections.reader, { schema });
@@ -111,19 +123,26 @@ export function atomically<T>(fn: (tx: Transaction) => Promise<T>): Promise<T> {
 }
 
 /**
- * Reads one consistent WAL snapshot without reserving the write lock. Each call owns its
- * read-only connection, so overlapping async callbacks cannot join or end each other's snapshot.
+ * Reads one consistent WAL snapshot without reserving the write lock. Borrows a dedicated
+ * read-only connection from a small pool so overlapping async callbacks never share a snapshot
+ * and repeated calls avoid reopening the database file on every request.
  */
 export async function readSnapshot<T>(fn: (tx: Transaction) => Promise<T> | T): Promise<T> {
-  const reader = open(true);
+  const reader = connections.snapshotPool.pop() ?? open(true);
   try {
     reader.exec('BEGIN');
     const result = await fn(drizzle(reader, { schema }));
     reader.exec('COMMIT');
     return result;
+  } catch (error) {
+    if (reader.inTransaction) reader.exec('ROLLBACK');
+    throw error;
   } finally {
-    // Closing also rolls back a snapshot whose callback failed.
-    reader.close();
+    if (connections.snapshotPool.length < MAX_SNAPSHOT_POOL && !reader.inTransaction) {
+      connections.snapshotPool.push(reader);
+    } else {
+      reader.close();
+    }
   }
 }
 
@@ -133,6 +152,7 @@ export function exclusive<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 export function closeDatabase() {
+  for (const pooled of connections.snapshotPool.splice(0)) pooled.close();
   connections.reader.close();
   connections.writer.close();
   delete globalDb.cosecSqlite;

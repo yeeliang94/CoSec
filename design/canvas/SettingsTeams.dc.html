@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings, Teams – CoSec Workspace</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#284b5c;text-decoration:underline;text-decoration-color:#8a949c;text-underline-offset:3px}a:hover{color:#1e3b4b;text-decoration-color:#1e3b4b}
+h1{margin:0;font-size:20px;font-weight:600;line-height:1.3}
+h2{margin:0;font-size:16px;font-weight:600;line-height:1.3}
+.tabs{display:flex;gap:24px;border-bottom:1px solid #e0e3e6;margin-bottom:24px}
+.tabs a{color:#606972;text-decoration:none;padding:8px 0;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs a.on{color:#252b32;font-weight:600;border-bottom-color:#284b5c}
+.sechead{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:24px;margin-bottom:16px}
+.sec+.sec{margin-top:32px}
+.filter{display:flex;align-items:center;gap:8px;height:44px;border-bottom:1px solid #e0e3e6;color:#606972}
+.facts{display:grid;grid-template-columns:50% 25% 25%;gap:16px 0}
+.facts>div{padding:0 16px}.facts>div:nth-child(3n+1){padding-left:0}.facts>div:nth-child(3n){padding-right:0}
+.lbl{font-size:12px;color:#606972}
+table{width:100%;table-layout:fixed;border-collapse:collapse}
+th,td{box-sizing:border-box}
+th{height:36px;padding:8px 16px;font-size:12px;font-weight:400;color:#606972;text-align:left;vertical-align:bottom;border-bottom:1px solid #e0e3e6}
+td{height:44px;padding:0 16px;border-bottom:1px solid #e0e3e6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+th:first-child,td:first-child{padding-left:0;width:50%}th:last-child,td:last-child{padding-right:0}
+td.name a{color:#252b32;text-decoration:none;font-weight:600}
+.num{font-variant-numeric:tabular-nums}
+.form{display:flex;flex-direction:column;gap:16px}
+.field{display:flex;flex-direction:column;gap:4px}
+.inp{min-height:36px;box-sizing:border-box;padding:0 16px;border:1px solid #8a949c;border-radius:4px;display:flex;align-items:center;justify-content:space-between}
+.row{display:flex;align-items:center;gap:8px;min-height:44px;border-bottom:1px solid #e0e3e6}
+.row:first-of-type{border-top:1px solid #e0e3e6}
+.info{display:inline-flex;color:#606972}
+fieldset{border:0;margin:0;padding:0}legend{padding:0;margin-bottom:4px}
+</style>
+</helmet>
+<div style="display: flex; min-height: 900px; background: #ffffff; color: #252b32; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.45">
+<dc-import name="Sidebar" current="settings" hint-size="208px,900px"></dc-import>
+<main style="flex: 1 1 0; min-width: 0; padding: 24px 32px 32px; box-sizing: border-box">
+<header style="display: flex; align-items: center; justify-content: space-between; min-height: 36px; margin-bottom: 16px"><h1>Settings</h1><a href="AuditLog.dc.html">Audit log</a></header>
+<nav class="tabs" aria-label="Settings sections"><a href="Settings.dc.html">Preferences</a><a href="SettingsUsers.dc.html">Users</a><a href="SettingsTeams.dc.html" class="on" aria-current="page">Teams</a><a href="SettingsFirm.dc.html">Firm</a><a href="SettingsBulkImport.dc.html">Bulk import</a></nav>
+<section class="sec"><div class="sechead"><h2>Teams</h2><a href="SettingsTeamForm.dc.html">New team</a></div>
+<table><thead><tr><th>Team</th><th>Lead</th><th style="text-align: right">People</th></tr></thead><tbody>
+<tr><td class="name"><a href="SettingsUsers.dc.html">Management</a></td><td>Daniel Tan</td><td class="num" style="text-align: right">2</td></tr>
+<tr><td class="name"><a href="SettingsUsers.dc.html">Corporate team</a></td><td>Priya Nair</td><td class="num" style="text-align: right">5</td></tr>
+<tr><td class="name"><a href="SettingsUsers.dc.html">Compliance team</a></td><td>Nadia Yusof</td><td class="num" style="text-align: right">6</td></tr>
+</tbody></table></section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

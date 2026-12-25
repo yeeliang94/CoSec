@@ -7,7 +7,7 @@ import * as s from '../src/server/schema';
 import { changePerson, getPerson, listPeople } from '../src/server/records/people';
 import { queryAudit } from '../src/server/records/audit';
 import { particularsAt } from '../src/domain/resolution/particulars';
-import { defaultPreferences, type Actor } from '../src/domain/model';
+import { defaultPreferences, type Actor, levelOf } from '../src/domain/model';
 
 const tag = randomBytes(4).toString('hex');
 const manager: Actor = {
@@ -35,8 +35,7 @@ beforeAll(async () => {
     emailVerified: true,
     createdAt: new Date(),
     updatedAt: new Date(),
-    capabilities: manager.capabilities,
-    companyIds: manager.companyIds,
+    access: levelOf(manager.capabilities),
     preferences: manager.preferences,
     active: true,
   });

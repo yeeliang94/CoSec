@@ -19,11 +19,37 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Staff names are short and emails long: the email column takes the room a name does not need,
-   so a full address shows at 1280px (QA4 F7). Role, Companies and Status share the rest. */
-.settings-users th:first-child {
-  width: 28%;
+/* A first or new password with its Copy link on the same line. */
+.settings-password {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.settings-password > input {
+  flex: 1 1 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The account actions under a drawer's form: secondary buttons on one line. */
+.settings-account {
+  margin-top: var(--space-section);
+}
+
+/* Teams: the people count is a figure, right-aligned. */
+.settings-teams th:last-child {
+  width: 15%;
+}
+
+/* Users: titles run long, so Title gets the most room after Name; figures stay narrow. */
+.settings-users th:nth-child(1) {
+  width: 24%;
 }
 .settings-users th:nth-child(2) {
-  width: 40%;
+  width: 30%;
+}
+.settings-users th:nth-child(3) {
+  width: 16%;
+}
+.settings-users th:nth-child(4) {
+  width: 14%;
 }

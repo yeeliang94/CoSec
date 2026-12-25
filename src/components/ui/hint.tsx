@@ -28,6 +28,7 @@ export function Hint({
   disabled = false,
   align = 'start',
   onActivate,
+  shouldOpen,
 }: {
   text: ReactNode;
   children?: ReactNode;
@@ -46,12 +47,16 @@ export function Hint({
    * Save, go to the first problem.
    */
   onActivate?: () => void;
+  /** Optional lazy check run on hover/focus; returning false suppresses the popover. */
+  shouldOpen?: () => boolean;
 }) {
   const reactId = useId();
   const hintId = `hint-${reactId}`;
   const anchor = anchorName('hint', reactId);
   const host = useRef<HTMLElement>(null);
   const pop = useRef<HTMLSpanElement>(null);
+  const shouldOpenRef = useRef(shouldOpen);
+  shouldOpenRef.current = shouldOpen;
   const icon = !children;
 
   // Wrapped content a keyboard cannot reach on its own (a disabled button, plain text) puts the
@@ -64,12 +69,15 @@ export function Hint({
     );
     if (!disabled && (focusable || !reachable)) element.tabIndex = 0;
     else element.removeAttribute('tabindex');
-  });
+  }, [disabled, focusable, icon]);
 
   useEffect(() => {
     const trigger = host.current;
     if (!trigger || disabled || (icon && nativeInterest())) return;
-    const open = () => showPopover(pop.current);
+    const open = () => {
+      if (shouldOpenRef.current && !shouldOpenRef.current()) return;
+      showPopover(pop.current);
+    };
     const close = () => hidePopover(pop.current);
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && pop.current?.matches(':popover-open')) {
@@ -149,6 +157,23 @@ export function Hint({
   );
 }
 
+// One shared ResizeObserver for all CutText cells on the page, instead of 150-200 observers per table.
+const cutListeners = new WeakMap<Element, () => void>();
+let sharedCutObserver: ResizeObserver | null = null;
+function observeCut(element: Element, onResize: () => void) {
+  if (!sharedCutObserver && typeof ResizeObserver !== 'undefined') {
+    sharedCutObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) cutListeners.get(entry.target)?.();
+    });
+  }
+  cutListeners.set(element, onResize);
+  sharedCutObserver?.observe(element);
+  return () => {
+    cutListeners.delete(element);
+    sharedCutObserver?.unobserve(element);
+  };
+}
+
 /**
  * Words in a table cell or key fact that may be cut short with an ellipsis. When they are cut,
  * the full text shows in a hint on hover and keyboard focus. Never use it for numbers, dates,
@@ -158,14 +183,16 @@ export function CutText({ text, className }: { text: string; className?: string 
   const ref = useRef<HTMLSpanElement>(null);
   const [cut, setCut] = useState(false);
   const figure = isFigure(text);
-  useLayoutEffect(() => {
+  useEffect(() => {
     const element = ref.current;
     if (!element || figure) return;
     const measure = () => setCut(element.scrollWidth > element.clientWidth + 1);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
+    const frame = window.requestAnimationFrame(measure);
+    const stop = observeCut(element, measure);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      stop();
+    };
   }, [text, figure]);
   // A date, number, amount or registration number is never cut: its column is made wide enough.
   if (figure) return <span className={className}>{text}</span>;

@@ -7,7 +7,7 @@ import { createCompany } from '../src/server/repository';
 import { changeProfile, readProfile } from '../src/server/records/profile';
 import { companyHistory } from '../src/server/records/company-history';
 import { companyLog, queryAudit } from '../src/server/records/audit';
-import { defaultPreferences, ROLE_CAPABILITIES, type Actor } from '../src/domain/model';
+import { defaultPreferences, ACCESS_CAPABILITIES, type Actor, levelOf } from '../src/domain/model';
 
 const tag = randomBytes(4).toString('hex');
 const companyId = randomUUID();
@@ -15,7 +15,7 @@ const actor = (name: string): Actor => ({
   id: randomUUID(),
   name: `${name} (test)`,
   email: `ch-${name.toLowerCase()}-${tag}@example.invalid`,
-  capabilities: ROLE_CAPABILITIES.user,
+  capabilities: ACCESS_CAPABILITIES.member,
   companyIds: [],
   preferences: defaultPreferences,
 });
@@ -31,8 +31,7 @@ beforeAll(async () => {
       emailVerified: true,
       createdAt: new Date(),
       updatedAt: new Date(),
-      capabilities: a.capabilities,
-      companyIds: [],
+      access: levelOf(a.capabilities),
       preferences: a.preferences,
       active: true,
     });

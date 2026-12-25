@@ -24,10 +24,12 @@ import {
   uniqueIndex,
   index,
   foreignKey,
+  primaryKey,
+  type AnySQLiteColumn,
 } from 'drizzle-orm/sqlite-core';
 import { defaultPreferences } from '../domain/model';
 import type {
-  Capability,
+  AccessLevel,
   Preferences,
   Company,
   Document,
@@ -46,22 +48,48 @@ export const user = sqliteTable(
     image: text('image'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
-    capabilities: text('capabilities', { mode: 'json' })
-      .$type<Capability[]>()
-      .notNull()
-      .$defaultFn(() => []),
-    companyIds: text('company_ids', { mode: 'json' })
-      .$type<string[]>()
-      .notNull()
-      .$defaultFn(() => []),
+    access: text('access').$type<AccessLevel>().notNull().default('member'),
+    /** Job title, such as "Senior manager". */
+    title: text('title'),
+    /** The person this one reports to; cleared if that account is ever removed. */
+    reportsTo: text('reports_to').references((): AnySQLiteColumn => user.id, {
+      onDelete: 'set null',
+    }),
     preferences: text('preferences', { mode: 'json' })
       .$type<Preferences>()
       .notNull()
       .$defaultFn(() => defaultPreferences),
     active: integer('active', { mode: 'boolean' }).notNull().default(true),
+    /** When the person last signed in or used the app; kept after their sessions end. */
+    lastSeenAt: integer('last_seen_at', { mode: 'timestamp_ms' }),
   },
   // MySQL's default collation ignored case; keep one account per address regardless of case.
   (t) => [uniqueIndex('user_email_unique').on(sql`lower(${t.email})`)],
+);
+/** The firm's teams. A person may belong to several; a team may name its lead, who is a member. */
+export const teams = sqliteTable(
+  'teams',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    leadId: text('lead_id').references((): AnySQLiteColumn => user.id, { onDelete: 'set null' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [uniqueIndex('teams_name_unique').on(sql`lower(${t.name})`)],
+);
+/** Who belongs to which team; one row per person and team. */
+export const teamMembers = sqliteTable(
+  'team_members',
+  {
+    teamId: text('team_id')
+      .notNull()
+      .references(() => teams.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.teamId, t.userId] }), index('team_members_user').on(t.userId)],
 );
 export const session = sqliteTable('session', {
   id: text('id').primaryKey(),
@@ -169,6 +197,7 @@ export const auditEvents = sqliteTable(
     index('audit_events_company_time').on(t.companyId, t.createdAt),
     index('audit_events_time').on(t.createdAt),
     index('audit_events_entity').on(t.entityType, t.subjectId),
+    index('audit_events_actor_time').on(t.actorId, t.createdAt),
   ],
 );
 export const requests = sqliteTable(

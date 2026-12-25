@@ -1,57 +1,24 @@
 'use client';
-import { Fragment, Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import type { AuditEntryView } from '@/domain/resolution/records';
+import { formatDate, PageLoading, useWorkspace } from '@/components/workspace';
 import {
-  auditEntryLabel,
-  formatDate,
-  PageLoading,
-  sentenceCase,
-  useWorkspace,
-} from '@/components/workspace';
-import {
-  CutText,
   DayGroups,
-  Disclosure,
   Drawer,
   Dropdown,
   Empty,
-  Facts,
   Field,
   ListFilter,
   Message,
   PageHeader,
   Pair,
   StatusLine,
-  timeOfDay,
-  type Fact,
-  Icon,
 } from '@/components/ui';
 import { canLeaveEditing } from '@/components/edit-guard';
 import { download, errorText, getJson } from '@/components/resolution/api';
 import { replaceParams } from '@/components/returns/address';
-import { describeChanges, summaryRows } from './audit-detail';
-
-const ENTITY_TYPES = [
-  ['person', 'Person'],
-  ['company_relationship', 'Company relationship'],
-  ['company_profile', 'Company profile'],
-  ['record_field', 'Custom field definition'],
-  ['resolution_case', 'Resolution'],
-  ['clause_template', 'Wording'],
-  ['clause_version', 'Wording version'],
-  ['assembly', 'Layout'],
-  ['assembly_version', 'Layout version'],
-  ['output_type', 'Document type'],
-  ['document_generation', 'Generated document'],
-  ['audit', 'Audit export'],
-  ['user', 'User'],
-] as const;
-
-function entityLabel(type: string | null | undefined) {
-  if (!type) return '';
-  return ENTITY_TYPES.find(([value]) => value === type)?.[1] || sentenceCase(type);
-}
+import { AuditTable, ENTITY_TYPES, entityLabel } from '@/components/audit/entries';
 
 /** Server-side filters, all chosen in the one Filters drawer (QA3 P6); search is on the list line. */
 type Filters = {
@@ -280,59 +247,7 @@ function AuditLog() {
           <DayGroups
             items={shown}
             when={(entry) => entry.at}
-            render={(items) => (
-              <table className="t audit-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Action</th>
-                    <th scope="col">Company</th>
-                    <th scope="col">By</th>
-                    <th scope="col">Time</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((entry) => {
-                    const expanded = open.includes(entry.id);
-                    const label = auditEntryLabel(entry);
-                    return (
-                      <Fragment key={entry.id}>
-                        <tr
-                          className="audit-row"
-                          data-open={expanded ? 'true' : undefined}
-                          onClick={() => toggle(entry.id)}
-                        >
-                          <td>
-                            <button
-                              type="button"
-                              className="audit-open"
-                              aria-expanded={expanded}
-                              aria-controls={expanded ? `audit-${entry.id}` : undefined}
-                            >
-                              <span className="cut">{label}</span>
-                              <Icon kind="chevron" />
-                            </button>
-                          </td>
-                          <td>{entry.companyName ? <CutText text={entry.companyName} /> : null}</td>
-                          <td>
-                            <CutText text={entry.actorName} />
-                          </td>
-                          <td className="tabular">
-                            <time dateTime={entry.at}>{timeOfDay(entry.at)}</time>
-                          </td>
-                        </tr>
-                        {expanded ? (
-                          <tr className="audit-detail-row">
-                            <td colSpan={4} id={`audit-${entry.id}`}>
-                              <AuditDetail entry={entry} />
-                            </td>
-                          </tr>
-                        ) : null}
-                      </Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
+            render={(items) => <AuditTable items={items} open={open} onToggle={toggle} />}
           />
         ) : !loaded && !error ? (
           <PageLoading text="Loading audit entries…" />
@@ -375,7 +290,7 @@ function AuditLog() {
       {filtering ? (
         <AuditFilters
           value={applied}
-          users={users}
+          users={data.actor.capabilities.includes('manage_users') ? users : []}
           companies={companies}
           onClose={() => setFiltering(false)}
           onApply={(next) => {
@@ -385,63 +300,6 @@ function AuditLog() {
         />
       ) : null}
     </>
-  );
-}
-
-/** An opened entry: key facts, the changes in words, then the technical details. */
-function AuditDetail({ entry }: { entry: AuditEntryView }) {
-  const { rows, technical } = describeChanges(entry.changes);
-  const facts: Fact[] = [
-    ...(entry.reason ? [{ label: 'Reason', value: entry.reason, wrap: true }] : []),
-    ...(entry.entityType ? [{ label: 'Record', value: entityLabel(entry.entityType) }] : []),
-    { label: 'Date and time', value: formatDate(entry.at) },
-  ];
-  const tech: Fact[] = [
-    { label: 'Event', value: entry.action },
-    { label: 'Record ID', value: entry.entityId },
-    ...(entry.requestId ? [{ label: 'Request', value: entry.requestId }] : []),
-    ...technical,
-    ...summaryRows(entry.summary),
-  ];
-  return (
-    <div className="audit-detail">
-      <Facts items={facts} />
-      {rows.length ? (
-        <table className="t audit-changes">
-          <caption className="sr-only">Changes</caption>
-          <colgroup>
-            <col style={{ width: '50%' }} />
-            <col style={{ width: '25%' }} />
-            <col style={{ width: '25%' }} />
-          </colgroup>
-          <thead>
-            <tr>
-              <th scope="col">Field</th>
-              <th scope="col">Before</th>
-              <th scope="col">After</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row, index) => (
-              <tr key={index}>
-                <td>
-                  <CutText text={row.field} />
-                </td>
-                <td>
-                  <CutText text={row.before} />
-                </td>
-                <td>
-                  <CutText text={row.after} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : null}
-      <Disclosure summary="Technical details">
-        <Facts items={tech} />
-      </Disclosure>
-    </div>
   );
 }
 
@@ -500,16 +358,19 @@ function AuditFilters({
             ]}
           />
         </Field>
-        <Field label="By">
-          <Dropdown
-            value={form.actorId}
-            onChange={set('actorId')}
-            options={[
-              { value: '', label: 'Anyone' },
-              ...users.map((u) => ({ value: u.id, label: u.name })),
-            ]}
-          />
-        </Field>
+        {/* One person's whole activity is for admins, who get the people to choose from. */}
+        {users.length ? (
+          <Field label="By">
+            <Dropdown
+              value={form.actorId}
+              onChange={set('actorId')}
+              options={[
+                { value: '', label: 'Anyone' },
+                ...users.map((u) => ({ value: u.id, label: u.name })),
+              ]}
+            />
+          </Field>
+        ) : null}
         <Field label="Record type">
           <Dropdown
             value={form.entityType}

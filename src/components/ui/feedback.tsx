@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { canLeaveEditing } from '@/components/edit-guard';
 import { toFixHint } from '@/components/form-validation';
 import { Hint } from './hint';
@@ -68,9 +68,16 @@ export function SaveError({
   conflict?: boolean;
   onReload?: () => void;
 }) {
+  const id = useId();
+  // The error sits at the top of the form; bring it into view, as a long drawer may be scrolled
+  // down to the button that was pressed.
+  useEffect(() => {
+    if (error) document.getElementById(id)?.scrollIntoView({ block: 'nearest' });
+  }, [error, id]);
   if (!error) return null;
   return (
     <Message
+      id={id}
       kind="failure"
       action={
         conflict && onReload ? (

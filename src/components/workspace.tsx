@@ -1,10 +1,11 @@
 'use client';
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { canLeaveEditing, installEditGuards } from './edit-guard';
 import { installSelectEnterGuard } from './select-enter-guard';
 import { signInUrl } from './sign-in-return';
+import { clearLoadCache } from './resolution/use-load';
 import type { Workspace } from '@/domain/model';
 import { CutText, Hint } from './ui/hint';
 import { Icon } from './ui/icon';
@@ -25,6 +26,15 @@ const WorkspaceContext = createContext<Context>({
 export function useWorkspace() {
   return useContext(WorkspaceContext);
 }
+/** A refused request; `field` names the form field the server says the problem is about. */
+export class RequestError extends Error {
+  constructor(
+    message: string,
+    public field?: string,
+  ) {
+    super(message);
+  }
+}
 export async function request<T = unknown>(
   url: string,
   body?: unknown,
@@ -43,8 +53,9 @@ export async function request<T = unknown>(
     throw new Error('The server did not respond. Try again.');
   }
   if (!response.ok)
-    throw new Error(
+    throw new RequestError(
       result.error?.message || result.error || result.message || 'The change could not be saved.',
+      typeof result.field === 'string' ? result.field : undefined,
     );
   return result as T;
 }
@@ -70,6 +81,7 @@ const pageTitles: [RegExp, string][] = [
   [/^\/resolutions\//, 'Resolution'],
   [/^\/templates\/?$/, 'Templates'],
   [/^\/templates\//, 'Templates'],
+  [/^\/settings\/users\//, 'User'],
   [/^\/settings(\/|$)/, 'Settings'],
   [/^\/audit(\/|$)/, 'Audit log'],
   [/^\/login(\/|$)/, 'Sign in'],
@@ -149,14 +161,25 @@ export function PageLoading({ text = 'Loading…' }: { text?: string }) {
 /** Working screens keep the document in view, so the rail narrows to icons there. */
 const FOCUS_ROUTES =
   /^\/(resolutions\/(?!companies\/)[^/]+|annual-returns\/[^/]+|templates\/(clauses|assemblies)\/[^/]+|companies\/imports\/[^/]+\/[^/]+)\/?$/;
-export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
-  const [data, setData] = useState<Workspace | null>(null);
-  const [loading, setLoading] = useState(true);
+const WORKSPACE_STALE_MS = 60_000;
+export function WorkspaceProvider({
+  children,
+  initialData = null,
+}: {
+  children: React.ReactNode;
+  initialData?: Workspace | null;
+}) {
+  const [data, setData] = useState<Workspace | null>(initialData);
+  const [loading, setLoading] = useState(!initialData);
   const [error, setError] = useState('');
+  const lastFetched = useRef(initialData ? Date.now() : 0);
+  const lastActorId = useRef<string | null>(initialData?.actor.id ?? null);
+  const inflight = useRef<Promise<void> | null>(null);
+  const queued = useRef<Promise<void> | null>(null);
   const pathname = usePathname();
   const navigationPath = /^\/templates(\/|$)/.test(pathname)
     ? '/resolutions'
-    : /^\/audit(\/|$)/.test(pathname)
+    : /^\/(audit|settings)(\/|$)/.test(pathname)
       ? '/settings'
       : pathname;
   const router = useRouter();
@@ -165,45 +188,83 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   useEffect(installSelectEnterGuard, []);
   const [titleOverride, setTitleOverride] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
-    try {
-      const response = await fetch('/api/workspace', { cache: 'no-store' });
-      if (response.status === 401) {
-        setData(null);
-        router.replace(signInUrl(window.location.pathname + window.location.search));
-        return;
+  const runFetch = useCallback(() => {
+    let run: Promise<void> | null = null;
+    run = (async () => {
+      try {
+        const response = await fetch('/api/workspace', { cache: 'no-store' });
+        if (response.status === 401) {
+          clearLoadCache();
+          lastFetched.current = 0;
+          lastActorId.current = null;
+          setData(null);
+          router.replace(signInUrl(window.location.pathname + window.location.search));
+          return;
+        }
+        const value = (await response.json()) as Workspace & { error?: string };
+        if (!response.ok) throw new Error(value.error || 'Workspace unavailable');
+        if (lastActorId.current && lastActorId.current !== value.actor.id) clearLoadCache();
+        lastActorId.current = value.actor.id;
+        lastFetched.current = Date.now();
+        setData(value);
+        setError('');
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Workspace unavailable');
+      } finally {
+        if (inflight.current === run) inflight.current = null;
+        setLoading(false);
       }
-      const value = await response.json();
-      if (!response.ok) throw new Error(value.error || 'Workspace unavailable');
-      setData(value);
-      setError('');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Workspace unavailable');
-    } finally {
-      setLoading(false);
-    }
+    })();
+    inflight.current = run;
+    return run;
   }, [router]);
+
+  // Background reads (sign-in bootstrap, route navigation) share any already-running fetch.
+  const refreshBackground = useCallback(() => {
+    return inflight.current ?? runFetch();
+  }, [runFetch]);
+
+  // Post-save callers must observe writes committed before `refresh()` was called: if an older
+  // fetch is already in flight, wait for it and run one fresh follow-up fetch afterwards.
+  const refresh = useCallback(() => {
+    if (!inflight.current) return runFetch();
+    if (queued.current) return queued.current;
+    const next = inflight.current.then(() => {
+      queued.current = null;
+      return runFetch();
+    });
+    queued.current = next;
+    return next;
+  }, [runFetch]);
+
   useEffect(() => {
-    if (!login) {
-      void refresh();
-    } else setLoading(false);
-  }, [login, refresh]);
-  // Lists such as Documents read this one snapshot, and work done elsewhere (a Word document
-  // finished in the background, for example) changes it without a reload. Fetch it again on
-  // every move to another page, so each page opens with current lists.
+    if (login) {
+      setLoading(false);
+      return;
+    }
+    if (!lastFetched.current) void refreshBackground();
+  }, [login, refreshBackground]);
+  // Refresh in the background only when returning from login, visiting Documents (where a
+  // background Word render may have landed), or when the snapshot is older than 60 seconds.
   const shownPath = useRef(pathname);
   useEffect(() => {
     const previous = shownPath.current;
     if (pathname === previous) return;
     shownPath.current = pathname;
-    if (!login && previous !== '/login') void refresh();
-  }, [pathname, login, refresh]);
+    if (login) return;
+    const stale = Date.now() - lastFetched.current > WORKSPACE_STALE_MS;
+    if (previous === '/login' || pathname === '/documents' || stale) void refreshBackground();
+  }, [pathname, login, refreshBackground]);
+  const contextValue = useMemo(
+    () => ({ data, loading, error, refresh }),
+    [data, loading, error, refresh],
+  );
   const prefs = data?.actor.preferences;
   const focus = FOCUS_ROUTES.test(pathname);
   const [railOpen, setRailOpen] = useState(false);
   const compact = focus && !railOpen;
   return (
-    <WorkspaceContext.Provider value={{ data, loading, error, refresh }}>
+    <WorkspaceContext.Provider value={contextValue}>
       <TitleOverrideContext.Provider value={setTitleOverride}>
         <title>{composeTitle(titleOverride || pageTitleFor(pathname))}</title>
         <div
@@ -271,6 +332,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
                       onClick={async () => {
                         if (!(await canLeaveEditing())) return;
                         await request('/api/auth/sign-out', {});
+                        clearLoadCache();
+                        lastFetched.current = 0;
                         setData(null);
                         router.push('/login');
                       }}

@@ -4,12 +4,10 @@ import { buildForm, isResolutionDate, signersOf, type CaseInput } from '@/domain
 import type { AnswerValue, Answers, SignerSelection } from '@/domain/resolution/model';
 import {
   ApiError,
-  getJson,
   issueFields,
   newRequestId,
   plainIssue,
   postJson,
-  type ClausesResponse,
   type FormField,
   type FormModel,
   type Issue,
@@ -17,7 +15,6 @@ import {
 } from './api';
 import type { CaseApi } from './case-workspace';
 import { useCaseAutosave } from './use-case-autosave';
-import { useLoad } from './use-load';
 import { currentDate, formatDate } from '@/components/workspace';
 import { Disclosure, Empty, Message, SectionHead, LoadLine } from '@/components/ui';
 import { datesBeforeAppointment, shortDateLabel } from '@/domain/resolution/director-change';
@@ -28,29 +25,17 @@ type Draft = { shared: Answers; clauses: Record<string, Answers>; signers: Signe
 type QuestionStep = 'answers' | 'signers' | 'all';
 
 export function CaseQuestions({ api, step }: { api: CaseApi; step: QuestionStep }) {
-  const id = api.detail.case.id;
-  // On the single Prepare page the wording sits above; reload when its saved selection changes.
-  const selection = api.detail.case.selection;
-  const load = useLoad(
-    () => getJson<ClausesResponse>(`/api/resolution-cases/${id}/clauses`),
-    // The resolution date decides who is a director or member, so a new date reloads the lists.
-    [
-      id,
-      selection?.revision ?? 0,
-      selection?.assemblyVersionId ?? '',
-      api.detail.case.resolutionDate ?? '',
-    ],
-  );
-  if (!load.data)
+  const model = api.ui.clauses;
+  if (!model)
     return (
       <LoadLine
-        loading={load.loading}
-        error={load.error}
-        reload={() => void load.reload()}
+        loading={api.ui.clausesLoading}
+        error={api.ui.clausesError}
+        reload={() => void api.reload()}
         label="questions"
       />
     );
-  if (!load.data.selection || !load.data.form || !load.data.formInput)
+  if (!model.selection || !model.form || !model.formInput)
     return (
       <Empty
         action={
@@ -68,10 +53,9 @@ export function CaseQuestions({ api, step }: { api: CaseApi; step: QuestionStep 
     <QuestionForm
       api={api}
       step={step}
-      initialForm={load.data.form}
-      formInput={load.data.formInput}
-      selectionRevision={load.data.selection.revision}
-      reload={load.reload}
+      initialForm={model.form}
+      formInput={model.formInput}
+      selectionRevision={model.selection.revision}
     />
   );
 }
@@ -169,14 +153,12 @@ function QuestionForm({
   initialForm,
   formInput,
   selectionRevision,
-  reload,
 }: {
   api: CaseApi;
   step: QuestionStep;
   initialForm: FormModel;
   formInput: CaseInput;
   selectionRevision: number;
-  reload: () => Promise<void>;
 }) {
   const item = api.detail.case;
   // A read-only case keeps its stored answers; only an editable one copies the date from step 1.
@@ -263,7 +245,6 @@ function QuestionForm({
     if (edits.current === started) {
       setDirty(false);
     }
-    await reload();
   }
   useCaseAutosave({ api, form: 'answers', pending: dirty, deps: [draft], save });
 

@@ -43,15 +43,42 @@ const addressFrom = (values: Values, group: CompanyAddressGroup): Address =>
 /** mTool's capitals as a sentence: "Management consultancy activities". */
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).toLowerCase();
 
-/** MSIC code with its description, looked up from the server's copy of mTool's list. */
+const msicCache = new Map<string, string | null>();
+const msicPending = new Map<string, Promise<string | null>>();
+
+function fetchMsicDescription(code: string): Promise<string | null> {
+  if (msicCache.has(code)) return Promise.resolve(msicCache.get(code) ?? null);
+  const inflight = msicPending.get(code);
+  if (inflight) return inflight;
+  const p = getJson<{ description: string | null }>('/api/msic?code=' + encodeURIComponent(code))
+    .then((r) => {
+      const text = r.description ? sentence(r.description) : null;
+      msicCache.set(code, text);
+      return text;
+    })
+    .catch(() => null)
+    .finally(() => {
+      msicPending.delete(code);
+    });
+  msicPending.set(code, p);
+  return p;
+}
+
+/** MSIC code with its description, looked up once and cached in memory. */
 export function useMsicDescription(code: string) {
-  const [description, setDescription] = useState<string | null>(null);
+  const [description, setDescription] = useState<string | null>(() =>
+    code && msicCache.has(code) ? (msicCache.get(code) ?? null) : null,
+  );
   useEffect(() => {
     if (!code) return;
+    if (msicCache.has(code)) {
+      setDescription(msicCache.get(code) ?? null);
+      return;
+    }
     let live = true;
-    getJson<{ description: string | null }>('/api/msic?code=' + encodeURIComponent(code))
-      .then((r) => live && setDescription(r.description ? sentence(r.description) : null))
-      .catch(() => live && setDescription(null));
+    void fetchMsicDescription(code).then((text) => {
+      if (live) setDescription(text);
+    });
     return () => {
       live = false;
     };

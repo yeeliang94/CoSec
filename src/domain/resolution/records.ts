@@ -1,5 +1,5 @@
 import { DomainError } from '../access';
-import type { Capability, OfficerEvent } from '../model';
+import type { OfficerEvent } from '../model';
 import type { CustomValues, DatedValue, RecordFieldDefinition } from './model';
 
 export const FIELD_ID = /^[a-z][a-z0-9_]{1,63}$/;
@@ -117,37 +117,6 @@ export function directorIntervals(events: OfficerEvent[]): DirectorInterval[] {
 export const directorRelationshipId = (appointmentEventId: string) =>
   `director-${appointmentEventId}`;
 
-/**
- * Explicit mapping from existing capabilities to the resolution-builder capabilities. Nothing is
- * granted to a user who does not already hold a mapped capability.
- */
-export function mappedResolutionCapabilities(current: Capability[]): Capability[] {
-  const has = (c: Capability) => current.includes(c);
-  const add = new Set<Capability>();
-  if (has('manage_users') && has('manage_catalogue'))
-    for (const c of [
-      'manage_people',
-      'manage_templates',
-      'generate_documents',
-      'view_audit',
-      'export_audit',
-    ] as const)
-      add.add(c);
-  if (has('prepare_job')) add.add('generate_documents');
-  if (has('manage_catalogue')) add.add('manage_templates');
-  if (has('confirm_record')) {
-    add.add('manage_people');
-    add.add('view_audit');
-  }
-  if (has('manage_users')) {
-    add.add('view_audit');
-    add.add('export_audit');
-  }
-  // Identity particulars go to whoever manages people, including users granted it earlier.
-  if (add.has('manage_people') || has('manage_people')) add.add('view_identity');
-  return [...add].filter((c) => !has(c));
-}
-
 export type AuditEntryView = {
   id: string;
   /** UTC ISO timestamp; display in Asia/Kuala_Lumpur. */
@@ -159,6 +128,8 @@ export type AuditEntryView = {
   action: string;
   entityType: string | null;
   entityId: string;
+  /** The name of the user or team the entry is about, for user and team rows. */
+  subjectName?: string;
   reason: string | null;
   requestId: string | null;
   changes: { path: string; before: unknown; after: unknown }[];

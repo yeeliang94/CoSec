@@ -61,72 +61,60 @@ test('real credential login, desktop navigation and preference persistence', asy
   expect(errors).toEqual([]);
   expect(remoteRequests).toEqual([]);
 });
-test('API role, company scope, private download and CSRF boundaries', async () => {
+test('API access level, firm-wide companies, private download and CSRF boundaries', async () => {
   const executive = await loginApi('executive'),
-    limited = await loginApi('limited'),
     admin = await loginApi('admin'),
     lodger = await loginApi('lodger');
+  // Everyone sees every company.
   const full = await (await executive.get('/api/workspace')).json();
-  const partial = await (await limited.get('/api/workspace')).json();
-  expect(partial.companies).toHaveLength(1);
+  const other = await (await lodger.get('/api/workspace')).json();
+  expect(other.companies.length).toBe(full.companies.length);
   expect(full).not.toHaveProperty('jobs');
-  const otherCompany = full.companies.find((c: { id: string }) => c.id !== partial.companies[0].id);
   const created = await executive.post('/api/resolution-cases', {
     data: {
       requestId: crypto.randomUUID(),
-      companyId: otherCompany.id,
+      companyId: full.companies[0].id,
       kind: 'board',
-      title: `E2E scope boundary ${Date.now()}`,
+      title: `E2E access boundary ${Date.now()}`,
     },
   });
   expect(created.ok(), await created.text()).toBe(true);
-  const forbidden = { ...(await created.json()), companyId: otherCompany.id };
-  expect((await limited.get(`/api/companies/${forbidden.companyId}`)).status()).toBe(404);
-  expect((await limited.get(`/api/resolution-cases/${forbidden.id}`)).status()).toBe(404);
+  const resolution = await created.json();
+  expect((await lodger.get(`/api/resolution-cases/${resolution.id}`)).status()).toBe(200);
+  for (const removed of ['/api/jobs', '/api/companies/' + full.companies[0].id + '/registers'])
+    expect((await executive.get(removed)).status()).toBe(404);
+  const document = full.documents[0];
+  expect((await executive.get(`/api/documents/${document.id}`)).status()).toBe(200);
+  // Members do the work; only admins reach users, and only a System admin firm settings.
+  expect((await executive.get('/api/users')).status()).toBe(403);
+  expect(
+    (await lodger.post('/api/teams', { data: { action: 'create', name: 'No' } })).status(),
+  ).toBe(403);
+  expect((await admin.get('/api/users')).status()).toBe(200);
   expect(
     (
-      await limited.post(`/api/resolution-cases/${forbidden.id}`, {
+      await admin.post('/api/settings', {
         data: {
-          action: 'update_details',
-          title: 'secret',
-          expectedRevision: forbidden.revision,
+          action: 'defaults',
+          firmName: 'No',
+          expectedRevision: 0,
           requestId: crypto.randomUUID(),
         },
-      })
-    ).status(),
-  ).toBe(404);
-  for (const removed of ['/api/jobs', '/api/companies/' + forbidden.companyId + '/registers'])
-    expect((await executive.get(removed)).status()).toBe(404);
-  const document = full.documents.find(
-    (d: { companyId: string }) => d.companyId === forbidden.companyId,
-  );
-  expect((await limited.get(`/api/documents/${document.id}`)).status()).toBe(404);
-  expect((await executive.get(`/api/documents/${document.id}`)).status()).toBe(200);
-  const empty = await (await admin.get('/api/workspace')).json();
-  expect(empty.companies).toEqual([]);
-  expect((await executive.get('/api/users')).status()).toBe(403);
-  expect((await admin.get('/api/users')).status()).toBe(200);
-  // Two roles: a User cannot reach Admin-only settings or publish templates.
-  expect((await lodger.get('/api/users')).status()).toBe(403);
-  expect(
-    (
-      await lodger.post('/api/clause-templates', {
-        data: { requestId: crypto.randomUUID(), name: 'No', category: 'Other' },
       })
     ).status(),
   ).toBe(403);
   expect(
     (
-      await executive.post(`/api/resolution-cases/${forbidden.id}`, {
+      await executive.post(`/api/resolution-cases/${resolution.id}`, {
         headers: { Origin: 'https://other.invalid' },
         data: {
           action: 'update_details',
           title: 'no',
-          expectedRevision: forbidden.revision,
+          expectedRevision: resolution.revision,
           requestId: crypto.randomUUID(),
         },
       })
     ).status(),
   ).toBe(403);
-  for (const context of [executive, limited, admin, lodger]) await context.dispose();
+  for (const context of [executive, admin, lodger]) await context.dispose();
 });

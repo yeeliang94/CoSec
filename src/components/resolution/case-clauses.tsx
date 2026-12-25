@@ -33,21 +33,24 @@ import { ActionFeedback, useAction } from './use-action';
 type Entry = { key?: string; clauseId: string; clauseVersionId: string };
 
 export function CaseClauses({ api }: { api: CaseApi }) {
-  const id = api.detail.case.id;
   const kind = api.detail.case.kind;
-  const load = useLoad(async () => {
-    const [model, library] = await Promise.all([
-      getJson<ClausesResponse>(`/api/resolution-cases/${id}/clauses`),
+  const model = api.ui.clauses;
+  const assembliesLoad = useLoad(
+    () =>
       getJson<{ assemblies: AssemblyWithVersions[] }>('/api/resolution-assemblies').catch(() => ({
         assemblies: [] as AssemblyWithVersions[],
       })),
-    ]);
+    [],
+    'resolution-assemblies',
+  );
+  const merged = useMemo(() => {
+    if (!model) return null;
     // Once a selection exists the clauses endpoint lists only assemblies for the current output
     // type. Add published assemblies of other types so the output type can be switched; the
     // server still validates eligibility when the selection is saved.
     const today = currentDate();
     const known = new Set(model.available.assemblies.map((a) => a.assemblyVersionId));
-    const extra = library.assemblies
+    const extra = (assembliesLoad.data?.assemblies ?? [])
       .filter((a) => !a.archived && a.usageContexts.includes(kind))
       .flatMap((a) => {
         const v = inForce(a.versions, today);
@@ -69,13 +72,13 @@ export function CaseClauses({ api }: { api: CaseApi }) {
       ...model,
       available: { ...model.available, assemblies: [...model.available.assemblies, ...extra] },
     };
-  }, [id]);
-  if (!load.data)
+  }, [model, assembliesLoad.data, kind]);
+  if (!merged)
     return (
       <LoadLine
-        loading={load.loading}
-        error={load.error}
-        reload={() => void load.reload()}
+        loading={api.ui.clausesLoading}
+        error={api.ui.clausesError}
+        reload={() => void api.reload()}
         label="wording"
       />
     );
@@ -84,9 +87,8 @@ export function CaseClauses({ api }: { api: CaseApi }) {
     // keyboard focus to <body> and lose the live-region announcement.
     <ClauseSelection
       api={api}
-      model={load.data}
-      outputTypes={[...load.data.outputTypes].sort((a, b) => a.order - b.order)}
-      reload={load.reload}
+      model={merged}
+      outputTypes={[...merged.outputTypes].sort((a, b) => a.order - b.order)}
     />
   );
 }
@@ -95,12 +97,10 @@ function ClauseSelection({
   api,
   model,
   outputTypes,
-  reload,
 }: {
   api: CaseApi;
   model: ClausesResponse;
   outputTypes: OutputType[];
-  reload: () => Promise<void>;
 }) {
   const item = api.detail.case;
   const selection = model.selection;
@@ -160,7 +160,8 @@ function ClauseSelection({
   const library = newestPerClause(model.available.clauses).filter(
     (c) => !savedTypeId || c.outputTypeIds.includes(savedTypeId),
   );
-  const entries = selection?.clauses ?? [];
+  const [optimisticEntries, setOptimisticEntries] = useState<ClauseEntry[] | null>(null);
+  const entries = optimisticEntries ?? selection?.clauses ?? [];
   const info = (entry: ClauseEntry) => {
     const exact = model.available.clauses.find((c) => c.clauseVersionId === entry.clauseVersionId);
     const any = model.available.clauses.find((c) => c.clauseId === entry.clauseId);
@@ -200,7 +201,6 @@ function ClauseSelection({
     );
     if (result) {
       setAnnounce(message);
-      await reload();
     }
     return result;
   }
@@ -211,8 +211,14 @@ function ClauseSelection({
     const [entry] = next.splice(index, 1);
     next.splice(to, 0, entry);
     if (control) focusAfter.current = { key: entry.key, control };
-    if (!(await save(next, `Moved ${info(entry).name} to position ${to + 1}`)))
-      focusAfter.current = null;
+    // Apply the new order immediately so moving feels instant even on slow connections.
+    setOptimisticEntries(next);
+    try {
+      if (!(await save(next, `Moved ${info(entry).name} to position ${to + 1}`)))
+        focusAfter.current = null;
+    } finally {
+      setOptimisticEntries(null);
+    }
   }
 
   function add(clause: AvailableClause) {
@@ -328,11 +334,10 @@ function ClauseSelection({
         conflict={action.conflict}
         onReload={() => {
           void api.reload();
-          void reload();
         }}
       />
       {model.documentSet && model.documentSet.length > 1 ? (
-        <DocumentSet api={api} items={model.documentSet} editable={editable} reload={reload} />
+        <DocumentSet api={api} items={model.documentSet} editable={editable} />
       ) : null}
       {model.form?.conflicts.length ? (
         <div className="case-finish-lines">
@@ -493,7 +498,6 @@ function ClauseSelection({
                                         );
                                         if (!ok) return;
                                         setAnnounce(message);
-                                        await reload();
                                       }}
                                     >
                                       Use version {newer.newerVersion}
@@ -594,12 +598,10 @@ function DocumentSet({
   api,
   items,
   editable,
-  reload,
 }: {
   api: CaseApi;
   items: DocumentSetItem[];
   editable: boolean;
-  reload: () => Promise<void>;
 }) {
   const item = api.detail.case;
   const action = useAction();
@@ -612,7 +614,6 @@ function DocumentSet({
         conflict={action.conflict}
         onReload={() => {
           void api.reload();
-          void reload();
         }}
       />
       <div>
@@ -655,7 +656,7 @@ function DocumentSet({
                             }),
                           `Now preparing ${doc.name}`,
                         );
-                        if (done) await Promise.all([api.reload(), reload()]);
+                        if (done) await api.reload();
                       }}
                     >
                       Prepare

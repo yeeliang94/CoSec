@@ -37,7 +37,7 @@ const list = (values: string[]) =>
     sql`, `,
   );
 
-/** Firm-level (no company, no scope) entity types that template administrators may read. */
+/** Firm-level (no company, no scope) template entity types: everyone reads their history. */
 const TEMPLATE_ENTITIES = [
   'template',
   'template_version',
@@ -49,6 +49,15 @@ const TEMPLATE_ENTITIES = [
   'output_type',
   'record_field',
 ];
+/**
+ * The name of the user or team a row is about, so the log says who or which team changed. Team
+ * rows carry the team's name when written, so a deleted team keeps it.
+ */
+const SUBJECT_NAME = sql`CASE a.entity_type
+    WHEN 'user' THEN (SELECT su.name FROM "user" su WHERE su.id = a.subject_id)
+    WHEN 'team' THEN coalesce((SELECT st.name FROM teams st WHERE st.id = a.subject_id),
+      json_extract(a.detail, '$.name'))
+  END`;
 const PERSON_CREATOR = sql`(SELECT json_extract(p.data, '$.createdBy') FROM people p
   WHERE p.id = a.subject_id)`;
 
@@ -66,15 +75,16 @@ function personVisible(actor: Actor): SQL {
 }
 
 /**
- * Firm-level rows by entity: templates and record fields for template administrators; people the
+ * Firm-level rows by entity: templates and record fields for everyone; people the
  * actor may open for people managers, or for their creator (others' email and notes are
- * redacted); an actor's own preferences and exports for that actor; users, settings and anything
- * else for user administrators.
+ * redacted); an actor's own preferences and exports for that actor; users and teams for anyone who manages
+ * users; settings and anything else for System admins.
  */
 function firmLevel(actor: Actor): SQL {
   const has = (c: Actor['capabilities'][number]) => actor.capabilities.includes(c);
   const kinds: SQL[] = [];
-  if (has('manage_templates')) kinds.push(sql`a.entity_type IN (${list(TEMPLATE_ENTITIES)})`);
+  // Every document and piece of work keeps an open history, templates included.
+  kinds.push(sql`a.entity_type IN (${list(TEMPLATE_ENTITIES)})`);
   // A person's firm-level rows follow the person's scope, as on the People page: an unlinked
   // person is readable only by their creator, a linked one only through the actor's companies.
   kinds.push(
@@ -82,14 +92,17 @@ function firmLevel(actor: Actor): SQL {
       ? sql`(a.entity_type = 'person' AND ${personVisible(actor)})`
       : sql`(a.entity_type = 'person' AND ${PERSON_CREATOR} = ${actor.id} AND ${personVisible(actor)})`,
   );
-  if (has('manage_users'))
+  // Firm and app settings rows go to System admins; users and teams to anyone who manages them.
+  if (has('manage_catalogue'))
     kinds.push(
       sql`(a.entity_type IS NULL OR a.entity_type NOT IN (${list(['person', ...TEMPLATE_ENTITIES])}))`,
     );
-  else
+  else {
+    if (has('manage_users')) kinds.push(sql`a.entity_type IN ('user', 'team')`);
     kinds.push(
       sql`(a.actor_id = ${actor.id} AND (a.action LIKE 'preferences.%' OR a.entity_type = 'audit'))`,
     );
+  }
   return sql`(a.company_id IS NULL AND (a.scope_company_ids IS NULL OR json_array_length(a.scope_company_ids) = 0)
     AND (${sql.join(kinds, sql` OR `)}))`;
 }
@@ -160,9 +173,15 @@ function searchCondition(actor: Actor, q: string): SQL {
   const words = q.trim().toLowerCase();
   const parts = [
     sql`instr(lower(coalesce(a.reason, '')), ${words}) > 0`,
-    sql`EXISTS (SELECT 1 FROM "user" su WHERE su.id = a.actor_id
-      AND instr(lower(su.name), ${words}) > 0)`,
+    // Matching who acted lists one person's activity, which is for admins; others find their own.
+    actor.capabilities.includes('manage_users')
+      ? sql`EXISTS (SELECT 1 FROM "user" su WHERE su.id = a.actor_id
+      AND instr(lower(su.name), ${words}) > 0)`
+      : actor.name.toLowerCase().includes(words)
+        ? sql`a.actor_id = ${actor.id}`
+        : sql`FALSE`,
     sql`instr(${ACTION_LABEL}, ${words}) > 0`,
+    sql`instr(lower(coalesce(${SUBJECT_NAME}, '')), ${words}) > 0`,
   ];
   if ('system'.includes(words)) parts.push(sql`a.actor_id = 'system'`);
   if (actor.companyIds.length)
@@ -182,7 +201,12 @@ async function where(actor: Actor, f: AuditFilters): Promise<SQL> {
   if (f.entityType) parts.push(sql`a.entity_type = ${f.entityType}`);
   if (f.entityId) parts.push(sql`a.subject_id = ${f.entityId}`);
   if (f.action) parts.push(sql`a.action = ${f.action}`);
-  if (f.actorId) parts.push(sql`a.actor_id = ${f.actorId}`);
+  if (f.actorId) {
+    // One person's whole activity is for admins; anyone may look back at their own.
+    if (f.actorId !== actor.id && !actor.capabilities.includes('manage_users'))
+      throw new DomainError("Only an admin can see one person's activity.", 'FORBIDDEN', 403);
+    parts.push(sql`a.actor_id = ${f.actorId}`);
+  }
   for (const date of [f.from, f.to])
     if (date !== undefined && !isCalendarDate(date)) throw new DomainError('Choose valid dates.');
   if (f.from) parts.push(sql`a.created_at >= ${klDayStart(f.from)}`);
@@ -207,6 +231,7 @@ type Row = {
   detail: unknown;
   scopeCompanyIds: unknown;
   personCreatedBy: string | null;
+  subjectName: string | null;
 };
 const REDACTED = '[redacted]';
 const PRIVATE_PERSON_FIELDS = ['email', 'notes'];
@@ -247,6 +272,7 @@ function toView(actor: Actor, r: Row): AuditEntryView {
     action: r.action,
     entityType: r.entityType,
     entityId: r.subjectId,
+    ...(r.subjectName ? { subjectName: String(r.subjectName) } : {}),
     reason: r.reason,
     requestId: r.requestId,
     changes: redact ? shown.map(redactPerson) : shown,
@@ -278,7 +304,8 @@ const COLUMNS = sql`a.id, a.created_at AS ms, a.actor_id AS actorId,
       json_extract(c.data, '$.name') AS companyName, a.action,
       a.entity_type AS entityType, a.subject_id AS subjectId, a.reason, a.request_id AS requestId,
       a.detail, a.scope_company_ids AS scopeCompanyIds,
-      CASE WHEN a.entity_type = 'person' THEN ${PERSON_CREATOR} END AS personCreatedBy`;
+      CASE WHEN a.entity_type = 'person' THEN ${PERSON_CREATOR} END AS personCreatedBy,
+      ${SUBJECT_NAME} AS subjectName`;
 const JOINS = sql`LEFT JOIN "user" u ON u.id = a.actor_id
     LEFT JOIN companies c ON c.id = a.company_id`;
 

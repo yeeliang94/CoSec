@@ -72,6 +72,10 @@ export function Field({
   const errorId = `${reactId}-error`;
   const [ref, own] = useOwnError();
   const shown = error || own || null;
+  // A save error under a field may be out of view in a long drawer; bring it in, as SaveError does.
+  useEffect(() => {
+    if (error) document.getElementById(errorId)?.scrollIntoView({ block: 'nearest' });
+  }, [error, errorId]);
   let control = children;
   let target = htmlFor;
   if (isValidElement(children)) {

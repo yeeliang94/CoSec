@@ -10,9 +10,10 @@ import { changeRelationship, listCompanyRelationships } from '../src/server/reco
 import { changeCase, createCase } from '../src/server/records/cases';
 import {
   defaultPreferences,
-  ROLE_CAPABILITIES,
+  ACCESS_CAPABILITIES,
   type Actor,
   type Company,
+  levelOf,
 } from '../src/domain/model';
 import type { ResolutionCase } from '../src/domain/resolution/model';
 
@@ -22,7 +23,7 @@ const preparer: Actor = {
   id: randomUUID(),
   name: 'Preparer (test)',
   email: `sw-prep-${tag}@example.invalid`,
-  capabilities: ROLE_CAPABILITIES.user,
+  capabilities: ACCESS_CAPABILITIES.member,
   companyIds: [],
   preferences: defaultPreferences,
 };
@@ -63,8 +64,7 @@ beforeAll(async () => {
       emailVerified: true,
       createdAt: new Date(),
       updatedAt: new Date(),
-      capabilities: actor.capabilities,
-      companyIds: [],
+      access: levelOf(actor.capabilities),
       preferences: actor.preferences,
       active: true,
     });
@@ -84,11 +84,6 @@ describe('company opened with its people', () => {
     preparer.companyIds = [companyId];
     reviewer.companyIds = [companyId];
     bystander.companyIds = [companyId];
-    for (const actor of [reviewer, bystander])
-      await writerDb
-        .update(s.user)
-        .set({ companyIds: [companyId] })
-        .where(eq(s.user.id, actor.id));
     const { relationships, directorsAsAt } = await listCompanyRelationships(
       preparer,
       companyId,

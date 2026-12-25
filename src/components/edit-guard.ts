@@ -47,9 +47,18 @@ export function confirmAction({
       settled = true;
       pending = null;
       if (dialog.open) dialog.close();
-      dialog.remove();
       focusBack(opener);
+      // Resolve immediately so the next action never waits on the 100ms exit fade.
       resolve(answer);
+      const cleanup = () => {
+        dialog.removeEventListener('transitionend', onEnd);
+        dialog.remove();
+      };
+      const onEnd = (event: TransitionEvent) => {
+        if (event.target === dialog && event.propertyName === 'opacity') cleanup();
+      };
+      dialog.addEventListener('transitionend', onEnd);
+      window.setTimeout(cleanup, 120);
     };
     cancel.addEventListener('click', () => finish(false));
     confirm.addEventListener('click', () => finish(true));

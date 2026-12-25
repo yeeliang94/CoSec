@@ -191,6 +191,8 @@ export function Combobox({
     else if (results?.query === left && !loading) leftWith.current = '';
   }, [results, open, loading, createOption, choose]);
 
+  const leaveRef = useRef(leave);
+  leaveRef.current = leave;
   // The popover can close on its own (a click outside, Escape): follow it.
   useEffect(() => {
     const element = list.current;
@@ -203,12 +205,12 @@ export function Combobox({
       closing.current = null;
       setActive(-1);
       // Text still waiting for its answer keeps its search running.
-      if (!reason && leave()) return;
+      if (!reason && leaveRef.current()) return;
       setQuery('');
     };
     element.addEventListener('toggle', onToggle);
     return () => element.removeEventListener('toggle', onToggle);
-  });
+  }, []);
 
   // Tell the form about a choice, the same way a native select would.
   useEffect(() => {

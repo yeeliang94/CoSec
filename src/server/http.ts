@@ -36,14 +36,25 @@ function zodMessage(issue: ZodError['issues'][number], named: boolean) {
       : `${field}: use at least ${String(issue.minimum)}${issue.origin === 'string' ? ' characters' : ''}.`;
   return `${field}: check this value.`;
 }
-export async function endpoint<T>(request: Request, fn: () => Promise<T>) {
+export async function endpoint<T>(
+  request: Request,
+  fn: () => Promise<T>,
+  options?: { cacheControl?: string },
+) {
   try {
     checkOrigin(request);
-    return Response.json(await fn(), { headers: { 'Cache-Control': 'no-store' } });
+    return Response.json(await fn(), {
+      headers: { 'Cache-Control': options?.cacheControl ?? 'no-store' },
+    });
   } catch (error) {
     if (error instanceof DomainError)
       return Response.json(
-        { error: error.message, code: error.code, ...(error.issues && { issues: error.issues }) },
+        {
+          error: error.message,
+          code: error.code,
+          ...(error.field && { field: error.field }),
+          ...(error.issues && { issues: error.issues }),
+        },
         { status: error.status },
       );
     if (error instanceof ZodError)
@@ -97,4 +108,8 @@ export function attachment(fileName: string) {
   );
   const ascii = fileName.replace(/[^\x20-\x7e]|["\\]/g, '_');
   return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
+}
+/** Zero-copy Uint8Array view over a Node Buffer for binary Response bodies. */
+export function bufferView(bytes: Buffer): Uint8Array<ArrayBuffer> {
+  return new Uint8Array(bytes.buffer as ArrayBuffer, bytes.byteOffset, bytes.byteLength);
 }
