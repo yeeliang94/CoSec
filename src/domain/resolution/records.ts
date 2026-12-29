@@ -171,6 +171,6 @@ export type AuditEntryView = {
 /** Quotes a CSV cell and neutralises spreadsheet formulas by prefixing a single quote. */
 export function csvCell(value: unknown) {
   let text = value === null || value === undefined ? '' : String(value);
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  if (/^\s*[=+\-@]|^[\t\r\n]/.test(text)) text = `'${text}`;
   return `"${text.replace(/"/g, '""')}"`;
 }

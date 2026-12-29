@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { requireActor } from '@/server/auth';
 import { endpoint } from '@/server/http';
+import { readJson } from '@/server/request-body';
 import { getCompany, listOfficerEvents, reviewOpening } from '@/server/repository';
 import { officersAt } from '@/domain/officers';
 import { assertCompany, today } from '@/domain/access';
@@ -27,7 +28,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         basis: z.string().trim().min(1).max(4000),
         confirmed: z.literal(true),
       })
-      .parse(await request.json());
+      .parse(await readJson(request));
     return reviewOpening(actor, (await params).id, body);
   });
 }

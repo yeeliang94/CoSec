@@ -37,9 +37,15 @@ function zodMessage(issue: ZodError['issues'][number], named: boolean) {
   return `${field}: check this value.`;
 }
 export async function endpoint<T>(request: Request, fn: () => Promise<T>) {
+  const response = await answer(request, fn);
+  response.headers.set('Cache-Control', 'no-store');
+  return response;
+}
+async function answer<T>(request: Request, fn: () => Promise<T>) {
   try {
     checkOrigin(request);
-    return Response.json(await fn(), { headers: { 'Cache-Control': 'no-store' } });
+    const result = await fn();
+    return result instanceof Response ? result : Response.json(result);
   } catch (error) {
     if (error instanceof DomainError)
       return Response.json(
@@ -90,7 +96,9 @@ export async function endpoint<T>(request: Request, fn: () => Promise<T>) {
  * encodeURIComponent leaves alone; browsers then fall back to "download". The plain `filename`
  * is an ASCII fallback for older clients.
  */
-export function attachment(fileName: string) {
+export function attachment(name: string) {
+  // Half of an emoji, left by an older cut, would make the encoding fail.
+  const fileName = name.toWellFormed();
   const encoded = encodeURIComponent(fileName).replace(
     /['()*]/g,
     (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase(),

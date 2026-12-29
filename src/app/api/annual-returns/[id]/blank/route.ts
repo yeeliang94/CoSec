@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { requireActor } from '@/server/auth';
 import { endpoint } from '@/server/http';
+import { readForm } from '@/server/request-body';
 import { assertMayUploadBlank, uploadBlank } from '@/server/ar1/download';
 import { DomainError } from '@/domain/access';
 import { MAX_UPLOAD_BYTES } from '@/server/storage';
@@ -15,12 +16,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const { id } = await params;
     // Company access and permission before the body is read.
     await assertMayUploadBlank(actor, id);
-    // Reject before parsing: formData() buffers the whole body in memory.
-    const declared = Number(request.headers.get('content-length'));
-    if (!declared) throw new DomainError('The upload size is unavailable. Try again.', 'SIZE', 411);
-    if (declared > MAX_REQUEST_BYTES)
-      throw new DomainError('Files must be 15 MiB or smaller.', 'SIZE', 413);
-    const form = await request.formData();
+    const form = await readForm(request, MAX_REQUEST_BYTES, 'Files must be 15 MiB or smaller.');
     const file = form.get('file');
     if (!(file instanceof File)) throw new DomainError('Choose the blank workbook.');
     if (!file.name.toLowerCase().endsWith('.xlsx'))

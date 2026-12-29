@@ -1,5 +1,6 @@
 import { requireActor } from '@/server/auth';
 import { endpoint } from '@/server/http';
+import { readJson } from '@/server/request-body';
 import { assertTemplateReader } from '@/server/resolution/templates';
 import { applyOutputTypeAction, listOutputTypes } from '@/server/resolution/output-types';
 
@@ -12,6 +13,6 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   return endpoint(request, async () => ({
-    outputTypes: await applyOutputTypeAction(await requireActor(request), await request.json()),
+    outputTypes: await applyOutputTypeAction(await requireActor(request), await readJson(request)),
   }));
 }

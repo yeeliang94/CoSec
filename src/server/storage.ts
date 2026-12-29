@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, stat, statfs, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { TextDecoder } from 'node:util';
 import { sql } from 'drizzle-orm';
@@ -24,6 +24,14 @@ const fileTypes = {
   jpeg: 'image/jpeg',
   txt: 'text/plain',
 } as const;
+
+/** Kept free for the database: a full disk would stop every change, not only uploads. */
+const FREE_BYTES = 512 * 1024 * 1024;
+export async function assertDiskRoom(folder: string, bytes: number) {
+  const disk = await statfs(/* turbopackIgnore: true */ folder).catch(() => null);
+  if (disk && disk.blocks > 0 && disk.bavail * disk.bsize - bytes < FREE_BYTES)
+    throw new DomainError('The server is short of storage. Tell your administrator.', 'FULL', 507);
+}
 
 /** Filename and declared MIME are hints; evidence type is checked against the bytes. */
 export function validateFile(
@@ -100,6 +108,7 @@ export async function storeUpload(
     classification: 'General',
   };
   await mkdir(root(), { recursive: true, mode: 0o700 });
+  await assertDiskRoom(root(), bytes.byteLength);
   const destination = safeStoragePath(storageKey);
   await writeFile(destination, bytes, { flag: 'wx', mode: 0o600 });
   try {
@@ -288,6 +297,7 @@ export async function stageWorkbook(
     classification: 'General',
   };
   await mkdir(root(), { recursive: true, mode: 0o700 });
+  await assertDiskRoom(root(), b.byteLength);
   await writeFile(safeStoragePath(storageKey), b, { flag: 'wx', mode: 0o600 });
   return doc;
 }

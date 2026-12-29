@@ -1,0 +1,112 @@
+import { promisify } from 'node:util';
+import { inflateRaw } from 'node:zlib';
+
+/** One file in a zip, as its central directory describes it. */
+export type ZipItem = {
+  name: string;
+  flags: number;
+  method: number;
+  time: number;
+  date: number;
+  crc: number;
+  /** The unpacked size the directory declares; a crafted file can lie about it. */
+  size: number;
+  /** The stored bytes: a view into the file, not a copy. */
+  raw: Buffer;
+};
+export class ZipProblem extends Error {
+  constructor(
+    message: string,
+    readonly tooLarge = false,
+  ) {
+    super(message);
+  }
+}
+/** mTool's workbook has about 200 parts; a long Word file with pictures has a few hundred. */
+const MAX_ITEMS = 5000;
+const damaged = () => new ZipProblem('The file is damaged.');
+
+/**
+ * A zip's directory, read strictly. Anything two readers could understand differently is refused:
+ * bytes before the first entry, entries beyond the count, repeated names, and entries sharing the
+ * same stored bytes (which lets a small file claim a huge total).
+ */
+export function readZipDirectory(bytes: Buffer): ZipItem[] {
+  try {
+    const end = bytes.lastIndexOf('PK\x05\x06', bytes.length, 'latin1');
+    if (end < 0) throw damaged();
+    const count = bytes.readUInt16LE(end + 10);
+    const start = bytes.readUInt32LE(end + 16);
+    if (count > MAX_ITEMS) throw new ZipProblem('The file has too many parts.', true);
+    if (start + bytes.readUInt32LE(end + 12) !== end) throw damaged();
+    const items: ZipItem[] = [];
+    const names = new Set<string>();
+    const ranges: [number, number][] = [];
+    let at = start;
+    for (let n = 0; n < count; n++) {
+      if (bytes.readUInt32LE(at) !== 0x02014b50) throw damaged();
+      const flags = bytes.readUInt16LE(at + 8);
+      const method = bytes.readUInt16LE(at + 10);
+      const packed = bytes.readUInt32LE(at + 20);
+      const nameLength = bytes.readUInt16LE(at + 28);
+      const local = bytes.readUInt32LE(at + 42);
+      const name = bytes.subarray(at + 46, at + 46 + nameLength).toString('utf8');
+      if (flags & 1) throw new ZipProblem('The file is password protected.');
+      if (method !== 0 && method !== 8) throw damaged();
+      if (names.has(name.toLowerCase())) throw damaged();
+      names.add(name.toLowerCase());
+      if (bytes.readUInt32LE(local) !== 0x04034b50) throw damaged();
+      const from = local + 30 + bytes.readUInt16LE(local + 26) + bytes.readUInt16LE(local + 28);
+      if (from + packed > start) throw damaged();
+      ranges.push([local, from + packed]);
+      items.push({
+        name,
+        flags,
+        method,
+        time: bytes.readUInt16LE(at + 12),
+        date: bytes.readUInt16LE(at + 14),
+        crc: bytes.readUInt32LE(at + 16),
+        size: bytes.readUInt32LE(at + 24),
+        raw: bytes.subarray(from, from + packed),
+      });
+      at += 46 + nameLength + bytes.readUInt16LE(at + 30) + bytes.readUInt16LE(at + 32);
+    }
+    if (at !== end) throw damaged();
+    ranges.sort((a, b) => a[0] - b[0]);
+    if (ranges.some(([from], i) => i > 0 && from < ranges[i - 1][1])) throw damaged();
+    return items;
+  } catch (error) {
+    // A position outside the file.
+    if (error instanceof RangeError) throw damaged();
+    throw error;
+  }
+}
+
+const inflate = promisify(inflateRaw);
+export type ZipLimits = { totalBytes: number; xmlBytes: number };
+/**
+ * Unpacks every entry once, off the main thread, and throws the result away, to learn its true
+ * size before a library that has no limit of its own opens the file. XML has a tighter limit than
+ * pictures because reading it takes many times its size in memory.
+ */
+export async function assertUnpacksWithin(bytes: Uint8Array, limits: ZipLimits) {
+  const tooLarge = () => new ZipProblem('The file is too large once unpacked.', true);
+  let total = 0;
+  let xml = 0;
+  for (const item of readZipDirectory(
+    Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+  )) {
+    const isXml = !/\.(png|jpe?g|gif|emf|wmf|tiff?|bmp|bin|ttf|odttf)$/i.test(item.name);
+    const left = Math.min(limits.totalBytes - total, isXml ? limits.xmlBytes - xml : Infinity);
+    let size = item.raw.length;
+    if (item.method === 8)
+      try {
+        size = (await inflate(item.raw, { maxOutputLength: Math.max(1, left) })).length;
+      } catch (error) {
+        throw (error as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE' ? tooLarge() : damaged();
+      }
+    if (size > left) throw tooLarge();
+    total += size;
+    if (isXml) xml += size;
+  }
+}

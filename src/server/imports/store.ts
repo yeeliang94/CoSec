@@ -25,6 +25,7 @@ import {
   importSettingsOf,
   missingSetup,
 } from './gateway';
+import { assertDiskRoom } from '../storage';
 import { readProfile } from '../records/profile';
 import { companyRelationships } from '../records/relationships';
 import { readShareEntries } from '../records/shares';
@@ -41,6 +42,9 @@ import { checkCompanyValue, correctSuggestion, isCoreKey, isDate } from './field
 import { effectiveEntries } from '../../domain/ar1/shares';
 
 export const MAX_IMPORT_FILE_BYTES = 50 * 1024 * 1024;
+/** One import's files together, and how many a person can leave open before starting them. */
+export const MAX_IMPORT_BYTES = 2 * 1024 * 1024 * 1024;
+export const MAX_UNSTARTED_IMPORTS = 5;
 export const MAX_FOLDERS = 300;
 export const MAX_FILES_PER_COMPANY = 400;
 
@@ -536,6 +540,14 @@ export async function createImport(actor: Actor, input: z.infer<typeof createImp
   return transaction(async (tx) => {
     const old = await prior(tx, key);
     if (old) return readBatch(actor, old.id, tx);
+    const unstarted = await tx
+      .select({ id: s.imports.id })
+      .from(s.imports)
+      .where(and(eq(s.imports.createdBy, actor.id), eq(s.imports.status, 'Uploading')));
+    if (unstarted.length >= MAX_UNSTARTED_IMPORTS)
+      throw new DomainError(
+        `You have ${MAX_UNSTARTED_IMPORTS} imports that have not started. Start one first.`,
+      );
     const now = new Date();
     const batch: ImportBatch = {
       id: randomUUID(),
@@ -633,6 +645,9 @@ export async function addImportFile(
   } else if (!input.file) {
     throw new DomainError('Choose a file.');
   } else {
+    const kept = (await batchRows(importId)).flatMap((r) => r.files.filter((f) => f.storageKey));
+    if (kept.reduce((sum, f) => sum + f.size, file.size) > MAX_IMPORT_BYTES)
+      throw new DomainError('An import can hold up to 2 GB. Split it into smaller imports.');
     const bytes = Buffer.from(await input.file.arrayBuffer());
     file.sha256 = createHash('sha256').update(bytes).digest('hex');
     file.storageKey = `${randomUUID()}.${
@@ -645,6 +660,7 @@ export async function addImportFile(
     }`;
     const destination = importFilePath(importId, file.storageKey);
     await mkdir(path.dirname(destination), { recursive: true, mode: 0o700 });
+    await assertDiskRoom(path.dirname(destination), bytes.byteLength);
     await writeFile(destination, bytes, { flag: 'wx', mode: 0o600 });
   }
   let kept: ImportFile = file;

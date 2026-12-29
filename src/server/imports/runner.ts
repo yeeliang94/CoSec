@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
-import { inArray, lt } from 'drizzle-orm';
+import { and, eq, inArray, lt, or } from 'drizzle-orm';
 import { db, transaction } from '../db';
 import * as s from '../schema';
 import { getSettings } from '../repository';
@@ -25,6 +25,8 @@ import {
 const STALE_MS = 2 * 60_000;
 const TICK_MS = 3_000;
 const RETENTION_DAYS = 90;
+/** An upload nobody started is not waited for as long. */
+const UNSTARTED_DAYS = 7;
 /** After the gateway refuses the key, address or model, nothing more is tried for this long. */
 const SETUP_PAUSE_MS = 5 * 60_000;
 /** The web app stands by while a worker has looked for work within this time. */
@@ -114,11 +116,19 @@ export async function stopImports() {
 
 /**
  * Import data holds identity numbers and page quotes. Applied companies drop theirs at apply
- * time; anything older than 90 days is removed here with its stored files.
+ * time; anything older than 90 days, or never started within 7, is removed here with its stored files.
  */
 export async function purgeOldImports(now = Date.now()) {
-  const cutoff = new Date(now - RETENTION_DAYS * 24 * 60 * 60 * 1000);
-  const old = await db.select().from(s.imports).where(lt(s.imports.createdAt, cutoff));
+  const before = (days: number) => new Date(now - days * 24 * 60 * 60 * 1000);
+  const old = await db
+    .select()
+    .from(s.imports)
+    .where(
+      or(
+        lt(s.imports.createdAt, before(RETENTION_DAYS)),
+        and(eq(s.imports.status, 'Uploading'), lt(s.imports.createdAt, before(UNSTARTED_DAYS))),
+      ),
+    );
   for (const batch of old) {
     if (batch.data.purgedAt) continue;
     await transaction(async (tx) => {

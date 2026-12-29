@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { readdir, readFile, mkdir } from 'node:fs/promises';
+import { chmod, readdir, readFile, mkdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -31,9 +31,10 @@ const DATA_STEPS: {
 // Applies checksum-tracked SQL files in order. Each file runs in one IMMEDIATE transaction, so a
 // failed migration leaves no partial schema, and a second migrator waits rather than racing.
 export async function migrate(path = resolve(process.env.DATABASE_PATH ?? '.local/cosec.db')) {
-  await mkdir(dirname(path), { recursive: true });
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const db = new Database(path, { timeout: 20000 });
   try {
+    await chmod(path, 0o600);
     db.pragma('journal_mode = WAL');
     db.pragma('foreign_keys = ON');
     db.exec(

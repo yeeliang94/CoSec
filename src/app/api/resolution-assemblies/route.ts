@@ -1,5 +1,6 @@
 import { requireActor } from '@/server/auth';
 import { endpoint } from '@/server/http';
+import { readJson } from '@/server/request-body';
 import { listTemplates, templateAction } from '@/server/resolution/templates';
 
 export async function GET(request: Request) {
@@ -21,6 +22,6 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   return endpoint(request, async () =>
-    templateAction(await requireActor(request), 'assembly', await request.json()),
+    templateAction(await requireActor(request), 'assembly', await readJson(request)),
   );
 }

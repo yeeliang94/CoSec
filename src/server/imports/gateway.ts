@@ -133,8 +133,25 @@ type ReplyBody = {
   output?: ModelItem[];
   usage?: { input_tokens?: number; output_tokens?: number };
 };
+const MAX_REPLY_BYTES = 20 * 1024 * 1024;
+async function replyBody(response: Response) {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of response.body ?? []) {
+    size += chunk.byteLength;
+    if (size > MAX_REPLY_BYTES)
+      throw new GatewayError('The gateway sent a reply the app could not read.', 'rejected');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+/** Tokens used. A gateway that does not say is counted by size, so the limits still hold. */
+const tokens = (stated: unknown, chars: number) =>
+  typeof stated === 'number' && Number.isFinite(stated) && stated >= 0
+    ? Math.ceil(stated)
+    : Math.ceil(chars / 4);
 /** A 200 reply still has to hold an answer: a failed or empty response is not one. */
-function readReply(json: ReplyBody | null, anyReply = false): ModelReply {
+function readReply(json: ReplyBody | null, anyReply: boolean, sentChars: number): ModelReply {
   if (!json || typeof json !== 'object' || !Array.isArray(json.output))
     throw new GatewayError('The gateway sent a reply the app could not read.', 'busy');
   const usable = json.output.some((i) => i.type === 'function_call' || i.type === 'message');
@@ -150,8 +167,8 @@ function readReply(json: ReplyBody | null, anyReply = false): ModelReply {
   return {
     output,
     usage: {
-      inputTokens: json.usage?.input_tokens ?? 0,
-      outputTokens: json.usage?.output_tokens ?? 0,
+      inputTokens: tokens(json.usage?.input_tokens, sentChars),
+      outputTokens: tokens(json.usage?.output_tokens, JSON.stringify(json.output).length),
     },
   };
 }
@@ -188,10 +205,22 @@ export function gatewayCaller(config: GatewayConfig, delays = DELAYS_MS): ModelC
           headers,
           body,
           signal: AbortSignal.any(signals),
+          // Followed, a redirect would send client documents to an address nobody chose.
+          redirect: 'manual',
         });
+        if (response.status >= 300 && response.status < 400)
+          throw new GatewayError(
+            'The gateway sent the request to another address. Check Settings.',
+            'setup',
+            response.status,
+          );
         // The body is read inside the same try: a connection can drop halfway through it.
         if (response.ok)
-          return readReply(JSON.parse(await response.text()) as ReplyBody, request.anyReply);
+          return readReply(
+            JSON.parse(await replyBody(response)) as ReplyBody,
+            request.anyReply ?? false,
+            body.length,
+          );
         const asked = retryAfterMs(response.headers.get('retry-after'));
         last = new GatewayError(
           statusMessage(response.status),
@@ -206,6 +235,7 @@ export function gatewayCaller(config: GatewayConfig, delays = DELAYS_MS): ModelC
         if (request.signal?.aborted) throw new GatewayError('Stopped.', 'stopped');
         if (error instanceof GatewayError) {
           last = error;
+          if (!error.retryable) break;
           continue;
         }
         const name = error instanceof Error ? error.name : '';

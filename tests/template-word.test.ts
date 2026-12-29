@@ -10,6 +10,7 @@ import {
   TableRow,
   TextRun,
 } from 'docx';
+import JSZip from 'jszip';
 import { blankLabels, fieldsForBlanks, findBlanks } from '../src/components/template-editor/blanks';
 import { newField } from '../src/components/template-editor/fields';
 import {
@@ -20,7 +21,7 @@ import {
 } from '../src/components/template-editor/word-html';
 import type { BlockNode } from '../src/domain/resolution/model';
 import type { Actor } from '../src/domain/model';
-import { declaredSize, readWord } from '../src/server/resolution/word';
+import { readWord } from '../src/server/resolution/word';
 
 const actor = (capabilities: string[]) => ({ id: 'u', capabilities }) as unknown as Actor;
 const author = actor(['manage_templates']);
@@ -80,11 +81,13 @@ describe('importing a Word file', () => {
     );
   });
 
-  it('refuses a small file that unpacks to a huge one without unpacking it', async () => {
-    const bytes = await wordFile([new Paragraph('Text')]);
-    expect(declaredSize(bytes)).toBeGreaterThan(500);
+  it('refuses a small file that unpacks to a huge one, whatever size it declares', async () => {
+    const zip = new JSZip();
+    zip.file('word/document.xml', `<w:document>${' '.repeat(30_000_000)}</w:document>`);
+    const bytes = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
     const at = Buffer.from(bytes).indexOf('PK\x01\x02', 0, 'latin1');
-    new DataView(bytes.buffer, bytes.byteOffset).setUint32(at + 24, 500_000_000, true);
+    new DataView(bytes.buffer, bytes.byteOffset).setUint32(at + 24, 20, true);
+    expect(bytes.byteLength).toBeLessThan(100_000);
     await expect(readWord(author, 'a.docx', bytes)).rejects.toThrow('too large');
   });
 });

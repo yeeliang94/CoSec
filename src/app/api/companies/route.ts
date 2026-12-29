@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { requireActor } from '@/server/auth';
 import { endpoint } from '@/server/http';
+import { readJson } from '@/server/request-body';
 import { createCompany } from '@/server/repository';
 import { INDUSTRIES, isYearEnd, yearEndMonthDay } from '@/domain/company';
 const input = z.object({
@@ -35,7 +36,7 @@ const input = z.object({
 export async function POST(request: Request) {
   return endpoint(request, async () => {
     const actor = await requireActor(request);
-    const { people, ...company } = input.parse(await request.json());
+    const { people, ...company } = input.parse(await readJson(request));
     return createCompany(actor, people, {
       ...company,
       id: randomUUID(),

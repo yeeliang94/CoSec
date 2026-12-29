@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { requireActor } from '@/server/auth';
 import { endpoint } from '@/server/http';
+import { readJson } from '@/server/request-body';
 import { changePerson, listPeople, MAX_PEOPLE_IDS } from '@/server/records/people';
 import { personInput, recordId, searchParams } from '@/server/records/inputs';
 
@@ -28,6 +29,6 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   return endpoint(request, async () => {
     const actor = await requireActor(request);
-    return changePerson(actor, personInput.parse(await request.json()));
+    return changePerson(actor, personInput.parse(await readJson(request)));
   });
 }

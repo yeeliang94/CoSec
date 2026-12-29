@@ -14,6 +14,8 @@ import './imports.css';
 export const metadata: Metadata = {
   description: 'Internal company secretarial workbench',
 };
+// Each request's scripts carry a fresh nonce (see src/proxy.ts), so pages are never prerendered.
+export const dynamic = 'force-dynamic';
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">

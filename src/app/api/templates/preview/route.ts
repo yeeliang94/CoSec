@@ -1,11 +1,12 @@
 import { requireActor } from '@/server/auth';
 import { attachment, endpoint } from '@/server/http';
+import { readJson } from '@/server/request-body';
 import { previewTemplate, previewTemplateDocx } from '@/server/resolution/template-preview';
 
 /** JSON preview of a saved version or an unsaved draft, with fictional values only. */
 export async function POST(request: Request) {
   return endpoint(request, async () =>
-    previewTemplate(await requireActor(request), await request.json()),
+    previewTemplate(await requireActor(request), await readJson(request)),
   );
 }
 

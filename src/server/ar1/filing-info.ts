@@ -22,6 +22,65 @@ const MTOOL_EXTERNAL_BOOKS = new Set([
   'CMA _FVTPL I-file.xlsx',
 ]);
 
+/**
+ * Every part mTool's workbooks have, by name. The app sends an uploaded blank's other parts on
+ * unchanged, so a part it does not know is refused rather than guessed at.
+ */
+const MTOOL_PARTS = [
+  /^\[Content_Types\]\.xml$/,
+  /^_rels\/\.rels$/,
+  /^docProps\/(core|app|custom)\.xml$/,
+  /^customXml\/(item|itemProps)\d+\.xml$/,
+  /^customXml\/_rels\/item\d+\.xml\.rels$/,
+  /^xl\/(workbook|styles|sharedStrings|calcChain)\.xml$/,
+  /^xl\/_rels\/workbook\.xml\.rels$/,
+  /^xl\/theme\/theme\d+\.xml$/,
+  /^xl\/worksheets\/(sheet\d+\.xml|_rels\/sheet\d+\.xml\.rels)$/,
+  /^xl\/drawings\/(drawing\d+\.xml|vmlDrawing\d+\.vml)$/,
+  /^xl\/drawings\/_rels\/(drawing\d+\.xml|vmlDrawing\d+\.vml)\.rels$/,
+  /^xl\/media\/image\d+\.(emf|png|jpe?g|gif)$/,
+  /^xl\/printerSettings\/printerSettings\d+\.bin$/,
+  /^xl\/activeX\/(activeX\d+\.(xml|bin)|_rels\/activeX\d+\.xml\.rels)$/,
+  /^xl\/externalLinks\/(externalLink\d+\.xml|_rels\/externalLink\d+\.xml\.rels)$/,
+];
+/** What those parts link to; the last part of each relationship type. */
+const MTOOL_RELATIONSHIPS = new Set(
+  (
+    'extended-properties core-properties custom-properties officeDocument worksheet styles theme ' +
+    'customXml customXmlProps externalLink externalLinkPath calcChain sharedStrings vmlDrawing ' +
+    'drawing printerSettings image control activeXControlBinary'
+  ).split(' '),
+);
+/** mTool's formulas use the first four. The others are as harmless: they only do arithmetic. */
+const FORMULA_FUNCTIONS = new Set(
+  'SUM IF ROUND SUMIF SUMIFS COUNT COUNTA COUNTIF AND OR NOT ABS MIN MAX IFERROR ISBLANK'.split(
+    ' ',
+  ),
+);
+const SPREADSHEET_NAMESPACE = 'spreadsheetml/2006/main';
+/**
+ * Refuses XML this app's reader could see differently from Excel: another encoding, a DOCTYPE, or
+ * the spreadsheet's own elements written with a prefix. Then refuses active content in it.
+ */
+function assertPlainXml(name: string, xml: string, refuse: () => Error) {
+  if (xml.includes('\0') || xml.includes('\ufffd') || /<!DOCTYPE|<!ENTITY/i.test(xml))
+    throw refuse();
+  const encoding = /^\ufeff?\s*<\?xml[^>]*?encoding\s*=\s*["']([^"']*)/i.exec(xml)?.[1];
+  if (encoding && !/^(utf-8|us-ascii)$/i.test(encoding)) throw refuse();
+  for (const m of xml.matchAll(/xmlns:[\w.-]+\s*=\s*["']([^"']*)["']/g))
+    if (/&/.test(m[1]) || m[1].includes(SPREADSHEET_NAMESPACE)) throw refuse();
+  if (!name.startsWith('xl/activeX/') && /office\/2006\/activeX/i.test(xml)) throw refuse();
+  if (/<(?:[\w.-]+:)?(?:oleLink|ddeLink|oleObject)\b/.test(xml)) throw refuse();
+  if (!/^xl\/(workbook|worksheets\/|externalLinks\/)/.test(name)) return;
+  for (const m of xml.matchAll(/<(?:[\w.-]+:)?(?:f|formula\d?|definedName)\b[^>]*>([^<]*)</g)) {
+    const formula = m[1];
+    // A character reference could spell a name this check would miss; `|` is a DDE call.
+    if (/&#|\|/.test(formula)) throw refuse();
+    for (const call of formula.matchAll(/([\p{L}_][\p{L}\p{N}_.]*)\s*\(/gu))
+      if (!FORMULA_FUNCTIONS.has(call[1].toUpperCase())) throw refuse();
+  }
+}
+
 /** mTool's header picture is linked from its install folder (decoded, forward slashes, lower case). */
 const MTOOL_IMAGE_FOLDER = 'file:///c:/ssm xbrl preparation tool/';
 /**
@@ -90,6 +149,8 @@ function isLocalPath(target: string) {
 export function assertSafeWorkbook(pkg: ZipPackage) {
   const refuse = () => new NotAnAr1Workbook(DANGEROUS);
   for (const { name } of pkg.entries) {
+    if (!MTOOL_PARTS.some((part) => part.test(name))) throw refuse();
+    if (/\.(xml|rels|vml)$/.test(name)) assertPlainXml(name, readText(pkg, name), refuse);
     if (/vbaProject|oleObject|(^|\/)embeddings\/|\.bin$/i.test(name)) {
       // ActiveX persistence and printer settings are the only binary parts mTool's blank has.
       if (!/^xl\/(activeX\/activeX|printerSettings\/printerSettings)\d+\.bin$/.test(name))
@@ -121,6 +182,7 @@ export function assertSafeWorkbook(pkg: ZipPackage) {
         const attrs = readAttributes(r.attrs);
         if (!attrs) throw refuse();
         const type = attrs.get('Type') ?? '';
+        if (!MTOOL_RELATIONSHIPS.has(type.split('/').pop() ?? '')) throw refuse();
         const mode = attrs.get('TargetMode');
         if (mode !== undefined && mode !== 'Internal' && mode !== 'External') throw refuse();
         const external = mode === 'External';

@@ -1,0 +1,93 @@
+import path from 'node:path';
+import { Worker } from 'node:worker_threads';
+
+/**
+ * Opens uploaded Word, Excel and PDF files in a thread that can be ended. The libraries that read
+ * them have no limits of their own, so a small crafted file could otherwise use up the server's
+ * memory or stop it answering anyone.
+ */
+type Results = {
+  pdf: string[];
+  word: string;
+  excel: string[];
+  wordHtml: { html: string; pictures: boolean };
+};
+export type ParseLimits = { ms: number; heapMb: number; growthMb: number };
+const LIMITS: ParseLimits = { ms: 120_000, heapMb: 768, growthMb: 1536 };
+const CHECK_MS = 100;
+/** Files open at the same time in this process; the rest wait their turn. */
+const MAX_AT_ONCE = 2;
+
+/** `reason` can be shown to a person; null means the file is simply unreadable. */
+export class ParseProblem extends Error {
+  constructor(readonly reason: string | null) {
+    super(reason ?? 'The file could not be read.');
+  }
+}
+
+let open = 0;
+const waiting: (() => void)[] = [];
+async function turn<T>(work: () => Promise<T>): Promise<T> {
+  if (open >= MAX_AT_ONCE) await new Promise<void>((resolve) => waiting.push(resolve));
+  else open++;
+  try {
+    return await work();
+  } finally {
+    // The place passes straight to the next in line, so `open` stays as it is.
+    const next = waiting.shift();
+    if (next) next();
+    else open--;
+  }
+}
+
+export function parseFile<K extends keyof Results>(
+  kind: K,
+  bytes: Uint8Array,
+  options: Record<string, unknown> = {},
+  limits = LIMITS,
+): Promise<Results[K]> {
+  return turn(
+    () =>
+      new Promise((resolve, reject) => {
+        const worker = new Worker(
+          path.resolve(/* turbopackIgnore: true */ 'src/server/parse-worker.mjs'),
+          {
+            workerData: { kind, bytes, options },
+            resourceLimits: { maxOldGenerationSizeMb: limits.heapMb },
+            // The file's reader needs no secrets.
+            env: { NODE_ENV: process.env.NODE_ENV },
+            execArgv: [],
+            stdout: true,
+            stderr: true,
+          },
+        );
+        const before = process.memoryUsage.rss();
+        const started = Date.now();
+        const finish = (act: () => void) => {
+          clearInterval(watch);
+          void worker.terminate();
+          act();
+        };
+        const refuse = (reason: string | null) => finish(() => reject(new ParseProblem(reason)));
+        // The heap limit does not cover unpacked data held in buffers, so memory is watched too.
+        const watch = setInterval(() => {
+          if (Date.now() - started > limits.ms) refuse('the file took too long to read');
+          else if (process.memoryUsage.rss() - before > limits.growthMb * 1024 * 1024)
+            refuse('the file needs too much memory to read');
+        }, CHECK_MS);
+        worker.once('message', (m: { value?: Results[K]; problem?: string | null }) =>
+          m.value !== undefined
+            ? finish(() => resolve(m.value as Results[K]))
+            : refuse(m.problem ?? null),
+        );
+        worker.once('error', (error: { code?: string }) =>
+          refuse(
+            error.code === 'ERR_WORKER_OUT_OF_MEMORY'
+              ? 'the file needs too much memory to read'
+              : null,
+          ),
+        );
+        worker.once('exit', () => refuse(null));
+      }),
+  );
+}
