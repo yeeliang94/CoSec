@@ -60,6 +60,17 @@ describe('crafted zip files', () => {
     await expect(assertUnpacksWithin(bytes, limits)).rejects.toThrow('too large');
     await expect(assertUnpacksWithin(bytes, { ...limits, xmlBytes: 3e6 })).resolves.toBeUndefined();
   });
+  it('refuses names that differ between headers, and markup named as a picture', async () => {
+    const bytes = await zipped({ 'word/document.xml': `<a>${' '.repeat(2_000_000)}</a>` });
+    const limits = { totalBytes: 1e7, xmlBytes: 1e6 };
+    const at = bytes.lastIndexOf('word/document.xml', bytes.length, 'latin1');
+    bytes.write('word/document.bin', at, 'latin1');
+    await expect(assertUnpacksWithin(bytes, limits)).rejects.toThrow('damaged');
+    const named = await zipped({ 'word/document.bin': `\n<a>${' '.repeat(2_000_000)}</a>` });
+    await expect(assertUnpacksWithin(named, limits)).rejects.toThrow('too large');
+    const picture = await zipped({ 'word/media/a.png': '\x89PNG'.padEnd(2_000_000) });
+    await expect(assertUnpacksWithin(picture, limits)).resolves.toBeUndefined();
+  });
   it('stops an import file that unpacks past the limit', async () => {
     const bytes = await zipped({ 'word/document.xml': ' '.repeat(25_000_000) });
     await expect(openFile('word', 'a.docx', bytes)).rejects.toThrow('too large once unpacked');
@@ -115,6 +126,16 @@ describe('active content in an annual return workbook', () => {
       expect(() => readFilingInfo(altered(add(name, '<a/>'))), name).toThrow(refused);
     expect(() => readFilingInfo(altered(add('XL/Workbook.xml', '<a/>')))).toThrow();
   });
+  it('checks malformed markup in linear time', () => {
+    for (const junk of ['<f '.repeat(1_000_000), `<f>${'A'.repeat(3_000_000)}</f>`]) {
+      const bytes = replace('xl/worksheets/sheet1.xml', (xml) =>
+        xml.replace('</worksheet>', `${junk}</worksheet>`),
+      );
+      const started = performance.now();
+      expect(() => readFilingInfo(bytes)).toThrow(refused);
+      expect(performance.now() - started).toBeLessThan(1500);
+    }
+  });
   it('refuses prefixed links, network formulas and hidden encodings', () => {
     const sheet = 'xl/worksheets/sheet1.xml';
     const cell = (f: string) => (xml: string) =>
@@ -125,6 +146,9 @@ describe('active content in an annual return workbook', () => {
       '&#87;EBSERVICE("https://evil.example/")',
       "cmd|'/c calc'!A1",
       'HYPERLINK("https://evil.example/")',
+      '<![CDATA[WEBSERVICE("https://evil.example/")]]>',
+      'WEB<!-- -->SERVICE("https://evil.example/")',
+      'WEB<b/>SERVICE("https://evil.example/")',
     ])
       expect(() => readFilingInfo(replace(sheet, cell(formula))), formula).toThrow(refused);
     expect(() => readFilingInfo(replace(sheet, cell('SUM(A1:A2)')))).not.toThrow();

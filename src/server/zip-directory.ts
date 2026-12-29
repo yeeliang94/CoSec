@@ -26,6 +26,18 @@ export class ZipProblem extends Error {
 const MAX_ITEMS = 5000;
 const damaged = () => new ZipProblem('The file is damaged.');
 
+/** Whether an entry's extra fields carry a second name (0x7075), which some readers prefer. */
+function renames(extra: Buffer) {
+  for (let at = 0; at + 4 <= extra.length; at += 4 + extra.readUInt16LE(at + 2))
+    if (extra.readUInt16LE(at) === 0x7075) return true;
+  return false;
+}
+/** Pictures and fonts by name, unless the content is markup: a part can be linked by any name. */
+function isMedia(name: string, content: Buffer) {
+  if (!/\.(png|jpe?g|gif|emf|wmf|tiff?|bmp|bin|ttf|odttf)$/i.test(name)) return false;
+  return !/^[\s\0\ufeff\xfe\xff\xef\xbb\xbf]*</.test(content.subarray(0, 4096).toString('latin1'));
+}
+
 /**
  * A zip's directory, read strictly. Anything two readers could understand differently is refused:
  * bytes before the first entry, entries beyond the count, repeated names, and entries sharing the
@@ -56,6 +68,12 @@ export function readZipDirectory(bytes: Buffer): ZipItem[] {
       if (names.has(name.toLowerCase())) throw damaged();
       names.add(name.toLowerCase());
       if (bytes.readUInt32LE(local) !== 0x04034b50) throw damaged();
+      // Readers differ over which of the two names they use.
+      const localName = bytes.subarray(local + 30, local + 30 + bytes.readUInt16LE(local + 26));
+      const centralName = bytes.subarray(at + 46, at + 46 + nameLength);
+      if (!localName.equals(centralName)) throw damaged();
+      const extra = at + 46 + nameLength;
+      if (renames(bytes.subarray(extra, extra + bytes.readUInt16LE(at + 30)))) throw damaged();
       const from = local + 30 + bytes.readUInt16LE(local + 26) + bytes.readUInt16LE(local + 28);
       if (from + packed > start) throw damaged();
       ranges.push([local, from + packed]);
@@ -96,17 +114,18 @@ export async function assertUnpacksWithin(bytes: Uint8Array, limits: ZipLimits) 
   for (const item of readZipDirectory(
     Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
   )) {
-    const isXml = !/\.(png|jpe?g|gif|emf|wmf|tiff?|bmp|bin|ttf|odttf)$/i.test(item.name);
-    const left = Math.min(limits.totalBytes - total, isXml ? limits.xmlBytes - xml : Infinity);
-    let size = item.raw.length;
+    const left = limits.totalBytes - total;
+    let content = item.raw;
     if (item.method === 8)
       try {
-        size = (await inflate(item.raw, { maxOutputLength: Math.max(1, left) })).length;
+        content = await inflate(item.raw, { maxOutputLength: Math.max(1, left) });
       } catch (error) {
         throw (error as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE' ? tooLarge() : damaged();
       }
+    const size = content.length;
     if (size > left) throw tooLarge();
     total += size;
-    if (isXml) xml += size;
+    if (!isMedia(item.name, content)) xml += size;
+    if (xml > limits.xmlBytes) throw tooLarge();
   }
 }

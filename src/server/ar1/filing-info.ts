@@ -57,6 +57,8 @@ const FORMULA_FUNCTIONS = new Set(
     ' ',
   ),
 );
+/** Excel's own limit for one formula. */
+const MAX_FORMULA = 8192;
 const SPREADSHEET_NAMESPACE = 'spreadsheetml/2006/main';
 /**
  * Refuses XML this app's reader could see differently from Excel: another encoding, a DOCTYPE, or
@@ -69,13 +71,27 @@ function assertPlainXml(name: string, xml: string, refuse: () => Error) {
   if (encoding && !/^(utf-8|us-ascii)$/i.test(encoding)) throw refuse();
   for (const m of xml.matchAll(/xmlns:[\w.-]+\s*=\s*["']([^"']*)["']/g))
     if (/&/.test(m[1]) || m[1].includes(SPREADSHEET_NAMESPACE)) throw refuse();
+  // Cut once at every `<`, so malformed markup costs no more to check than any other. mTool writes
+  // no comments or CDATA, which could hide or split a formula, and no `<` without its `>`.
+  const formulas: { formula: string; end: boolean }[] = [];
+  const pieces = xml.split('<');
+  for (let i = 1; i < pieces.length; i++) {
+    const close = pieces[i].indexOf('>');
+    if (close < 0 || pieces[i][0] === '!') throw refuse();
+    const tag = /^(?:[\w.-]+:)?(?:f|formula\d?|definedName)(?=[\s/>])/.exec(pieces[i]);
+    if (!tag || pieces[i][close - 1] === '/') continue;
+    // The text must run straight to the closing tag: an element inside would split it.
+    formulas.push({
+      formula: pieces[i].slice(close + 1),
+      end: pieces[i + 1]?.startsWith(`/${tag[0]}`) ?? false,
+    });
+  }
   if (!name.startsWith('xl/activeX/') && /office\/2006\/activeX/i.test(xml)) throw refuse();
   if (/<(?:[\w.-]+:)?(?:oleLink|ddeLink|oleObject)\b/.test(xml)) throw refuse();
   if (!/^xl\/(workbook|worksheets\/|externalLinks\/)/.test(name)) return;
-  for (const m of xml.matchAll(/<(?:[\w.-]+:)?(?:f|formula\d?|definedName)\b[^>]*>([^<]*)</g)) {
-    const formula = m[1];
+  for (const { formula, end } of formulas) {
     // A character reference could spell a name this check would miss; `|` is a DDE call.
-    if (/&#|\|/.test(formula)) throw refuse();
+    if (!end || formula.length > MAX_FORMULA || /&#|\|/.test(formula)) throw refuse();
     for (const call of formula.matchAll(/([\p{L}_][\p{L}\p{N}_.]*)\s*\(/gu))
       if (!FORMULA_FUNCTIONS.has(call[1].toUpperCase())) throw refuse();
   }
