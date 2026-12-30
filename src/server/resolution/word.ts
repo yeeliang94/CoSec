@@ -25,7 +25,12 @@ export async function readWord(actor: Actor, name: string, bytes: Uint8Array) {
   let pictures: boolean;
   try {
     await assertUnpacksWithin(bytes, WORD_UNPACKED);
-    ({ html, pictures } = await parseFile('wordHtml', bytes, { maxIndent: LIMITS.indent }));
+    ({ html, pictures } = await parseFile(
+      'wordHtml',
+      bytes,
+      { maxIndent: LIMITS.indent },
+      { onScreen: true },
+    ));
   } catch (error) {
     if (error instanceof ZipProblem && error.tooLarge)
       throw new DomainError('This Word file is too large to read.', 'SIZE', 413);

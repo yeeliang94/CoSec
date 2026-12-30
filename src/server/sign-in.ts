@@ -50,9 +50,22 @@ const waiting: (() => void)[] = [];
 let unknownCheck = false;
 /** How long the last password took to check, so an answer without a check takes as long. */
 let checkMs = 60;
+/** The last check for each email. Guesses sent together would otherwise show which emails exist. */
+const lastCheck = new Map<string, Promise<unknown>>();
 
-/** Checks a password outside `exclusive`, so nothing else waits for it. */
-async function passwordMatches(hash: string | null, password: string) {
+/** Checks a password outside `exclusive`, so nothing else waits for it. One at a time per email. */
+async function passwordMatches(email: string, hash: string | null, password: string) {
+  const check = (lastCheck.get(email) ?? Promise.resolve()).then(() => checkOne(hash, password));
+  const settled = check.catch(() => undefined);
+  lastCheck.set(email, settled);
+  try {
+    return await check;
+  } finally {
+    if (lastCheck.get(email) === settled) lastCheck.delete(email);
+  }
+}
+
+async function checkOne(hash: string | null, password: string) {
   const timed = async (check: () => Promise<boolean>) => {
     const started = performance.now();
     const matches = await check();
@@ -61,7 +74,9 @@ async function passwordMatches(hash: string | null, password: string) {
   };
   if (hash === null) {
     // An email that belongs to nobody takes as long as a wrong password. One at a time is really
-    // hashed; the rest only wait, so a flood of made-up emails cannot slow anyone's sign-in.
+    // hashed; the rest only wait, so a flood of made-up emails cannot slow anyone's sign-in. All
+    // wait as long as the line for real accounts is, without joining it.
+    if (checks >= MAX_CHECKS) await pause(checkMs * Math.ceil((waiting.length + 1) / MAX_CHECKS));
     if (unknownCheck) return pause(checkMs, false);
     unknownCheck = true;
     try {
@@ -115,7 +130,7 @@ export function signIn(request: Request): Promise<Response> {
     const body = { email, password: parsed.data.password };
     // Only a correct password for an account in use reaches the library, which starts the session.
     const hash = account?.hash ?? null;
-    const matches = await passwordMatches(hash, body.password);
+    const matches = await passwordMatches(email, hash, body.password);
     const response =
       matches && hash && account.active
         ? await exclusive(() => checkedHash.run(hash, () => auth.handler(rebuilt(request, body))))
@@ -126,6 +141,8 @@ export function signIn(request: Request): Promise<Response> {
       if (actor) await record(actor, actor.id, 'user.signed_in');
     } else if (account && response.status === 401)
       await record(systemActor, account.id, 'user.sign_in_failed');
+    // Waits in the same line as that record, so the answer does not come back sooner.
+    else if (!account) await exclusive(async () => undefined);
     // The library's reply also carries the session token, which only the cookie should hold.
     return new Response(response.ok ? '{"ok":true}' : await response.text(), response);
   });

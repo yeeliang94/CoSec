@@ -5,6 +5,7 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST } from '../src/app/api/auth/[...all]/route';
 import { GET as session } from '../src/app/api/session/route';
+import { auth, checkedHash } from '../src/server/auth';
 import { closeDatabase, db, writerDb } from '../src/server/db';
 import * as s from '../src/server/schema';
 import { readBody, readForm, readJson } from '../src/server/request-body';
@@ -119,19 +120,21 @@ describe('signing in', () => {
     ).toBeNull();
   });
   it('keeps letting staff in, and everyone else working, through a flood of made-up emails', async () => {
+    const before = performance.now();
     const cookie = cookieOf(await signIn(staff.email, password));
+    const usual = performance.now() - before;
     const flood = Promise.all(
       Array.from({ length: 160 }, (_, i) =>
         signIn(`nobody-${i}@example.invalid`, 'wrong password'),
       ),
     );
-    const started = performance.now();
-    expect((await whoami(cookie)).status).toBe(200);
-    const waited = performance.now() - started;
+    // Hashing every one of them would hold these up for 80 checks or more.
+    const during = performance.now();
+    const [seen, entered] = await Promise.all([whoami(cookie), signIn(admin.email, password)]);
+    expect([seen.status, entered.status]).toEqual([200, 200]);
+    expect(performance.now() - during).toBeLessThan(usual * 30);
     const answers = await flood;
-    expect(waited).toBeLessThan((performance.now() - started) / 2);
     expect(new Set(answers.map((r) => r.status))).toEqual(new Set([401]));
-    expect((await signIn(admin.email, password)).status).toBe(200);
     const wrong = await signIn(staff.email, 'wrong password');
     expect(await answers.at(-1)!.json()).toEqual(await wrong.json());
   });
@@ -150,14 +153,43 @@ describe('signing in', () => {
     for (const path of ['update-user', 'change-password', 'sign-up/email', 'list-sessions'])
       expect((await call(path, '{"name":"Someone else"}', { cookie })).status, path).toBe(404);
   });
+  it('takes as long over several guesses at once whether or not the email exists', async () => {
+    const guesses = async (email: string) => {
+      const started = performance.now();
+      await Promise.all(Array.from({ length: 8 }, () => signIn(email, 'wrong password')));
+      return performance.now() - started;
+    };
+    await guesses(admin.email);
+    const real = await guesses(staff.email);
+    const madeUp = await guesses('nobody@example.invalid');
+    // Together, the made-up ones would take an eighth as long.
+    expect(madeUp / real).toBeGreaterThan(0.5);
+    expect(madeUp / real).toBeLessThan(2);
+  });
   it('does not hash a correct password again while everyone else waits', async () => {
-    const cookie = cookieOf(await signIn(admin.email, password));
-    const started = performance.now();
-    const flood = Promise.all(Array.from({ length: 9 }, () => signIn(staff.email, password)));
-    expect((await whoami(cookie)).status).toBe(200);
-    const waited = performance.now() - started;
-    expect((await flood).map((r) => r.status)).toEqual(Array(9).fill(200));
-    expect(waited).toBeLessThan((performance.now() - started) / 2);
+    const { password: library } = await auth.$context;
+    const original = library.verify;
+    const seen: { hash: string; checked: string | undefined }[] = [];
+    library.verify = (given) => {
+      seen.push({ hash: given.hash, checked: checkedHash.getStore() });
+      return original(given);
+    };
+    try {
+      expect((await signIn(staff.email, password)).status).toBe(200);
+    } finally {
+      library.verify = original;
+    }
+    expect(seen).toHaveLength(1);
+    const { hash, checked } = seen[0];
+    expect(checked).toBe(hash);
+    // The library takes that hash as checked: it does not look at the password again.
+    const other = { hash, password: 'not the password' };
+    expect(await checkedHash.run(hash, () => original(other))).toBe(true);
+    // Without it, or for another hash, the password is checked as usual.
+    expect(await original(other)).toBe(false);
+    expect(await checkedHash.run('another hash', () => original(other))).toBe(false);
+    const missing = { hash: undefined as unknown as string, password: 'anything' };
+    expect(await original(missing).catch(() => false)).toBe(false);
   });
   it('refuses another site, and a body that is too large', async () => {
     const body = JSON.stringify({ email: staff.email, password });

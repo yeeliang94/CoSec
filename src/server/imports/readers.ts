@@ -60,18 +60,18 @@ async function parsed<T>(work: Promise<T>, damaged: string): Promise<T> {
     throw error;
   }
 }
-const pdfText = (bytes: Uint8Array) =>
-  parsed(parseFile('pdf', bytes), 'the PDF is damaged or not a PDF');
-async function wordText(bytes: Uint8Array) {
+const pdfText = (bytes: Uint8Array, onScreen: boolean) =>
+  parsed(parseFile('pdf', bytes, {}, { onScreen }), 'the PDF is damaged or not a PDF');
+async function wordText(bytes: Uint8Array, onScreen: boolean) {
   const damaged = 'the Word file is damaged or password protected';
   await parsed(assertUnpacksWithin(bytes, WORD_UNPACKED), damaged);
-  return chunk(await parsed(parseFile('word', bytes), damaged));
+  return chunk(await parsed(parseFile('word', bytes, {}, { onScreen }), damaged));
 }
-async function excelText(bytes: Uint8Array) {
+async function excelText(bytes: Uint8Array, onScreen: boolean) {
   if (bytes.byteLength > MAX_EXCEL_BYTES) throw new ReadError('the workbook is over 25 MB');
   const damaged = 'the workbook is damaged or password protected';
   await parsed(assertUnpacksWithin(bytes, EXCEL_UNPACKED), damaged);
-  const pages = (await parsed(parseFile('excel', bytes), damaged)).flatMap(chunk);
+  const pages = (await parsed(parseFile('excel', bytes, {}, { onScreen }), damaged)).flatMap(chunk);
   return pages.length ? pages : [''];
 }
 
@@ -79,21 +79,29 @@ function isZip(bytes: Uint8Array) {
   return bytes[0] === 0x50 && bytes[1] === 0x4b;
 }
 
-/** Opens a file into pages of text, marking which pages must be looked at instead. */
-export async function openFile(kind: FileKind, name: string, bytes: Uint8Array): Promise<Opened> {
+/**
+ * Opens a file into pages of text, marking which pages must be looked at instead. `onScreen` is for
+ * a file someone is waiting to see: it is refused, not queued, when many are being read.
+ */
+export async function openFile(
+  kind: FileKind,
+  name: string,
+  bytes: Uint8Array,
+  onScreen = false,
+): Promise<Opened> {
   if (kind === 'pdf') {
     if (Buffer.from(bytes.subarray(0, 5)).toString() !== '%PDF-') throw new ReadError('not a PDF');
-    const pages = await pdfText(bytes);
+    const pages = await pdfText(bytes, onScreen);
     return { pages, visual: pages.map((p) => p.replace(/\s/g, '').length < SCAN_TEXT_MIN) };
   }
   if (kind === 'word') {
     if (!isZip(bytes)) throw new ReadError('not a .docx file');
-    const pages = await wordText(bytes);
+    const pages = await wordText(bytes, onScreen);
     return { pages, visual: pages.map(() => false) };
   }
   if (kind === 'excel') {
     if (!isZip(bytes)) throw new ReadError('not an .xlsx file');
-    const pages = await excelText(bytes);
+    const pages = await excelText(bytes, onScreen);
     return { pages, visual: pages.map(() => false) };
   }
   if (kind === 'image') return { pages: [''], visual: [true] };

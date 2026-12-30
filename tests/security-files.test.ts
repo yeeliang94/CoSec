@@ -20,6 +20,40 @@ const zipped = async (files: Record<string, string>) => {
   return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 };
 
+describe('reading many files at once', () => {
+  it('refuses files opened on screen past the limit, however they arrive, and never an import', async () => {
+    const zip = new JSZip();
+    zip.file(
+      '[Content_Types].xml',
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+    );
+    zip.file(
+      '_rels/.rels',
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+    );
+    zip.file(
+      'word/document.xml',
+      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Hello</w:t></w:r></w:p></w:body></w:document>',
+    );
+    const bytes = await zip.generateAsync({ type: 'nodebuffer' });
+    // All start before any is in line, so only a check on joining it can hold the limit.
+    const open = (count: number, onScreen: boolean) =>
+      Array.from({ length: count }, () =>
+        openFile('word', 'a.docx', bytes, onScreen).then(
+          (opened) => opened.pages[0],
+          (error) => error.code,
+        ),
+      );
+    const [seen, imported] = await Promise.all([
+      Promise.all(open(60, true)),
+      Promise.all(open(3, false)),
+    ]);
+    expect(seen).toContain('BUSY');
+    expect(new Set(seen)).toEqual(new Set(['Hello', 'BUSY']));
+    expect(imported).toEqual(['Hello', 'Hello', 'Hello']);
+  }, 60_000);
+});
+
 describe('crafted zip files', () => {
   it('refuses entries that share the same stored bytes', () => {
     const bytes = Buffer.from(

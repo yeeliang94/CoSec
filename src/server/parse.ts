@@ -14,7 +14,13 @@ type Results = {
   wordHtml: { html: string; pictures: boolean };
   pdfPages: { data: Uint8Array; to: number };
 };
-export type ParseLimits = { ms: number; heapMb: number; growthMb: number };
+export type ParseLimits = {
+  ms: number;
+  heapMb: number;
+  growthMb: number;
+  /** Someone is waiting for this file on screen, so it is refused when the line is long. */
+  onScreen?: boolean;
+};
 const LIMITS: ParseLimits = { ms: 120_000, heapMb: 768, growthMb: 1536 };
 const CHECK_MS = 100;
 /** Files open at the same time in this process; the rest wait their turn. */
@@ -32,16 +38,19 @@ export class ParseProblem extends Error {
 let open = 0;
 const waiting: (() => void)[] = [];
 /**
- * Refuses a file someone is waiting for on screen when the line is long. Imports do not ask: they
- * read few files at once and must wait their turn, or a good file would be listed as unreadable.
+ * Refuses a file someone is waiting for on screen when the line is long, before any work on it.
+ * `onScreen` checks again on joining the line. Imports do not ask: they read few files at once and
+ * must wait their turn, or a good file would be listed as unreadable.
  */
 export function assertParserFree() {
   if (waiting.length >= MAX_WAITING)
     throw new DomainError('The app is busy reading other files. Try again shortly.', 'BUSY', 503);
 }
-async function turn<T>(work: () => Promise<T>): Promise<T> {
-  if (open >= MAX_AT_ONCE) await new Promise<void>((resolve) => waiting.push(resolve));
-  else open++;
+async function turn<T>(work: () => Promise<T>, onScreen = false): Promise<T> {
+  if (open >= MAX_AT_ONCE) {
+    if (onScreen) assertParserFree();
+    await new Promise<void>((resolve) => waiting.push(resolve));
+  } else open++;
   try {
     return await work();
   } finally {
@@ -56,8 +65,9 @@ export function parseFile<K extends keyof Results>(
   kind: K,
   bytes: Uint8Array,
   options: Record<string, unknown> = {},
-  limits = LIMITS,
+  given: Partial<ParseLimits> = {},
 ): Promise<Results[K]> {
+  const limits = { ...LIMITS, ...given };
   return turn(
     () =>
       new Promise((resolve, reject) => {
@@ -105,5 +115,6 @@ export function parseFile<K extends keyof Results>(
         );
         worker.once('exit', () => refuse(null));
       }),
+    limits.onScreen,
   );
 }

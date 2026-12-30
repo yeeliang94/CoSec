@@ -49,7 +49,7 @@ export async function GET(request: Request, { params }: Params) {
       await endpoint(request, async () => {
         assertParserFree();
         try {
-          const opened = await openFile(file.kind, file.name, bytes);
+          const opened = await openFile(file.kind, file.name, bytes, true);
           const index = Math.min(page, opened.pages.length) - 1;
           return {
             pages: opened.pages.length,

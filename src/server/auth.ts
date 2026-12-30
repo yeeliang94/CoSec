@@ -26,7 +26,11 @@ export const auth = betterAuth({
     disableSignUp: true,
     minPasswordLength: 12,
     password: {
-      verify: async (given) => checkedHash.getStore() === given.hash || verifyPassword(given),
+      verify: async (given) => {
+        const checked = checkedHash.getStore();
+        // Outside `signIn` there is no checked hash, which must never match a missing one.
+        return (Boolean(checked) && checked === given.hash) || verifyPassword(given);
+      },
     },
   },
   session: { expiresIn: 60 * 60 * 12, updateAge: 60 * 30, cookieCache: { enabled: false } },
