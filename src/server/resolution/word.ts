@@ -3,7 +3,7 @@ import { assertCapability, DomainError } from '../../domain/access';
 import { LIMITS } from '../../domain/resolution/schema';
 import { MAX_UPLOAD_BYTES } from '../storage';
 import { WORD_UNPACKED } from '../imports/readers';
-import { ParseProblem, parseFile } from '../parse';
+import { assertParserFree, ParseProblem, parseFile } from '../parse';
 import { assertUnpacksWithin, ZipProblem } from '../zip-directory';
 
 const MAX_HTML_CHARS = 2_000_000;
@@ -20,6 +20,7 @@ export async function readWord(actor: Actor, name: string, bytes: Uint8Array) {
     throw new DomainError('Files must be 15 MiB or smaller.', 'SIZE', 413);
   if (!/\.docx$/i.test(name) || bytes[0] !== 0x50 || bytes[1] !== 0x4b)
     throw new DomainError('Choose a Word file ending in .docx.');
+  assertParserFree();
   let html: string;
   let pictures: boolean;
   try {

@@ -19,7 +19,7 @@ const LIMITS: ParseLimits = { ms: 120_000, heapMb: 768, growthMb: 1536 };
 const CHECK_MS = 100;
 /** Files open at the same time in this process; the rest wait their turn. */
 const MAX_AT_ONCE = 2;
-/** Each file in line is held in memory. Imports read up to 20 companies, so they always fit. */
+/** Each file in line is held in memory. */
 const MAX_WAITING = 40;
 
 /** `reason` can be shown to a person; null means the file is simply unreadable. */
@@ -31,9 +31,15 @@ export class ParseProblem extends Error {
 
 let open = 0;
 const waiting: (() => void)[] = [];
-async function turn<T>(work: () => Promise<T>): Promise<T> {
-  if (open >= MAX_AT_ONCE && waiting.length >= MAX_WAITING)
+/**
+ * Refuses a file someone is waiting for on screen when the line is long. Imports do not ask: they
+ * read few files at once and must wait their turn, or a good file would be listed as unreadable.
+ */
+export function assertParserFree() {
+  if (waiting.length >= MAX_WAITING)
     throw new DomainError('The app is busy reading other files. Try again shortly.', 'BUSY', 503);
+}
+async function turn<T>(work: () => Promise<T>): Promise<T> {
   if (open >= MAX_AT_ONCE) await new Promise<void>((resolve) => waiting.push(resolve));
   else open++;
   try {

@@ -215,9 +215,9 @@ export function assertSafeWorkbook(pkg: ZipPackage) {
     if (name.endsWith('.rels')) {
       const inExternalLink = name.startsWith('xl/externalLinks/_rels/');
       const rels = readText(pkg, name);
-      // A prefixed element (`<r:Relationship>`) or a DOCTYPE would hide relationships from this
-      // reader, and mTool writes neither.
-      if (/<[\w.-]+:Relationships?\b|<!DOCTYPE|<!ENTITY/i.test(rels)) throw refuse();
+      // A prefixed element (`<r:Relationship>`), in any alphabet, or a DOCTYPE would hide
+      // relationships from this reader, and mTool writes neither.
+      if (/xmlns:|<[^\s:<>/"']+:|<!DOCTYPE|<!ENTITY/i.test(rels)) throw refuse();
       for (const r of elements(rels, 'Relationship', { open: true })) {
         const attrs = readAttributes(r.attrs);
         if (!attrs) throw refuse();

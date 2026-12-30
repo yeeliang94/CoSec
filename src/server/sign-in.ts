@@ -2,7 +2,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { hashPassword, verifyPassword } from 'better-auth/crypto';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { auth } from './auth';
+import { auth, checkedHash } from './auth';
 import { db, exclusive, transaction } from './db';
 import { endpoint } from './http';
 import { readJson } from './request-body';
@@ -10,7 +10,7 @@ import { getActorById } from './repository';
 import { auditChange } from './resolution/shared';
 import { systemActor } from './records/scope';
 import { account as credential, user } from './schema';
-import { clearSignInAttempts, takeSignInAttempt, takeUnknownHash } from './sign-in-limit';
+import { clearSignInAttempts, takeSignInAttempt } from './sign-in-limit';
 import { DomainError } from '../domain/access';
 import type { Actor } from '../domain/model';
 
@@ -42,48 +42,44 @@ const refused = () =>
     { status: 401 },
   );
 
-/**
- * Runs hashes a few at a time. They share Node's small pool of threads with the cryptography that
- * reads every session cookie, so a crowd of them would hold up people already signed in.
- */
-function limited(most: number) {
-  let running = 0;
-  const waiting: (() => void)[] = [];
-  return async <T>(work: () => Promise<T>): Promise<T> => {
-    if (running >= most) await new Promise<void>((resolve) => waiting.push(resolve));
-    else running++;
-    try {
-      return await work();
-    } finally {
-      // The place passes straight to the next in line.
-      const next = waiting.shift();
-      if (next) next();
-      else running--;
-    }
-  };
-}
-const hashing = { known: limited(2), unknown: limited(1) };
-
+// Hashes run a few at a time. They share Node's small pool of threads with the cryptography that
+// reads every session cookie, so a crowd of them would hold up people already signed in.
+const MAX_CHECKS = 2;
+let checks = 0;
+const waiting: (() => void)[] = [];
+let unknownCheck = false;
 /** How long the last password took to check, so an answer without a check takes as long. */
 let checkMs = 60;
-/**
- * Checks the password without holding up anything else: hashing is slow on purpose, and Better
- * Auth would do it inside `exclusive`, where every other request waits.
- */
+
+/** Checks a password outside `exclusive`, so nothing else waits for it. */
 async function passwordMatches(hash: string | null, password: string) {
-  if (hash === null && !takeUnknownHash()) {
-    await pause(checkMs);
-    return false;
-  }
   const timed = async (check: () => Promise<boolean>) => {
     const started = performance.now();
     const matches = await check();
     checkMs = performance.now() - started;
     return matches;
   };
-  if (hash === null)
-    return hashing.unknown(() => timed(async () => !(await hashPassword(password))));
-  return hashing.known(() => timed(() => verifyPassword({ hash, password })));
+  if (hash === null) {
+    // An email that belongs to nobody takes as long as a wrong password. One at a time is really
+    // hashed; the rest only wait, so a flood of made-up emails cannot slow anyone's sign-in.
+    if (unknownCheck) return pause(checkMs, false);
+    unknownCheck = true;
+    try {
+      return await timed(async () => !(await hashPassword(password)));
+    } finally {
+      unknownCheck = false;
+    }
+  }
+  if (checks >= MAX_CHECKS) await new Promise<void>((resolve) => waiting.push(resolve));
+  else checks++;
+  try {
+    return await timed(() => verifyPassword({ hash, password }));
+  } finally {
+    // The place passes straight to the next in line.
+    const next = waiting.shift();
+    if (next) next();
+    else checks--;
+  }
 }
 
 /**
@@ -100,7 +96,7 @@ export function signIn(request: Request): Promise<Response> {
     if (!parsed.success) throw new DomainError('Enter your email and password.');
     const email = parsed.data.email.toLowerCase();
     const [account] = await db
-      .select({ id: user.id, hash: credential.password })
+      .select({ id: user.id, active: user.active, hash: credential.password })
       .from(user)
       .leftJoin(
         credential,
@@ -117,10 +113,13 @@ export function signIn(request: Request): Promise<Response> {
         { status: 429, headers: { 'Retry-After': String(wait) } },
       );
     const body = { email, password: parsed.data.password };
-    // Only a correct password reaches the library, which checks it again and starts the session.
-    const response = (await passwordMatches(account?.hash ?? null, body.password))
-      ? await exclusive(() => auth.handler(rebuilt(request, body)))
-      : refused();
+    // Only a correct password for an account in use reaches the library, which starts the session.
+    const hash = account?.hash ?? null;
+    const matches = await passwordMatches(hash, body.password);
+    const response =
+      matches && hash && account.active
+        ? await exclusive(() => checkedHash.run(hash, () => auth.handler(rebuilt(request, body))))
+        : refused();
     if (response.ok) {
       clearSignInAttempts(email);
       const actor = account && (await getActorById(account.id));

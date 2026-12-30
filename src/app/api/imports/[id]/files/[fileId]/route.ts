@@ -1,6 +1,7 @@
 import { requireActor } from '@/server/auth';
 import { attachment, endpoint } from '@/server/http';
 import { readImportFile } from '@/server/imports/store';
+import { assertParserFree } from '@/server/parse';
 import { openFile, ReadError } from '@/server/imports/readers';
 
 const INLINE: Record<string, string> = {
@@ -46,6 +47,7 @@ export async function GET(request: Request, { params }: Params) {
   if (page > 0)
     return closed(
       await endpoint(request, async () => {
+        assertParserFree();
         try {
           const opened = await openFile(file.kind, file.name, bytes);
           const index = Math.min(page, opened.pages.length) - 1;

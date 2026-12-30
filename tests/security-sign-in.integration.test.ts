@@ -8,12 +8,7 @@ import { GET as session } from '../src/app/api/session/route';
 import { closeDatabase, db, writerDb } from '../src/server/db';
 import * as s from '../src/server/schema';
 import { readBody, readForm, readJson } from '../src/server/request-body';
-import {
-  ACCOUNT_LIMIT,
-  resetSignInLimits,
-  takeSignInAttempt,
-  UNKNOWN_LIMIT,
-} from '../src/server/sign-in-limit';
+import { ACCOUNT_LIMIT, resetSignInLimits, takeSignInAttempt } from '../src/server/sign-in-limit';
 import { changeUser } from '../src/server/users';
 import { applySettingsAction } from '../src/server/support';
 import { getSettings } from '../src/server/repository';
@@ -126,7 +121,7 @@ describe('signing in', () => {
   it('keeps letting staff in, and everyone else working, through a flood of made-up emails', async () => {
     const cookie = cookieOf(await signIn(staff.email, password));
     const flood = Promise.all(
-      Array.from({ length: UNKNOWN_LIMIT.max + 40 }, (_, i) =>
+      Array.from({ length: 160 }, (_, i) =>
         signIn(`nobody-${i}@example.invalid`, 'wrong password'),
       ),
     );
@@ -154,6 +149,15 @@ describe('signing in', () => {
     const cookie = cookieOf(await signIn(staff.email, password));
     for (const path of ['update-user', 'change-password', 'sign-up/email', 'list-sessions'])
       expect((await call(path, '{"name":"Someone else"}', { cookie })).status, path).toBe(404);
+  });
+  it('does not hash a correct password again while everyone else waits', async () => {
+    const cookie = cookieOf(await signIn(admin.email, password));
+    const started = performance.now();
+    const flood = Promise.all(Array.from({ length: 9 }, () => signIn(staff.email, password)));
+    expect((await whoami(cookie)).status).toBe(200);
+    const waited = performance.now() - started;
+    expect((await flood).map((r) => r.status)).toEqual(Array(9).fill(200));
+    expect(waited).toBeLessThan((performance.now() - started) / 2);
   });
   it('refuses another site, and a body that is too large', async () => {
     const body = JSON.stringify({ email: staff.email, password });

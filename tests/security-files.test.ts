@@ -240,6 +240,16 @@ describe('controls, links and pictures in an annual return workbook', () => {
         changed(rels, (xml) => xml.replace(/Target="[^"]*"/, `Target="${target}"`)),
         target,
       ).toThrow(refused);
+    // A prefix, in any alphabet, would hide the link from this reader and not from Excel.
+    for (const prefix of ['r', 'é'])
+      expect(
+        changed(rels, (xml) =>
+          xml
+            .replace(/<(\/?)(Relationship)/g, `<$1${prefix}:$2`)
+            .replace('xmlns=', `xmlns:${prefix}=`)
+            .replace(/Target="[^"]*"/, `Target="https://evil.example/${book}"`),
+        ),
+      ).toThrow(refused);
     expect(
       changed(rels, (xml) => xml.replace(/Target="[^"]*"/, `Target="file:///C:/a/${book}"`)),
     ).not.toThrow();
