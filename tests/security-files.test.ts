@@ -163,6 +163,15 @@ describe('active content in an annual return workbook', () => {
       expect(performance.now() - started).toBeLessThan(1500);
     }
   });
+  it('checks formulas made of long names in linear time', () => {
+    const name = `<c r="A1"><f>${'A'.repeat(8192)}</f></c>`;
+    const bytes = replace('xl/worksheets/sheet1.xml', (xml) =>
+      xml.replace('</worksheet>', `${name.repeat(256)}</worksheet>`),
+    );
+    const started = performance.now();
+    expect(readFilingInfo(bytes).E24).toBe('AR1');
+    expect(performance.now() - started).toBeLessThan(1500);
+  });
   it('refuses prefixed links, network formulas and hidden encodings', () => {
     const sheet = 'xl/worksheets/sheet1.xml';
     const cell = (f: string) => (xml: string) =>
@@ -173,6 +182,7 @@ describe('active content in an annual return workbook', () => {
       '&#87;EBSERVICE("https://evil.example/")',
       "cmd|'/c calc'!A1",
       'HYPERLINK("https://evil.example/")',
+      '1WEBSERVICE ("a")',
       '<![CDATA[WEBSERVICE("https://evil.example/")]]>',
       'WEB<!-- -->SERVICE("https://evil.example/")',
       'WEB<b/>SERVICE("https://evil.example/")',

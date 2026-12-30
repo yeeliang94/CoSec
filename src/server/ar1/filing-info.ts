@@ -106,8 +106,9 @@ function assertPlainXml(name: string, xml: string, refuse: () => Error) {
     if (!end || formula.length > MAX_FORMULA || /&#|\|/.test(formula)) throw refuse();
     // Another workbook is only ever `[1]`, a link checked below; a path or address is written out.
     if (/\\|\/\/|\[(?!\d+\])/.test(formula)) throw refuse();
-    for (const call of formula.matchAll(/([\p{L}_][\p{L}\p{N}_.]*)\s*\(/gu))
-      if (!FORMULA_FUNCTIONS.has(call[1].toUpperCase())) throw refuse();
+    // Each name is tried once, from its first character, so a long one costs no more to check.
+    for (const [, name] of formula.matchAll(/(?<![\p{L}\p{N}_.])([\p{L}\p{N}_.]+)\s*\(/gu))
+      if (/[\p{L}_]/u.test(name) && !FORMULA_FUNCTIONS.has(name.toUpperCase())) throw refuse();
   }
 }
 
