@@ -12,6 +12,10 @@ Sign-in details for the sample accounts are in `.local/ACCOUNTS.md`. To change a
 
 To measure how well bulk import reads, run `npm run eval:import` after changing the model on Settings. It reads three fictional company folders and compares the results fact by fact. It uses the model, so it costs tokens.
 
+## Bulk import
+
+Bulk import needs a model gateway. In `.env`, set `OPENAI_API_KEY` and list the addresses the key may be sent to in `AI_GATEWAY_ADDRESSES`, then restart. Enter one of those addresses on Settings. Any other address is refused.
+
 ## Hosting
 
 CoSec listens on 127.0.0.1 only. To let other computers use it, put a reverse proxy in front of it:

@@ -37,6 +37,7 @@ import {
 import { changePerson } from '../src/server/records/people';
 
 process.env.OPENAI_API_KEY = 'test-key-not-real';
+process.env.AI_GATEWAY_ADDRESSES = 'http://127.0.0.1:9/v1';
 const actor: Actor = {
   id: randomUUID(),
   name: 'Reliability preparer',

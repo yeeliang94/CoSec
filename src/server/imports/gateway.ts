@@ -13,6 +13,33 @@ export function importSettingsOf(settings: Settings): ImportSettings {
   return { ...defaultImportSettings, ...(settings.importSettings ?? {}) };
 }
 /**
+ * One spelling of a gateway address, so two ways of writing it compare equal. Null when it is not
+ * an address a key may be sent to: https only, except on this computer, and nothing after the path.
+ */
+export function gatewayAddress(value: string): string | null {
+  if (!URL.canParse(value)) return null;
+  const url = new URL(value);
+  const local = ['127.0.0.1', 'localhost'].includes(url.hostname);
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) return null;
+  if (url.username || url.password || /[?#]/.test(url.href)) return null;
+  return url.href.replace(/\/+$/, '');
+}
+/**
+ * Whether the person who runs the server allows this address. The list is in .env beside the key,
+ * not on the Settings page: an administrator who could edit it could have the key sent anywhere.
+ * With no list, no address is allowed.
+ */
+export function gatewayApproved(
+  value: string,
+  approved: string = process.env.AI_GATEWAY_ADDRESSES ?? '',
+): boolean {
+  const address = gatewayAddress(value);
+  return (
+    address !== null &&
+    approved.split(/[\s,]+/).some((entry) => entry !== '' && gatewayAddress(entry) === address)
+  );
+}
+/**
  * What bulk import still needs before it can run, in the order a person sets it up. The model
  * name is asked for only once a gateway is set: Settings will not save a gateway without one.
  */
@@ -39,7 +66,8 @@ export function setupSentence(missing: string[]): string {
 /** Why bulk import is off, or null when it can run. */
 export function gatewayProblem(settings: ImportSettings): string | null {
   const missing = missingSetup(settings);
-  return missing.length ? setupSentence(missing) : null;
+  if (missing.length) return setupSentence(missing);
+  return gatewayApproved(settings.gatewayUrl) ? null : 'Gateway address not approved';
 }
 export function gatewayConfig(settings: Settings): GatewayConfig | null {
   const values = importSettingsOf(settings);
@@ -175,7 +203,7 @@ function readReply(json: ReplyBody | null, anyReply: boolean, sentChars: number)
 
 /** Calls the gateway's Responses endpoint, retrying dropped connections and busy replies. */
 export function gatewayCaller(config: GatewayConfig, delays = DELAYS_MS): ModelCaller {
-  const url = config.gatewayUrl.replace(/\/+$/, '') + '/responses';
+  const url = gatewayAddress(config.gatewayUrl) + '/responses';
   return async (request) => {
     const body = JSON.stringify({
       model: config.model,

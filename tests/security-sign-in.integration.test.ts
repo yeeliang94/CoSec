@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { hashPassword } from 'better-auth/crypto';
 import { and, eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST } from '../src/app/api/auth/[...all]/route';
 import { GET as session } from '../src/app/api/session/route';
 import { closeDatabase, db, writerDb } from '../src/server/db';
@@ -206,14 +206,20 @@ describe('administration', () => {
       .values({ id: 'firm', revision: 1, data: await getSettings() })
       .onConflictDoNothing();
     const before = await getSettings();
-    await applySettingsAction(admin, {
-      ...before.importSettings,
-      action: 'import',
-      expectedRevision: before.revision,
-      requestId: randomUUID(),
-      gatewayUrl: 'https://gateway.example/v1',
-      model: 'm',
-    });
+    const save = (gatewayUrl: string) =>
+      applySettingsAction(admin, {
+        ...before.importSettings,
+        action: 'import',
+        expectedRevision: before.revision,
+        requestId: randomUUID(),
+        gatewayUrl,
+        model: 'm',
+      });
+    vi.stubEnv('AI_GATEWAY_ADDRESSES', 'https://gateway.example/v1');
+    await expect(save('https://attacker.example/v1')).rejects.toThrow('not approved');
+    expect((await getSettings()).revision).toBe(before.revision);
+    await save('https://gateway.example/v1');
+    vi.unstubAllEnvs();
     const [event] = await db
       .select()
       .from(s.auditEvents)

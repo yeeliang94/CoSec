@@ -26,6 +26,7 @@ import { companyRelationships } from '../src/server/records/relationships';
 import { readShareEntries } from '../src/server/records/shares';
 
 process.env.OPENAI_API_KEY = 'test-key-not-real';
+process.env.AI_GATEWAY_ADDRESSES = 'http://127.0.0.1:9/v1';
 const existingId = randomUUID();
 const actor: Actor = {
   id: randomUUID(),
