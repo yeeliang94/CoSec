@@ -577,9 +577,14 @@ it('sends answers back to the agent, then applies the whole company in one go', 
     .update(s.importCompanies)
     .set({ data: { ...stored, applied: { ...stored.applied!, notes: left } } })
     .where(eq(s.importCompanies.id, newRowId));
-  expect((await applyImportCompany(actor, importId, newRowId, request)).notes).toEqual(left);
-  expect(applied.suggestions).toEqual([]);
   const companyId = applied.applied!.companyId;
+  // Each request loads the person's companies again, and creating one added it to theirs.
+  const now = { ...actor, companyIds: [...actor.companyIds, companyId] };
+  expect((await applyImportCompany(now, importId, newRowId, request)).notes).toEqual(left);
+  await expect(applyImportCompany(actor, importId, newRowId, request)).rejects.toThrow(
+    'Company access is unavailable.',
+  );
+  expect(applied.suggestions).toEqual([]);
   const company = await repo.getCompany(companyId);
   expect([
     company.name,

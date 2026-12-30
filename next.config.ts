@@ -16,6 +16,8 @@ const config: NextConfig = {
             key: 'Permissions-Policy',
             value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
           },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'same-origin' },
           { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
           { key: 'Cross-Origin-Resource-Policy', value: 'same-origin' },
           ...(process.env.BETTER_AUTH_URL?.startsWith('https://')
@@ -33,11 +35,7 @@ const config: NextConfig = {
       {
         // Import source files set their own frame rule so the review screen can show them.
         source: '/((?!api/imports/[^/]+/files/).*)',
-        headers: [
-          { key: 'X-Content-Type-Options', value: 'nosniff' },
-          { key: 'Referrer-Policy', value: 'same-origin' },
-          { key: 'X-Frame-Options', value: 'DENY' },
-        ],
+        headers: [{ key: 'X-Frame-Options', value: 'DENY' }],
       },
     ];
   },

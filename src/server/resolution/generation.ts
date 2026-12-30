@@ -142,11 +142,32 @@ export function pruneSnapshot(
 /**
  * Every generation leaving this module: snapshot pools pruned (also for rows stored earlier) and
  * identity particulars masked. The stored snapshot keeps them; the document itself prints them.
+ * The filled-in wording prints them too, and no screen shows it, so it stays on the server.
  */
 export function generationView<T extends DocumentGeneration>(generation: T): T {
-  if (!generation.snapshot) return generation;
-  return {
+  const { resolved } = generation;
+  const view = {
     ...generation,
+    resolvedValues: {},
+    ...(resolved
+      ? {
+          resolved: {
+            ...resolved,
+            layout: {
+              ...resolved.layout,
+              header: '',
+              footer: '',
+              headerRuns: undefined,
+              footerRuns: undefined,
+            },
+            blocks: [],
+          },
+        }
+      : {}),
+  };
+  if (!generation.snapshot) return view;
+  return {
+    ...view,
     snapshot: maskContext(
       pruneSnapshot(generation.snapshot, generation.answers, generation.signers),
     ),
@@ -307,8 +328,8 @@ export async function generateDocument(
     if (!raced) throw error;
     return replay(actor, raced, requestHash);
   }
-  if (replayed || generation.status !== 'Pending') return generation;
-  return finalise(actor, generation, deps);
+  if (replayed || generation.status !== 'Pending') return generationView(generation);
+  return generationView(await finalise(actor, generation, deps));
 }
 
 /**

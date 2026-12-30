@@ -1,5 +1,4 @@
-import { EncryptedPDFError, PDFDocument } from '@cantoo/pdf-lib';
-import type { FileKind } from '../../domain/imports';
+import { unreadNote, type FileKind } from '../../domain/imports';
 import { ParseProblem, parseFile } from '../parse';
 import { assertUnpacksWithin, ZipProblem } from '../zip-directory';
 
@@ -103,12 +102,7 @@ export async function openFile(kind: FileKind, name: string, bytes: Uint8Array):
     const pages = chunk(text);
     return { pages, visual: pages.map(() => false) };
   }
-  const ext = name.split('.').pop()?.toLowerCase();
-  throw new ReadError(
-    ext === 'xls' || ext === 'doc'
-      ? 'old Office format; save it as .xlsx or .docx'
-      : 'this file type is not read',
-  );
+  throw new ReadError(unreadNote(name));
 }
 
 export async function surveyFile(kind: FileKind, name: string, bytes: Uint8Array): Promise<Survey> {
@@ -160,52 +154,24 @@ export async function pageParts(
     };
   }
   if (kind !== 'pdf') throw new ReadError('only PDFs and images have pages to look at');
-  const locked = new ReadError('these pages could not be shown; the PDF is damaged or locked');
-  let source: PDFDocument;
-  try {
-    // Some PDFs only restrict copying or printing; they are encrypted, with no password to open.
-    source = await PDFDocument.load(bytes);
-  } catch (error) {
-    if (!(error instanceof EncryptedPDFError)) throw locked;
-    source = await PDFDocument.load(bytes, { password: '' }).catch(() => {
-      throw locked;
-    });
-  }
-  const count = source.getPageCount();
   const first = Math.max(1, from);
-  if (first > count) throw new ReadError(`the file has ${count} pages`);
-  let last = Math.min(count, to, first + MAX_VIEW_PAGES - 1);
-  for (;;) {
-    let data: Uint8Array;
-    try {
-      const out = await PDFDocument.create();
-      const pages = await out.copyPages(
-        source,
-        Array.from({ length: last - first + 1 }, (_, i) => first - 1 + i),
-      );
-      pages.forEach((p) => out.addPage(p));
-      data = await out.save();
-    } catch {
-      throw locked;
-    }
-    if (data.byteLength > maxBytes) {
-      if (last === first)
-        throw new ReadError(
-          `page ${first} is over ${Math.floor(maxBytes / 1024 / 1024)} MB, too large to show`,
-        );
-      last = first + Math.floor((last - first) / 2);
-      continue;
-    }
-    return {
-      parts: [
-        {
-          type: 'input_file',
-          filename: `${name.replace(/\.pdf$/i, '')} pages ${first}-${last}.pdf`,
-          file_data: `data:application/pdf;base64,${Buffer.from(data).toString('base64')}`,
-        },
-      ],
+  const { data, to: last } = await parsed(
+    parseFile('pdfPages', bytes, {
       from: first,
-      to: last,
-    };
-  }
+      to: Math.min(to, first + MAX_VIEW_PAGES - 1),
+      maxBytes,
+    }),
+    'these pages could not be shown; the PDF is damaged or locked',
+  );
+  return {
+    parts: [
+      {
+        type: 'input_file',
+        filename: `${name.replace(/\.pdf$/i, '')} pages ${first}-${last}.pdf`,
+        file_data: `data:application/pdf;base64,${Buffer.from(data).toString('base64')}`,
+      },
+    ],
+    from: first,
+    to: last,
+  };
 }

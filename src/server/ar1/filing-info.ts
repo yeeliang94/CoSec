@@ -1,4 +1,4 @@
-import { readPackage, readText, type ZipPackage } from './zip';
+import { entryBytes, readPackage, readText, type ZipPackage } from './zip';
 import { cells, cellText, elements, sharedStrings, sheetParts } from './sheet';
 import { FILING_ROWS, type FilingField, type FilingInfo } from '../../domain/ar1/build';
 
@@ -17,6 +17,7 @@ const MTOOL_ACTIVEX = new Set([
   '{4C599241-6926-101B-9992-00000B65C6F9}',
   '{868FBE40-B964-453C-BEA2-77F32F2C294F}',
 ]);
+const ACTIVEX_NAMESPACE = 'http://schemas.microsoft.com/office/2006/activeX';
 const MTOOL_EXTERNAL_BOOKS = new Set([
   'CMA _table linkbase templates-updated.xlsx',
   'CMA _FVTPL I-file.xlsx',
@@ -60,6 +61,15 @@ const FORMULA_FUNCTIONS = new Set(
 /** Excel's own limit for one formula. */
 const MAX_FORMULA = 8192;
 const SPREADSHEET_NAMESPACE = 'spreadsheetml/2006/main';
+/** Whether every quoted value opened before `end` is also closed before it. */
+function quotesClosed(text: string, end: number) {
+  let open = '';
+  for (let i = 0; i < end; i++) {
+    const c = text[i];
+    if (open ? c === open : c === '"' || c === "'") open = open ? '' : c;
+  }
+  return !open;
+}
 /**
  * Refuses XML this app's reader could see differently from Excel: another encoding, a DOCTYPE, or
  * the spreadsheet's own elements written with a prefix. Then refuses active content in it.
@@ -69,7 +79,7 @@ function assertPlainXml(name: string, xml: string, refuse: () => Error) {
     throw refuse();
   const encoding = /^\ufeff?\s*<\?xml[^>]*?encoding\s*=\s*["']([^"']*)/i.exec(xml)?.[1];
   if (encoding && !/^(utf-8|us-ascii)$/i.test(encoding)) throw refuse();
-  for (const m of xml.matchAll(/xmlns:[\w.-]+\s*=\s*["']([^"']*)["']/g))
+  for (const m of xml.matchAll(/xmlns:[^\s:=<>"'/]+\s*=\s*["']([^"']*)["']/g))
     if (/&/.test(m[1]) || m[1].includes(SPREADSHEET_NAMESPACE)) throw refuse();
   // Cut once at every `<`, so malformed markup costs no more to check than any other. mTool writes
   // no comments or CDATA, which could hide or split a formula, and no `<` without its `>`.
@@ -78,7 +88,9 @@ function assertPlainXml(name: string, xml: string, refuse: () => Error) {
   for (let i = 1; i < pieces.length; i++) {
     const close = pieces[i].indexOf('>');
     if (close < 0 || pieces[i][0] === '!') throw refuse();
-    const tag = /^(?:[\w.-]+:)?(?:f|formula\d?|definedName)(?=[\s/>])/.exec(pieces[i]);
+    // A `>` inside a quoted value would end the tag early for this reader and not for Excel.
+    if (!quotesClosed(pieces[i], close)) throw refuse();
+    const tag = /^(?:[^\s:/>"']+:)?(?:f|formula\d?|definedName)(?=[\s/>])/.exec(pieces[i]);
     if (!tag || pieces[i][close - 1] === '/') continue;
     // The text must run straight to the closing tag: an element inside would split it.
     formulas.push({
@@ -87,11 +99,13 @@ function assertPlainXml(name: string, xml: string, refuse: () => Error) {
     });
   }
   if (!name.startsWith('xl/activeX/') && /office\/2006\/activeX/i.test(xml)) throw refuse();
-  if (/<(?:[\w.-]+:)?(?:oleLink|ddeLink|oleObject)\b/.test(xml)) throw refuse();
+  if (/<(?:[^\s:<>/"']+:)?(?:oleLink|ddeLink|oleObject)\b/.test(xml)) throw refuse();
   if (!/^xl\/(workbook|worksheets\/|externalLinks\/)/.test(name)) return;
   for (const { formula, end } of formulas) {
     // A character reference could spell a name this check would miss; `|` is a DDE call.
     if (!end || formula.length > MAX_FORMULA || /&#|\|/.test(formula)) throw refuse();
+    // Another workbook is only ever `[1]`, a link checked below; a path or address is written out.
+    if (/\\|\/\/|\[(?!\d+\])/.test(formula)) throw refuse();
     for (const call of formula.matchAll(/([\p{L}_][\p{L}\p{N}_.]*)\s*\(/gu))
       if (!FORMULA_FUNCTIONS.has(call[1].toUpperCase())) throw refuse();
   }
@@ -141,7 +155,8 @@ function localTarget(raw: string): string | null {
   } catch {
     return null;
   }
-  if (/[\u0000-\u001f]/.test(decoded)) return null;
+  // Excel trims a target and may decode it again, so neither is left for it to do.
+  if (/[\u0000-\u001f]|%[0-9a-f]{2}/i.test(decoded) || decoded !== decoded.trim()) return null;
   return decoded.replace(/\\/g, '/');
 }
 /**
@@ -152,9 +167,8 @@ function localTarget(raw: string): string | null {
  */
 function isLocalPath(target: string) {
   if (target.startsWith('//')) return false;
-  if (/^file:/i.test(target)) return /^file:\/\/\/[a-z]:\//i.test(target);
-  if (/^[a-z][a-z0-9+.-]*:/i.test(target)) return /^[a-z]:\//i.test(target);
-  return true;
+  const path = target.replace(/^(file:\/\/\/)?[a-z]:\//i, '');
+  return !path.includes(':') && !path.startsWith('//');
 }
 
 /**
@@ -164,8 +178,11 @@ function isLocalPath(target: string) {
  */
 export function assertSafeWorkbook(pkg: ZipPackage) {
   const refuse = () => new NotAnAr1Workbook(DANGEROUS);
-  for (const { name } of pkg.entries) {
+  for (const entry of pkg.entries) {
+    const { name } = entry;
     if (!MTOOL_PARTS.some((part) => part.test(name))) throw refuse();
+    // Pictures and binary parts are sent on without being read, so their size is checked here.
+    entryBytes(entry);
     if (/\.(xml|rels|vml)$/.test(name)) assertPlainXml(name, readText(pkg, name), refuse);
     if (/vbaProject|oleObject|(^|\/)embeddings\/|\.bin$/i.test(name)) {
       // ActiveX persistence and printer settings are the only binary parts mTool's blank has.
@@ -176,9 +193,16 @@ export function assertSafeWorkbook(pkg: ZipPackage) {
       if (!/^xl\/activeX\/(_rels\/activeX\d+\.xml\.rels|activeX\d+\.(xml|bin))$/.test(name))
         throw refuse();
       if (name.endsWith('.xml')) {
-        const control = elements(readText(pkg, name), 'ax:ocx', { open: true }).next().value;
-        const classid = control && readAttributes(control.attrs)?.get('ax:classid');
+        // One control, as the whole document, with one class id under the prefix mTool uses.
+        const xml = readText(pkg, name);
+        const root = /^\ufeff?\s*(?:<\?xml[^>]*\?>\s*)?<ax:ocx(\s[^>]*?)\/?>/.exec(xml);
+        const attrs = root && readAttributes(root[1]);
+        const classid = attrs?.get('ax:classid');
+        if (attrs?.get('xmlns:ax') !== ACTIVEX_NAMESPACE) throw refuse();
         if (!classid || !MTOOL_ACTIVEX.has(classid.toUpperCase())) throw refuse();
+        if ((xml.match(/classid/gi) ?? []).length !== 1) throw refuse();
+        if ((xml.match(/office\/2006\/activeX/gi) ?? []).length !== 1) throw refuse();
+        if ((xml.match(/<[^\s:<>/"']*:?ocx(?=[\s/>])/gi) ?? []).length !== 1) throw refuse();
       }
     }
     if (name.startsWith('xl/externalLinks/')) {

@@ -8,7 +8,12 @@ import { GET as session } from '../src/app/api/session/route';
 import { closeDatabase, db, writerDb } from '../src/server/db';
 import * as s from '../src/server/schema';
 import { readBody, readForm, readJson } from '../src/server/request-body';
-import { ACCOUNT_LIMIT, resetSignInLimits, takeSignInAttempt } from '../src/server/sign-in-limit';
+import {
+  ACCOUNT_LIMIT,
+  resetSignInLimits,
+  takeSignInAttempt,
+  UNKNOWN_LIMIT,
+} from '../src/server/sign-in-limit';
 import { changeUser } from '../src/server/users';
 import { applySettingsAction } from '../src/server/support';
 import { getSettings } from '../src/server/repository';
@@ -114,7 +119,26 @@ describe('signing in', () => {
     expect(refused).toHaveLength(2);
     expect(Number(refused[0].headers.get('retry-after'))).toBeGreaterThan(0);
     expect((await signIn(admin.email, password)).status).toBe(200);
-    expect(takeSignInAttempt(staff.email, Date.now() + ACCOUNT_LIMIT.windowMs + 1)).toBeNull();
+    expect(
+      takeSignInAttempt(staff.email, true, Date.now() + ACCOUNT_LIMIT.windowMs + 1),
+    ).toBeNull();
+  });
+  it('keeps letting staff in, and everyone else working, through a flood of made-up emails', async () => {
+    const cookie = cookieOf(await signIn(staff.email, password));
+    const flood = Promise.all(
+      Array.from({ length: UNKNOWN_LIMIT.max + 40 }, (_, i) =>
+        signIn(`nobody-${i}@example.invalid`, 'wrong password'),
+      ),
+    );
+    const started = performance.now();
+    expect((await whoami(cookie)).status).toBe(200);
+    const waited = performance.now() - started;
+    const answers = await flood;
+    expect(waited).toBeLessThan((performance.now() - started) / 2);
+    expect(new Set(answers.map((r) => r.status))).toEqual(new Set([401]));
+    expect((await signIn(admin.email, password)).status).toBe(200);
+    const wrong = await signIn(staff.email, 'wrong password');
+    expect(await answers.at(-1)!.json()).toEqual(await wrong.json());
   });
   it('answers a disabled account exactly like a wrong password, without a session', async () => {
     const [disabled, wrong] = [

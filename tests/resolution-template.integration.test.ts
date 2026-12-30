@@ -713,6 +713,11 @@ describe('resolution templates, selection and generation against SQLite', () => 
     const first = await generateDocument(author, body);
     expect(first).toMatchObject({ status: 'Ready', predecessorId: null });
     const again = await generateDocument(author, body);
+    // The filled-in wording can print identity numbers, so it stays on the server.
+    for (const view of [first, again]) {
+      expect(view.resolvedValues).toEqual({});
+      expect(view.resolved?.blocks).toEqual([]);
+    }
     expect(again.id).toBe(first.id);
     const conflict = await errorOf(
       generateDocument(author, { ...body, expectedCaseRevision: rc.revision + 1 }),

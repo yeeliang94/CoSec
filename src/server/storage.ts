@@ -77,14 +77,18 @@ export function safeStoragePath(storageKey: string) {
   return path.join(/* turbopackIgnore: true */ root(), storageKey);
 }
 
+/** Asked again before the upload is read, so nobody else can make the server hold one. */
+export function assertMayUpload(actor: Actor) {
+  if (!actor.capabilities.some((cap) => ['prepare_job', 'review_pack'].includes(cap)))
+    throw new DomainError('You do not have permission to attach evidence.', 'FORBIDDEN', 403);
+}
 export async function storeUpload(
   actor: Actor,
   input: { companyId: string; title: string; file: File },
 ) {
   const meta = metadataSchema.parse(input);
   assertCompany(actor, meta.companyId);
-  if (!actor.capabilities.some((cap) => ['prepare_job', 'review_pack'].includes(cap)))
-    throw new DomainError('You do not have permission to attach evidence.', 'FORBIDDEN', 403);
+  assertMayUpload(actor);
   if (!input.file || typeof input.file.arrayBuffer !== 'function')
     throw new DomainError('Choose a file to upload.');
   if (input.file.size > MAX_UPLOAD_BYTES) throw new DomainError('Files must be 15 MiB or smaller.');

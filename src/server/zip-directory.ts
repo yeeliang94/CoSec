@@ -33,15 +33,19 @@ function renames(extra: Buffer) {
   return false;
 }
 /** Pictures and fonts by name, unless the content is markup: a part can be linked by any name. */
+const MEDIA_NAME = /\.(png|jpe?g|gif|emf|wmf|tiff?|bmp|bin|ttf|odttf)$/i;
+const MARKUP_LEAD = new Set([0, 9, 10, 11, 12, 13, 32, 0xef, 0xbb, 0xbf, 0xfe, 0xff]);
 function isMedia(name: string, content: Buffer) {
-  if (!/\.(png|jpe?g|gif|emf|wmf|tiff?|bmp|bin|ttf|odttf)$/i.test(name)) return false;
-  return !/^[\s\0\ufeff\xfe\xff\xef\xbb\xbf]*</.test(content.subarray(0, 4096).toString('latin1'));
+  if (!MEDIA_NAME.test(name)) return false;
+  // The first byte that is not white space or a byte-order mark, however far in it is.
+  const first = content.find((byte) => !MARKUP_LEAD.has(byte));
+  return first !== 0x3c;
 }
 
 /**
  * A zip's directory, read strictly. Anything two readers could understand differently is refused:
- * bytes before the first entry, entries beyond the count, repeated names, and entries sharing the
- * same stored bytes (which lets a small file claim a huge total).
+ * bytes no entry accounts for, entries beyond the count, repeated names, headers that disagree,
+ * and entries sharing the same stored bytes (which lets a small file claim a huge total).
  */
 export function readZipDirectory(bytes: Buffer): ZipItem[] {
   try {
@@ -49,11 +53,12 @@ export function readZipDirectory(bytes: Buffer): ZipItem[] {
     if (end < 0) throw damaged();
     const count = bytes.readUInt16LE(end + 10);
     const start = bytes.readUInt32LE(end + 16);
+    if (end + 22 + bytes.readUInt16LE(end + 20) !== bytes.length) throw damaged();
     if (count > MAX_ITEMS) throw new ZipProblem('The file has too many parts.', true);
     if (start + bytes.readUInt32LE(end + 12) !== end) throw damaged();
     const items: ZipItem[] = [];
     const names = new Set<string>();
-    const ranges: [number, number][] = [];
+    const ranges: [from: number, to: number, sizesFollow: boolean][] = [];
     let at = start;
     for (let n = 0; n < count; n++) {
       if (bytes.readUInt32LE(at) !== 0x02014b50) throw damaged();
@@ -74,9 +79,16 @@ export function readZipDirectory(bytes: Buffer): ZipItem[] {
       if (!localName.equals(centralName)) throw damaged();
       const extra = at + 46 + nameLength;
       if (renames(bytes.subarray(extra, extra + bytes.readUInt16LE(at + 30)))) throw damaged();
-      const from = local + 30 + bytes.readUInt16LE(local + 26) + bytes.readUInt16LE(local + 28);
+      const localExtra = local + 30 + nameLength;
+      const from = localExtra + bytes.readUInt16LE(local + 28);
+      if (renames(bytes.subarray(localExtra, from))) throw damaged();
+      const localFlags = bytes.readUInt16LE(local + 6);
+      if (localFlags & 1 || bytes.readUInt16LE(local + 8) !== method) throw damaged();
+      // With flag 8 the sizes follow the data instead, in 12 to 24 bytes.
+      const sizesFollow = Boolean(localFlags & 8);
+      if (!sizesFollow && bytes.readUInt32LE(local + 18) !== packed) throw damaged();
       if (from + packed > start) throw damaged();
-      ranges.push([local, from + packed]);
+      ranges.push([local, from + packed, sizesFollow]);
       items.push({
         name,
         flags,
@@ -91,7 +103,11 @@ export function readZipDirectory(bytes: Buffer): ZipItem[] {
     }
     if (at !== end) throw damaged();
     ranges.sort((a, b) => a[0] - b[0]);
-    if (ranges.some(([from], i) => i > 0 && from < ranges[i - 1][1])) throw damaged();
+    if ((ranges[0]?.[0] ?? start) !== 0) throw damaged();
+    for (const [i, [, to, sizesFollow]] of ranges.entries()) {
+      const gap = (ranges[i + 1]?.[0] ?? start) - to;
+      if (sizesFollow ? ![12, 16, 20, 24].includes(gap) : gap !== 0) throw damaged();
+    }
     return items;
   } catch (error) {
     // A position outside the file.
@@ -118,7 +134,8 @@ export async function assertUnpacksWithin(bytes: Uint8Array, limits: ZipLimits) 
     let content = item.raw;
     if (item.method === 8)
       try {
-        content = await inflate(item.raw, { maxOutputLength: Math.max(1, left) });
+        const most = MEDIA_NAME.test(item.name) ? left : Math.min(left, limits.xmlBytes - xml);
+        content = await inflate(item.raw, { maxOutputLength: Math.max(1, most) });
       } catch (error) {
         throw (error as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE' ? tooLarge() : damaged();
       }

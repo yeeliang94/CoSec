@@ -11,6 +11,7 @@ import type { Actor } from '../../domain/model';
 import {
   emptyRun,
   fileKind,
+  unreadNote,
   openQuestions,
   type ImportBatch,
   type ImportCompany,
@@ -116,10 +117,13 @@ export async function saveRow(tx: Transaction, next: ImportCompany) {
   return next;
 }
 /** Applies `fn` to the latest copy of a row in one transaction. */
-export function updateRow(id: string, fn: (row: ImportCompany) => void | ImportCompany) {
+export function updateRow(
+  id: string,
+  fn: (row: ImportCompany, tx: Transaction) => void | ImportCompany | Promise<void>,
+) {
   return transaction(async (tx) => {
     const row = structuredClone(await readRow(id, tx));
-    const next = fn(row) ?? row;
+    const next = (await fn(row, tx)) ?? row;
     return saveRow(tx, next);
   });
 }
@@ -597,15 +601,28 @@ export async function createImport(actor: Actor, input: z.infer<typeof createImp
   });
 }
 
+function assertRoomForFile(row: ImportCompany) {
+  if (row.files.length >= MAX_FILES_PER_COMPANY)
+    throw new DomainError(`A company folder can hold up to ${MAX_FILES_PER_COMPANY} files.`);
+}
+async function assertRoomInImport(importId: string, size: number, tx?: Transaction) {
+  const kept = (await batchRows(importId, tx)).flatMap((r) => r.files.filter((f) => f.storageKey));
+  if (kept.reduce((sum, f) => sum + f.size, size) > MAX_IMPORT_BYTES)
+    throw new DomainError('An import can hold up to 2 GB. Split it into smaller imports.');
+}
+/** Whether this person may add files to this import now; asked before an upload is read. */
+export async function assertMayAddFiles(actor: Actor, importId: string) {
+  assertCapability(actor, 'prepare_job');
+  const batch = await readBatch(actor, importId);
+  if (batch.status !== 'Uploading') throw new DomainError('This import has already started.');
+}
 /** Stores one uploaded file in its company folder. Unreadable types are listed, not kept. */
 export async function addImportFile(
   actor: Actor,
   importId: string,
   input: { rowId: string; path: string; size: number; file: File | null },
 ) {
-  assertCapability(actor, 'prepare_job');
-  const batch = await readBatch(actor, importId);
-  if (batch.status !== 'Uploading') throw new DomainError('This import has already started.');
+  await assertMayAddFiles(actor, importId);
   const row = await readRow(input.rowId);
   if (row.importId !== importId || row.status !== 'Uploading')
     throw new DomainError('This company folder is not taking files.');
@@ -618,8 +635,7 @@ export async function addImportFile(
   // A retried upload whose first reply was lost is answered with the file already kept.
   const earlier = row.files.find((f) => f.path === relative);
   if (earlier) return { id: earlier.id, result: earlier.result };
-  if (row.files.length >= MAX_FILES_PER_COMPANY)
-    throw new DomainError(`A company folder can hold up to ${MAX_FILES_PER_COMPANY} files.`);
+  assertRoomForFile(row);
   const kind = fileKind(name);
   const file: ImportFile = {
     id: randomUUID(),
@@ -639,15 +655,11 @@ export async function addImportFile(
     file.note = 'over 50 MB';
   } else if (kind === 'other') {
     file.result = 'Could not read';
-    file.note = /\.(xls|doc)$/i.test(name)
-      ? 'old Office format; save it as .xlsx or .docx'
-      : 'this file type is not read';
+    file.note = unreadNote(name);
   } else if (!input.file) {
     throw new DomainError('Choose a file.');
   } else {
-    const kept = (await batchRows(importId)).flatMap((r) => r.files.filter((f) => f.storageKey));
-    if (kept.reduce((sum, f) => sum + f.size, file.size) > MAX_IMPORT_BYTES)
-      throw new DomainError('An import can hold up to 2 GB. Split it into smaller imports.');
+    await assertRoomInImport(importId, file.size);
     const bytes = Buffer.from(await input.file.arrayBuffer());
     file.sha256 = createHash('sha256').update(bytes).digest('hex');
     file.storageKey = `${randomUUID()}.${
@@ -665,12 +677,18 @@ export async function addImportFile(
   }
   let kept: ImportFile = file;
   try {
-    await updateRow(row.id, (r) => {
+    await updateRow(row.id, async (r, tx) => {
       if (r.status !== 'Uploading')
         throw new DomainError('This company folder is not taking files.');
       const twin = r.files.find((f) => f.path === file.path);
-      if (twin) kept = twin;
-      else r.files.push(file);
+      if (twin) {
+        kept = twin;
+        return;
+      }
+      // Checked again now that no other upload can be saving at the same time.
+      assertRoomForFile(r);
+      if (file.storageKey) await assertRoomInImport(importId, file.size, tx);
+      r.files.push(file);
     });
   } catch (error) {
     if (file.storageKey) await rm(importFilePath(importId, file.storageKey), { force: true });

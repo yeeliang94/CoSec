@@ -141,12 +141,53 @@ async function wordHtml(bytes, { maxIndent }) {
       transformDocument: mammoth.transforms.paragraph(keep),
     },
   );
-  return { html: result.value, pictures };
+  return { html: counted()(result.value), pictures };
+}
+
+/**
+ * A PDF of only pages `from` to `to`, or fewer when together they would be over `maxBytes`.
+ */
+async function pdfPages(bytes, { from, to, maxBytes }) {
+  const { EncryptedPDFError, PDFDocument } = await import('@cantoo/pdf-lib');
+  const locked = new Problem('these pages could not be shown; the PDF is damaged or locked');
+  let source;
+  try {
+    // Some PDFs only restrict copying or printing; they are encrypted, with no password to open.
+    source = await PDFDocument.load(bytes);
+  } catch (error) {
+    if (!(error instanceof EncryptedPDFError)) throw locked;
+    source = await PDFDocument.load(bytes, { password: '' }).catch(() => {
+      throw locked;
+    });
+  }
+  const count = source.getPageCount();
+  if (from > count) throw new Problem(`the file has ${count} pages`);
+  let last = Math.min(count, to);
+  for (;;) {
+    let data;
+    try {
+      const out = await PDFDocument.create();
+      const pages = await out.copyPages(
+        source,
+        Array.from({ length: last - from + 1 }, (_, i) => from - 1 + i),
+      );
+      pages.forEach((p) => out.addPage(p));
+      data = await out.save();
+    } catch {
+      throw locked;
+    }
+    if (data.byteLength <= maxBytes) return { data, to: last };
+    if (last === from)
+      throw new Problem(
+        `page ${from} is over ${Math.floor(maxBytes / 1024 / 1024)} MB, too large to show`,
+      );
+    last = from + Math.floor((last - from) / 2);
+  }
 }
 
 const { kind, bytes, options } = workerData;
 try {
-  const value = await { pdf, word, excel, wordHtml }[kind](bytes, options);
+  const value = await { pdf, word, excel, wordHtml, pdfPages }[kind](bytes, options);
   parentPort.postMessage({ value });
 } catch (error) {
   parentPort.postMessage({ problem: error instanceof Problem ? error.message : null });

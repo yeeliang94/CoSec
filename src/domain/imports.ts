@@ -248,11 +248,17 @@ export const STATUS_LABELS: Record<ImportCompanyStatus, string> = {
   'Left out': 'Left out',
 };
 
+/** Why a file of kind `other` is listed but not read. */
+export function unreadNote(name: string): string {
+  if (/\.(xls|doc)$/i.test(name)) return 'old Office format; save it as .xlsx or .docx';
+  if (/\.xlsm$/i.test(name)) return 'has macros; save it as .xlsx';
+  return 'this file type is not read';
+}
 export function fileKind(name: string): FileKind {
   const ext = name.split('.').pop()?.toLowerCase() ?? '';
   if (ext === 'pdf') return 'pdf';
   if (ext === 'docx') return 'word';
-  if (ext === 'xlsx' || ext === 'xlsm') return 'excel';
+  if (ext === 'xlsx') return 'excel';
   if (['png', 'jpg', 'jpeg'].includes(ext)) return 'image';
   if (['txt', 'csv'].includes(ext)) return 'text';
   return 'other';

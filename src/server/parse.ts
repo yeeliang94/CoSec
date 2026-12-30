@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
+import { DomainError } from '../domain/access';
 
 /**
  * Opens uploaded Word, Excel and PDF files in a thread that can be ended. The libraries that read
@@ -11,12 +12,15 @@ type Results = {
   word: string;
   excel: string[];
   wordHtml: { html: string; pictures: boolean };
+  pdfPages: { data: Uint8Array; to: number };
 };
 export type ParseLimits = { ms: number; heapMb: number; growthMb: number };
 const LIMITS: ParseLimits = { ms: 120_000, heapMb: 768, growthMb: 1536 };
 const CHECK_MS = 100;
 /** Files open at the same time in this process; the rest wait their turn. */
 const MAX_AT_ONCE = 2;
+/** Each file in line is held in memory. Imports read up to 20 companies, so they always fit. */
+const MAX_WAITING = 40;
 
 /** `reason` can be shown to a person; null means the file is simply unreadable. */
 export class ParseProblem extends Error {
@@ -28,6 +32,8 @@ export class ParseProblem extends Error {
 let open = 0;
 const waiting: (() => void)[] = [];
 async function turn<T>(work: () => Promise<T>): Promise<T> {
+  if (open >= MAX_AT_ONCE && waiting.length >= MAX_WAITING)
+    throw new DomainError('The app is busy reading other files. Try again shortly.', 'BUSY', 503);
   if (open >= MAX_AT_ONCE) await new Promise<void>((resolve) => waiting.push(resolve));
   else open++;
   try {
@@ -55,7 +61,7 @@ export function parseFile<K extends keyof Results>(
             workerData: { kind, bytes, options },
             resourceLimits: { maxOldGenerationSizeMb: limits.heapMb },
             // The file's reader needs no secrets.
-            env: { NODE_ENV: process.env.NODE_ENV },
+            env: process.env.NODE_ENV ? { NODE_ENV: process.env.NODE_ENV } : {},
             execArgv: [],
             stdout: true,
             stderr: true,
@@ -63,10 +69,14 @@ export function parseFile<K extends keyof Results>(
         );
         const before = process.memoryUsage.rss();
         const started = Date.now();
+        let finished = false;
         const finish = (act: () => void) => {
+          // Ending the thread also makes it report that it ended.
+          if (finished) return;
+          finished = true;
           clearInterval(watch);
-          void worker.terminate();
-          act();
+          // The place is given up only once the thread and its memory are gone.
+          void worker.terminate().finally(act);
         };
         const refuse = (reason: string | null) => finish(() => reject(new ParseProblem(reason)));
         // The heap limit does not cover unpacked data held in buffers, so memory is watched too.
