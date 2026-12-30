@@ -1,32 +1,20 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { CANDIDATE_KEY, type ResolvedDocument } from '@/domain/resolution/model';
 import { Empty, Message, Icon, LoadLine } from '@/components/ui';
-import {
-  getJson,
-  issueFields,
-  postJson,
-  type ClausesResponse,
-  type Issue,
-  type IssueField,
-} from './api';
+import { postJson } from './api';
 import type { CaseApi } from './case-workspace';
 import { DocumentPreview } from './document-preview';
-import { useLoad } from './use-load';
+import { documentState } from './document-state';
 
-type Preview = {
-  resolved: ResolvedDocument | null;
-  issues: Issue[];
-  fields: IssueField[];
-  clauses: ClausesResponse | null;
-};
-
-// A per-person question can have a separate gap for each person, so the row is part of the key.
-const issueKey = (issue: Issue) =>
-  (issue.fieldId ? `${issue.unit ?? ''}:${issue.fieldId}` : issue.message + issue.location) +
-  (issue.itemId ? `#${issue.itemId}` : '');
-
-/** The always-visible document: follows every save and links values to their questions. */
+/** The always-visible document: follows every keystroke and links values to their questions. */
 export function CasePreview({ api }: { api: CaseApi }) {
   const item = api.detail.case;
   const ui = api.ui;
@@ -34,54 +22,17 @@ export function CasePreview({ api }: { api: CaseApi }) {
   const [shaded, setShaded] = useState(true);
   const [actualSize, setActualSize] = useState(false);
   const pageRef = useRef<HTMLDivElement>(null);
-  // Nothing to preview until a layout is chosen; asking the server would only return an error.
-  const load = useLoad<Preview | null>(async () => {
-    if (!hasSelection) return null;
-    const [preview, clauses] = await Promise.all([
-      postJson<{ resolved: ResolvedDocument | null; issues: Issue[] }>(
-        `/api/resolution-cases/${item.id}/preview`,
-        {},
-      ),
-      // The form names each field, so issues can be phrased against what the reader sees.
-      getJson<ClausesResponse>(`/api/resolution-cases/${item.id}/clauses`).catch(() => null),
-    ]);
-    const form = clauses?.form;
-    // What the document shows as missing, plus anything else generating would refuse.
-    const seen = new Set<string>();
-    const issues = [...preview.issues, ...(clauses?.issues ?? [])].filter((issue) => {
-      const key = issueKey(issue);
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-    const fields = form ? issueFields(form) : [];
-    // A value worked out from a missing answer is the same gap, reported once at that answer.
-    const fromMissingAnswer = (issue: Issue) => {
-      const path = fields.find((f) => f.id === issue.fieldId)?.source?.path ?? '';
-      return (
-        path.startsWith('selection.') &&
-        issues.some((other) => other.fieldId === path.split('.')[1])
-      );
-    };
-    return {
-      ...preview,
-      issues: issues.filter((issue) => !fromMissingAnswer(issue)),
-      fields,
-      clauses,
-    };
-  }, [item.id, item.revision, hasSelection]);
+  const load = api.model;
+  const saved = load.data?.formInput ?? null;
+  const draft = useDeferredValue(
+    useSyncExternalStore(api.draft.subscribe, api.draft.get, () => null),
+  );
+  const state = useMemo(() => (saved ? documentState(saved, draft) : null), [saved, draft]);
 
-  const { setGaps, setClauses } = ui;
-  const gaps = load.data?.issues;
-  const fields = load.data?.fields;
-  const clausesData = load.data?.clauses;
+  const { setGaps } = ui;
   useEffect(() => {
-    setGaps(gaps ?? [], fields ?? []);
-  }, [gaps, fields, setGaps]);
-  // The saved form, shared with Finish (date warnings, the director list update).
-  useEffect(() => {
-    if (clausesData !== undefined) setClauses(clausesData);
-  }, [clausesData, setClauses]);
+    setGaps(state?.gaps ?? [], state?.fields ?? [], state?.early ?? []);
+  }, [state, setGaps]);
 
   // Wording being tried out shows in the page; the saved document returns as soon as it stops.
   // A trial is tied to the saved revision it was built from, so a later save never shows stale answers.
@@ -110,7 +61,7 @@ export function CasePreview({ api }: { api: CaseApi }) {
     };
   }, [candidate, hasSelection, item.id, revision]);
   const trying = Boolean(candidate && trial?.id === candidate && trial.revision === revision);
-  const shown = trying ? trial?.resolved : load.data?.resolved;
+  const shown = trying ? trial?.resolved : state?.resolved;
 
   // Keep what is being answered or tried in view without moving the panel otherwise.
   const activeKey = ui.activeFieldIds.join(' ');
@@ -136,8 +87,8 @@ export function CasePreview({ api }: { api: CaseApi }) {
     [ui.activeFieldIds, ui.highlightClause, ui.goToField, ui.goToSigners, api.canEdit],
   );
 
-  const count = load.data?.issues.length ?? 0;
-  const allAnswers = load.data?.issues.every((issue) => issue.fieldId);
+  const count = state?.gaps.length ?? 0;
+  const allAnswers = state?.gaps.every((issue) => issue.fieldId);
   const noun = allAnswers ? 'answer' : 'item';
   return (
     <section className="case-preview-pane" aria-label="Live preview">
@@ -154,7 +105,7 @@ export function CasePreview({ api }: { api: CaseApi }) {
           </span>
         ) : null}
         <span className="case-preview-tools">
-          {load.data ? (
+          {state ? (
             <>
               <button type="button" className="link" onClick={() => setShaded(!shaded)}>
                 {shaded ? 'Hide field shading' : 'Show field shading'}
@@ -172,7 +123,7 @@ export function CasePreview({ api }: { api: CaseApi }) {
       >
         {!hasSelection ? (
           <Empty>Choose a layout to see the document</Empty>
-        ) : load.data ? (
+        ) : state ? (
           <DocumentPreview document={shown ?? null} links={links} plain />
         ) : (
           <LoadLine
@@ -182,7 +133,7 @@ export function CasePreview({ api }: { api: CaseApi }) {
             label="preview"
           />
         )}
-        {load.data && load.error ? <Message kind="failure">{load.error}</Message> : null}
+        {state && load.error ? <Message kind="failure">{load.error}</Message> : null}
       </div>
     </section>
   );

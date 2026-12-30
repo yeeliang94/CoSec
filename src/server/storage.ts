@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, stat, statfs, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { TextDecoder } from 'node:util';
 import { sql } from 'drizzle-orm';
@@ -24,6 +24,14 @@ const fileTypes = {
   jpeg: 'image/jpeg',
   txt: 'text/plain',
 } as const;
+
+/** Kept free for the database: a full disk would stop every change, not only uploads. */
+const FREE_BYTES = 512 * 1024 * 1024;
+export async function assertDiskRoom(folder: string, bytes: number) {
+  const disk = await statfs(/* turbopackIgnore: true */ folder).catch(() => null);
+  if (disk && disk.blocks > 0 && disk.bavail * disk.bsize - bytes < FREE_BYTES)
+    throw new DomainError('The server is short of storage. Tell your administrator.', 'FULL', 507);
+}
 
 /** Filename and declared MIME are hints; evidence type is checked against the bytes. */
 export function validateFile(
@@ -69,14 +77,18 @@ export function safeStoragePath(storageKey: string) {
   return path.join(/* turbopackIgnore: true */ root(), storageKey);
 }
 
+/** Asked again before the upload is read, so nobody else can make the server hold one. */
+export function assertMayUpload(actor: Actor) {
+  if (!actor.capabilities.some((cap) => ['prepare_job', 'review_pack'].includes(cap)))
+    throw new DomainError('You do not have permission to attach evidence.', 'FORBIDDEN', 403);
+}
 export async function storeUpload(
   actor: Actor,
   input: { companyId: string; title: string; file: File },
 ) {
   const meta = metadataSchema.parse(input);
   assertCompany(actor, meta.companyId);
-  if (!actor.capabilities.some((cap) => ['prepare_job', 'review_pack'].includes(cap)))
-    throw new DomainError('You do not have permission to attach evidence.', 'FORBIDDEN', 403);
+  assertMayUpload(actor);
   if (!input.file || typeof input.file.arrayBuffer !== 'function')
     throw new DomainError('Choose a file to upload.');
   if (input.file.size > MAX_UPLOAD_BYTES) throw new DomainError('Files must be 15 MiB or smaller.');
@@ -100,6 +112,7 @@ export async function storeUpload(
     classification: 'General',
   };
   await mkdir(root(), { recursive: true, mode: 0o700 });
+  await assertDiskRoom(root(), bytes.byteLength);
   const destination = safeStoragePath(storageKey);
   await writeFile(destination, bytes, { flag: 'wx', mode: 0o600 });
   try {
@@ -288,6 +301,7 @@ export async function stageWorkbook(
     classification: 'General',
   };
   await mkdir(root(), { recursive: true, mode: 0o700 });
+  await assertDiskRoom(root(), b.byteLength);
   await writeFile(safeStoragePath(storageKey), b, { flag: 'wx', mode: 0o600 });
   return doc;
 }

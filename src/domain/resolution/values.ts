@@ -81,6 +81,8 @@ const MONTHS = [
   'November',
   'December',
 ];
+/** Stands in for a recorded date the reader may not see. */
+export const HIDDEN_DATE = '****-**-**';
 export function isDate(value: unknown): value is string {
   return (
     typeof value === 'string' &&
@@ -256,7 +258,8 @@ export class ValueResolver {
     if (source.op === 'addDays') {
       const date = base.value;
       return {
-        value: isDate(date) ? addDays(date, source.days) : null,
+        value:
+          date === HIDDEN_DATE ? HIDDEN_DATE : isDate(date) ? addDays(date, source.days) : null,
         sample: base.sample || !source.sourceNote.trim(),
       };
     }

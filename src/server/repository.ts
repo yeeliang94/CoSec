@@ -170,6 +170,16 @@ export async function getSettings(tx?: Transaction) {
   // Settings saved before a field existed read with its default.
   return r ? { ...defaultSettings, ...r.data } : defaultSettings;
 }
+function settingsChanges(before: Settings, after: Settings) {
+  const flat = ({ importSettings, ...rest }: Settings) =>
+    Object.fromEntries(
+      Object.entries({ ...rest, ...importSettings }).filter(([k]) => k !== 'revision'),
+    );
+  const [a, b] = [flat(before), flat(after)] as Record<string, unknown>[];
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])]
+    .filter((path) => (a[path] ?? '') !== (b[path] ?? ''))
+    .map((path) => ({ path, before: a[path] ?? null, after: b[path] ?? null }));
+}
 export async function mutateSettings(
   actor: Actor,
   expectedRevision: number,
@@ -194,7 +204,12 @@ export async function mutateSettings(
       null,
       'settings.updated',
       'firm',
-      { fromRevision: r.revision, toRevision: result.revision },
+      {
+        fromRevision: r.revision,
+        toRevision: result.revision,
+        // Old and new values, so a changed gateway address can be traced.
+        changes: settingsChanges(r.data, result),
+      },
       tx,
     );
     await remember(tx, key, { id: 'firm', revision: result.revision });

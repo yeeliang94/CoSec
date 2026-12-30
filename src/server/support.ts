@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { assertCapability, DomainError } from '../domain/access';
 import type { Actor, Settings } from '../domain/model';
 import { IMPORT_LIMITS, limitProblem } from '../domain/imports';
+import { gatewayAddress, gatewayApproved } from './imports/gateway';
 import {
   getSettings,
   listDocuments,
@@ -54,8 +55,7 @@ const importSettingsAction = z.object({
     .max(500)
     .default('')
     .refine(
-      (v) =>
-        !v || /^https:\/\/[^\s]+$/.test(v) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(v),
+      (v) => !v || gatewayAddress(v) !== null,
       'Enter the gateway address starting with https://.',
     ),
   model: z.string().trim().max(200).default(''),
@@ -88,6 +88,10 @@ export async function applySettingsAction(actor: Actor, input: unknown) {
     void action;
     if (values.gatewayUrl && !values.model)
       throw new DomainError('Enter the model name the gateway uses.');
+    if (values.gatewayUrl && !gatewayApproved(values.gatewayUrl))
+      throw new DomainError(
+        'This gateway address is not approved. Add it to AI_GATEWAY_ADDRESSES in the .env file, then restart the app.',
+      );
     return mutateSettings(actor, expectedRevision, requestId, (settings: Settings) => ({
       ...settings,
       importSettings: values,

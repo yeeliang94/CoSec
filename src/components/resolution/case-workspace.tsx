@@ -1,10 +1,10 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { ResolutionCase } from '@/domain/resolution/model';
 import { caseStatus, isEditable } from '@/domain/resolution/cases';
-import { canLeaveEditing, hasUnsavedEdits } from '@/components/edit-guard';
+import { canLeaveEditing, hasEditsToSave } from '@/components/edit-guard';
 import {
   formatDate,
   formatDay,
@@ -31,10 +31,10 @@ import {
   ApiError,
   CASE_DETAILS_PATHS,
   errorText,
+  isPassing,
   isSignerIssue,
   getJson,
   kindLabel,
-  newRequestId,
   postJson,
   type CaseDetail,
   type ClausesResponse,
@@ -47,7 +47,15 @@ import { CaseQuestions } from './case-questions';
 import { CasePreview } from './case-preview';
 import { CompleteResolution, Finish, Paused, YourReview } from './case-finish';
 import { Drawer } from './drawer';
-import { useCaseAutosave, type UnsavedState } from './use-case-autosave';
+import {
+  flushForms,
+  useCaseAutosave,
+  type FormFlush,
+  type UnsavedState,
+} from './use-case-autosave';
+import type { DateWarning } from '@/domain/resolution/director-change';
+import { createDraftStore, type DraftStore } from './document-state';
+import { createSender, retryDelay } from './sender';
 
 /** What links the working pane and the preview pane. */
 export type CaseUi = {
@@ -59,13 +67,13 @@ export type CaseUi = {
   setCandidateVersionId: (id: string | null) => void;
   gaps: Issue[];
   gapFields: IssueField[];
-  setGaps: (gaps: Issue[], fields: IssueField[]) => void;
-  /** The saved questions and answers, loaded with the preview (null before a layout is chosen). */
-  clauses: ClausesResponse | null;
-  setClauses: (clauses: ClausesResponse | null) => void;
+  /** Dates on screen that are earlier than the chosen person's appointment. */
+  early: DateWarning[];
+  setGaps: (gaps: Issue[], fields: IssueField[], early: DateWarning[]) => void;
   goToField: (field: { unit?: string; id: string }) => void;
   goToSigners: () => void;
   goToWording: () => void;
+  goToAnswers: () => void;
   goToIssue: (issue: Issue) => void;
   nextGap: () => void;
 };
@@ -73,11 +81,22 @@ export type CaseUi = {
 export type CaseApi = {
   detail: CaseDetail;
   act: (action: string, payload?: Record<string, unknown>) => Promise<ResolutionCase>;
-  /** Waits for earlier saves, then loads the latest case. */
+  /** Changes the wording or the answers; the saved case comes back in the reply. */
+  saveClauses: (change: Record<string, unknown>) => Promise<ResolutionCase>;
+  /** Waits for earlier saves, then loads the latest case, questions and records. */
   reload: () => Promise<void>;
-  /** Loads the latest case now; for use inside `enqueue`. */
-  refresh: () => Promise<void>;
-  setCase: (next: ResolutionCase) => void;
+  /** The wording, questions and records, loaded once for every step and the preview. */
+  model: {
+    data: ClausesResponse | null;
+    loading: boolean;
+    error: string;
+    reload: () => Promise<void>;
+  };
+  /** The answers as they stand on screen, saved or not. */
+  draft: DraftStore;
+  /** Saves what is still waiting to be saved; throws when that cannot be done. */
+  flush: () => Promise<void>;
+  registerFlush: (form: string, flush: FormFlush | null) => void;
   canEdit: boolean;
   /** Saves run one at a time, so each sends the revision the previous one produced. */
   enqueue: <T>(fn: () => Promise<T>) => Promise<T>;
@@ -87,7 +106,7 @@ export type CaseApi = {
   track: (form: string, fn: () => Promise<unknown>) => Promise<boolean>;
   /** Tells the header whether a form has changes that are not saved yet, and why if they cannot be. */
   reportUnsaved: (form: string, state: UnsavedState) => void;
-  /** Goes up after Reload latest, so forms still holding changes save them again. */
+  /** Goes up after Reload latest and each automatic retry, so forms still holding changes save them again. */
   retry: number;
   ui: CaseUi;
 };
@@ -145,18 +164,22 @@ export function CaseWorkspace({ id }: { id: string }) {
   const [activeFieldIds, setActiveFieldIds] = useState<string[]>([]);
   const [highlightClause, setHighlightClause] = useState<string | null>(null);
   const [candidateVersionId, setCandidateVersionId] = useState<string | null>(null);
-  const [gapState, setGapState] = useState<{ gaps: Issue[]; fields: IssueField[] }>({
+  const [gapState, setGapState] = useState<{
+    gaps: Issue[];
+    fields: IssueField[];
+    early: DateWarning[];
+  }>({
+    early: [],
     gaps: [],
     fields: [],
   });
   const [saving, setSaving] = useState(0);
   // Per form, so one form saving never hides another form's refused save.
   const [saveErrors, setSaveErrors] = useState<
-    Record<string, { message: string; conflict: boolean }>
+    Record<string, { message: string; conflict: boolean; passing: boolean }>
   >({});
   const [unsavedForms, setUnsavedForms] = useState<Record<string, UnsavedState>>({});
   const [retry, setRetry] = useState(0);
-  const [clauses, setClauses] = useState<ClausesResponse | null>(null);
   const [jump, setJump] = useState<{
     fieldId: string;
     unit?: string;
@@ -166,14 +189,52 @@ export function CaseWorkspace({ id }: { id: string }) {
   const load = useLoad(() => getJson<CaseDetail>('/api/resolution-cases/' + id), [id]);
   // The browser tab names the resolution being worked on.
   useDocumentTitle(load.data?.case.title);
+  // Everything the questions are built from. Saving an answer changes none of it, so typing
+  // needs no reload; choosing wording, a date or a review does.
+  const current = load.data?.case;
+  const modelKey = current
+    ? JSON.stringify([
+        current.selection?.revision ?? 0,
+        current.selection?.assemblyVersionId,
+        current.title,
+        current.instructionDate,
+        current.resolutionDate,
+        current.effectiveDate,
+        current.personId,
+        current.state,
+        current.review,
+        load.data?.generations.map((g) => [g.id, g.status]),
+      ])
+    : '';
+  const model = useLoad<ClausesResponse | null>(
+    async () => (modelKey ? getJson<ClausesResponse>(`/api/resolution-cases/${id}/clauses`) : null),
+    [id, modelKey],
+  );
+  const reloadModel = model.reload;
+  useEffect(() => {
+    // The company or a person may have been completed in another tab meanwhile.
+    let hiddenAt = 0;
+    const seen = () => {
+      if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+      else if (hiddenAt && Date.now() - hiddenAt > 5000) void reloadModel();
+    };
+    document.addEventListener('visibilitychange', seen);
+    return () => document.removeEventListener('visibilitychange', seen);
+  }, [reloadModel]);
+  // The other documents of a set share these answers, so what they still need is counted afresh
+  // when Finish opens.
+  const setSize = model.data?.documentSet?.length ?? 0;
+  useEffect(() => {
+    if (requested === 'finish' && setSize > 1) void reloadModel();
+  }, [requested, setSize, reloadModel]);
+  const [draftStore] = useState(createDraftStore);
+  const flushers = useRef(new Map<string, FormFlush>());
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const latestRevision = useRef(0);
   const latestSelectionRevision = useRef(0);
   const gapIndex = useRef(-1);
   const gapRef = useRef(gapState);
   gapRef.current = gapState;
-  const unsavedRef = useRef(unsavedForms);
-  unsavedRef.current = unsavedForms;
 
   useEffect(() => {
     // The open step lives in the address (?step=finish) so reloads and shared links return to it.
@@ -277,8 +338,10 @@ export function CaseWorkspace({ id }: { id: string }) {
     gapIndex.current = (gapIndex.current + 1) % gaps.length;
     goToIssue(gaps[gapIndex.current]);
   }, [goToIssue]);
-  const setGaps = useCallback((gaps: Issue[], fields: IssueField[]) => {
-    setGapState({ gaps, fields });
+  // Reported on every keystroke, so only a real difference re-renders the page.
+  const setGaps = useCallback((gaps: Issue[], fields: IssueField[], early: DateWarning[]) => {
+    const next = { gaps, fields, early };
+    setGapState((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
   }, []);
 
   const enqueue = useCallback(<T,>(fn: () => Promise<T>) => {
@@ -286,6 +349,19 @@ export function CaseWorkspace({ id }: { id: string }) {
     queue.current = run.catch(() => {});
     return run;
   }, []);
+  const setLoaded = load.setData;
+  const send = useMemo(
+    () =>
+      createSender<ResolutionCase>(postJson, (next) => {
+        latestRevision.current = Math.max(latestRevision.current, next.revision);
+        latestSelectionRevision.current = Math.max(
+          latestSelectionRevision.current,
+          next.selection?.revision ?? 0,
+        );
+        setLoaded((now) => (now ? { ...now, case: next } : now));
+      }),
+    [setLoaded],
+  );
   const refresh = useCallback(async () => {
     const fresh = await getJson<CaseDetail>('/api/resolution-cases/' + id);
     latestRevision.current = fresh.case.revision;
@@ -309,6 +385,11 @@ export function CaseWorkspace({ id }: { id: string }) {
       return { ...current, [form]: state };
     });
   }, []);
+  const registerFlush = useCallback((form: string, flush: FormFlush | null) => {
+    if (flush) flushers.current.set(form, flush);
+    else flushers.current.delete(form);
+  }, []);
+  const flush = useCallback(() => flushForms(() => flushers.current.values()), []);
   const track = useCallback(async (form: string, fn: () => Promise<unknown>) => {
     setSaving((n) => n + 1);
     try {
@@ -321,6 +402,7 @@ export function CaseWorkspace({ id }: { id: string }) {
         [form]: {
           message: errorText(e),
           conflict: e instanceof ApiError && e.status === 409,
+          passing: isPassing(e),
         },
       }));
       return false;
@@ -328,6 +410,25 @@ export function CaseWorkspace({ id }: { id: string }) {
       setSaving((n) => n - 1);
     }
   }, []);
+
+  // A save that never reached the server goes out again by itself, sooner once back online.
+  const waiting = Object.keys(saveErrors).some(
+    (form) => saveErrors[form].passing && unsavedForms[form],
+  );
+  const attempts = useRef(0);
+  const retryNow = useCallback(() => setRetry((n) => n + 1), []);
+  useEffect(() => {
+    if (!waiting) {
+      attempts.current = 0;
+      return;
+    }
+    const timer = window.setTimeout(retryNow, retryDelay(attempts.current++));
+    window.addEventListener('online', retryNow);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('online', retryNow);
+    };
+  }, [waiting, saveErrors, retryNow]);
 
   if (!data) return null;
   if (!load.data && load.unavailable)
@@ -367,37 +468,37 @@ export function CaseWorkspace({ id }: { id: string }) {
   const api: CaseApi = {
     detail,
     canEdit,
-    reload: () => enqueue(refresh),
-    refresh,
+    reload: async () => {
+      await Promise.all([enqueue(refresh), model.reload()]);
+    },
+    model,
+    draft: draftStore,
+    flush,
+    registerFlush,
     enqueue,
     track,
     reportUnsaved,
     retry,
     revision: () => latestRevision.current,
     selectionRevision: () => latestSelectionRevision.current,
-    setCase: (next) => load.setData((current) => (current ? { ...current, case: next } : current)),
-    act: (action, payload = {}) =>
-      enqueue(async () => {
-        if (action === 'send_for_review' || action === 'complete') {
-          const blocked = Object.values(unsavedRef.current).find((f) => f.state === 'blocked');
-          if (blocked && blocked.state === 'blocked') throw new Error(blocked.reason);
-          if (hasUnsavedEdits())
-            throw new Error(
-              Object.keys(unsavedRef.current).length
-                ? 'Wait for your changes to save, then try again.'
-                : 'Save your changes before sending for review or marking complete.',
-            );
-        }
-        const next = await postJson<ResolutionCase>('/api/resolution-cases/' + id, {
-          action,
+    act: async (action, payload = {}) => {
+      if (action === 'send_for_review' || action === 'complete') {
+        await flush();
+        if (hasEditsToSave())
+          throw new Error('Save your changes before sending for review or marking complete.');
+      }
+      return enqueue(() =>
+        send('/api/resolution-cases/' + id, { action, ...payload }, () => ({
           expectedRevision: latestRevision.current,
-          requestId: newRequestId(),
-          ...payload,
-        });
-        latestRevision.current = next.revision;
-        load.setData((current) => (current ? { ...current, case: next } : current));
-        return next;
-      }),
+        })),
+      );
+    },
+    saveClauses: (change) =>
+      enqueue(() =>
+        send(`/api/resolution-cases/${id}/clauses`, change, () => ({
+          expectedRevision: latestRevision.current,
+        })),
+      ),
     ui: {
       activeFieldIds,
       setActiveFieldIds,
@@ -407,12 +508,12 @@ export function CaseWorkspace({ id }: { id: string }) {
       setCandidateVersionId,
       gaps: gapState.gaps,
       gapFields: gapState.fields,
+      early: gapState.early,
       setGaps,
-      clauses,
-      setClauses,
       goToField,
       goToSigners,
       goToWording: () => choose('wording'),
+      goToAnswers: () => choose('answers'),
       goToIssue,
       nextGap,
     },
@@ -513,6 +614,10 @@ export function CaseWorkspace({ id }: { id: string }) {
                       }}
                     >
                       Reload latest
+                    </button>
+                  ) : error.passing ? (
+                    <button type="button" className="link" onClick={retryNow}>
+                      Try again
                     </button>
                   ) : undefined
                 }
@@ -679,6 +784,7 @@ function Details({ api }: { api: CaseApi }) {
       <form
         className="form"
         data-dirty={dirty ? 'true' : 'false'}
+        data-autosaved
         onSubmit={(event) => event.preventDefault()}
       >
         <fieldset className="plain-fieldset form" disabled={!api.canEdit}>

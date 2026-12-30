@@ -65,8 +65,13 @@ export function StrayFiles({
       }
     >
       {error ? <Message kind="failure">{error}</Message> : null}
-      <table className="t">
+      <table className="t sized">
         <caption className="sr-only">Files that look like another company</caption>
+        <colgroup>
+          <col style={{ width: '24%' }} />
+          <col style={{ width: '24%' }} />
+          <col />
+        </colgroup>
         <thead>
           <tr>
             <th>File</th>

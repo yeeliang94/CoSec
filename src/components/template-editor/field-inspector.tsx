@@ -13,9 +13,19 @@ import { findFieldUsages, slugId, VALUE_TYPES, isRecord } from './fields';
 import { PredicateEditor } from './predicate-editor';
 import { PROPERTY_LABELS, ROLE_LABELS } from './nodes';
 import { omit } from '@/domain/objects';
-import { CutText, Disclosure, Dropdown, Field, Hint, Icon, Message } from '@/components/ui';
+import {
+  CutText,
+  Disclosure,
+  Dropdown,
+  Field,
+  Hint,
+  Icon,
+  Message,
+  SectionHead,
+} from '@/components/ui';
 import { FILTER_MIN_ROWS } from '@/components/template-library/library-logic';
 import { FieldEditor } from './field-editor';
+import { blankLabels, fieldsForBlanks } from './blanks';
 
 const CHOICE_STYLES = [
   { value: 'field', label: 'Chosen answer' },
@@ -62,6 +72,7 @@ export function FieldInspector({
   editor,
   readOnly,
   defaultScope,
+  blanksIn,
   reusable = [],
   customDefinitions = [],
   newQuestionRef,
@@ -75,6 +86,8 @@ export function FieldInspector({
   editor: React.RefObject<TemplateEditorHandle | null>;
   readOnly: boolean;
   defaultScope: 'case' | 'clause';
+  /** The wording open in the editor, whose blanks can become fields. */
+  blanksIn?: BlockNode[];
   /** Shared (case-level) questions defined in other templates, offered for reuse by id. */
   reusable?: (FieldDefinition & { from: string })[];
   customDefinitions?: RecordFieldDefinition[];
@@ -114,6 +127,24 @@ export function FieldInspector({
     newQuestionRef?.current?.closest('details')?.removeAttribute('open');
     setNotice(`Created ${field.label} and inserted it at the cursor`);
   }
+
+  const blanks = useMemo(
+    () => (blanksIn && !readOnly ? blankLabels(blanksIn, fields) : []),
+    [blanksIn, fields, readOnly],
+  );
+  const fill = (labels: string[]) => {
+    const made = fieldsForBlanks(labels, fields);
+    const added = made.fields.slice(fields.length).map((field) => ({
+      ...field,
+      scope: defaultScope,
+    }));
+    if (added.length) onFieldsChange([...fields, ...added]);
+    editor.current?.fillBlanks?.(
+      new Map([...made.byLabel].map(([name, field]) => [name, field.id])),
+      fields,
+    );
+    setNotice(labels.length > 1 ? 'All blanks are now fields' : `${labels[0]} is now a field`);
+  };
 
   const term = search.trim().toLowerCase();
   const matchesTerm = (field: FieldDefinition) =>
@@ -173,7 +204,15 @@ export function FieldInspector({
       </p>
       <h2 id={id + '-fields'}>{title}</h2>
       {readOnly ? null : (
-        <details className="tb-new-field">
+        <details
+          className="tb-new-field"
+          onToggle={(event) => {
+            // Words selected in the wording are what the field will replace, so they name it.
+            const words = editor.current?.selectedText?.() ?? '';
+            if (event.currentTarget.open && !label && words)
+              setLabel((words[0].toUpperCase() + words.slice(1)).slice(0, 200));
+          }}
+        >
           <summary>New field</summary>
           <form
             className="form"
@@ -219,6 +258,36 @@ export function FieldInspector({
           </form>
         </details>
       )}
+      {blanks.length ? (
+        <section className="tb-blanks">
+          <SectionHead
+            title="Blanks"
+            level={3}
+            action={
+              <button type="button" className="link" onClick={() => fill(blanks)}>
+                Make all fields
+              </button>
+            }
+          />
+          <ul className="tb-field-list" aria-label="Blanks">
+            {blanks.map((name) => (
+              <li key={name}>
+                <span className="tb-field-row">
+                  <CutText className="tb-field-name" text={name} />
+                </span>
+                <button
+                  type="button"
+                  className="link tb-blank-make"
+                  aria-label={`Make ${name} a field`}
+                  onClick={() => fill([name])}
+                >
+                  Make field
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {searchable ? (
         <div className="lf tb-field-search">
           <Icon kind="search" />
@@ -265,7 +334,7 @@ export function FieldInspector({
             );
           })}
         </ul>
-      ) : (
+      ) : blanks.length && !term ? null : (
         <p className="tb-field-none">{term ? 'No matching fields' : 'No fields yet'}</p>
       )}
       {readOnly || !shared.length ? null : term ? (

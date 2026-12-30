@@ -46,9 +46,11 @@ export default function TemplatesPage() {
   const [creating, setCreating] = useState(false);
   const load = useLoad(async () => {
     const [clauses, assemblies, types] = await Promise.all([
-      getJson<{ clauses: ClauseWithVersions[] }>('/api/clause-templates?includeHidden=true'),
+      getJson<{ clauses: ClauseWithVersions[] }>(
+        '/api/clause-templates?includeHidden=true&view=summary',
+      ),
       getJson<{ assemblies: AssemblyWithVersions[] }>(
-        '/api/resolution-assemblies?includeHidden=true',
+        '/api/resolution-assemblies?includeHidden=true&view=summary',
       ),
       getJson<{ outputTypes: OutputType[] }>('/api/output-types'),
     ]);

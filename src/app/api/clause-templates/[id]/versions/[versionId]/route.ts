@@ -1,5 +1,6 @@
 import { requireActor } from '@/server/auth';
 import { endpoint } from '@/server/http';
+import { readJson } from '@/server/request-body';
 import { applyVersionAction, getVersion } from '@/server/resolution/templates';
 
 type Params = { params: Promise<{ id: string; versionId: string }> };
@@ -18,7 +19,7 @@ export async function POST(request: Request, { params }: Params) {
       'clause',
       id,
       versionId,
-      await request.json(),
+      await readJson(request),
     );
   });
 }

@@ -13,6 +13,7 @@
 import 'dotenv/config';
 import { eq } from 'drizzle-orm';
 import type { Actor, Capability } from '../src/domain/model';
+import type { ResolutionAssembly } from '../src/domain/resolution/model';
 import { closeDatabase, db } from '../src/server/db';
 import { getActorById } from '../src/server/repository';
 import {
@@ -147,6 +148,22 @@ for (const a of STARTER_ASSEMBLIES) {
     publisher,
   );
   console.info(`assembly ${a.name.padEnd(36)} ${result.status}`);
+}
+// A kind that already has a default layout keeps it.
+for (const a of STARTER_ASSEMBLIES) {
+  const layouts = (await listTemplates(author, 'assembly')) as ResolutionAssembly[];
+  const own = layouts.find((l) => l.name === a.name);
+  const wanted = (a.defaultFor ?? []).filter(
+    (kind) => !layouts.some((l) => l.defaultFor?.includes(kind)),
+  );
+  if (own && wanted.length)
+    await templateAction(author, 'assembly', {
+      action: 'update',
+      requestId: `seedres-default-${a.key}-${own.revision}`,
+      id: own.id,
+      expectedRevision: own.revision,
+      defaultFor: [...(own.defaultFor ?? []), ...wanted],
+    });
 }
 console.info(`Fictional resolution samples ready (${SAMPLE_SOURCE}).`);
 closeDatabase();

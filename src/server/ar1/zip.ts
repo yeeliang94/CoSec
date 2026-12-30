@@ -1,5 +1,6 @@
 import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib';
 import { DomainError } from '../../domain/access';
+import { readZipDirectory } from '../zip-directory';
 
 /**
  * A zip package read so that it can be written back with every untouched part byte-identical.
@@ -28,51 +29,17 @@ export const MAX_PART_BYTES = 16 * 1024 * 1024;
 const damaged = () => new DomainError('The workbook is damaged. Save a fresh blank from mTool.');
 
 export function readPackage(bytes: Buffer): ZipPackage {
-  let end = -1;
-  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65_557); i--)
-    if (bytes.readUInt32LE(i) === 0x06054b50) {
-      end = i;
-      break;
-    }
-  if (end < 0) throw new Error('Not a zip package.');
-  const count = bytes.readUInt16LE(end + 10);
-  let offset = bytes.readUInt32LE(end + 16);
-  let total = 0;
-  const entries: ZipEntry[] = [];
-  for (let n = 0; n < count; n++) {
-    if (bytes.readUInt32LE(offset) !== 0x02014b50) throw new Error('Corrupt zip directory.');
-    const flags = bytes.readUInt16LE(offset + 8);
-    const method = bytes.readUInt16LE(offset + 10);
-    const time = bytes.readUInt16LE(offset + 12);
-    const date = bytes.readUInt16LE(offset + 14);
-    const crc = bytes.readUInt32LE(offset + 16);
-    const compressed = bytes.readUInt32LE(offset + 20);
-    const size = bytes.readUInt32LE(offset + 24);
-    const nameLength = bytes.readUInt16LE(offset + 28);
-    const extra = bytes.readUInt16LE(offset + 30);
-    const comment = bytes.readUInt16LE(offset + 32);
-    const local = bytes.readUInt32LE(offset + 42);
-    const name = bytes.subarray(offset + 46, offset + 46 + nameLength).toString('utf8');
-    if (method !== 0 && method !== 8) throw new Error(`Unsupported zip compression in ${name}.`);
-    if (flags & 1) throw new Error('Encrypted workbooks are not supported.');
-    total += size;
-    if (total > MAX_TOTAL) throw new Error('The workbook is too large.');
-    const start = local + 30 + bytes.readUInt16LE(local + 26) + bytes.readUInt16LE(local + 28);
-    entries.push({
-      name,
-      method,
-      crc,
-      size,
-      raw: Buffer.from(bytes.subarray(start, start + compressed)),
+  const items = readZipDirectory(bytes);
+  if (items.reduce((sum, item) => sum + item.size, 0) > MAX_TOTAL)
+    throw new Error('The workbook is too large.');
+  return {
+    entries: items.map((item) => ({
+      ...item,
       data: null,
-      time,
-      date,
       // Sizes are written in the local header, so no data descriptor follows.
-      flags: flags & ~0x08 & 0xffff,
-    });
-    offset += 46 + nameLength + extra + comment;
-  }
-  return { entries };
+      flags: item.flags & ~0x08 & 0xffff,
+    })),
+  };
 }
 
 /**

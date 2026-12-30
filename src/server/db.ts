@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { mkdirSync } from 'node:fs';
+import { chmodSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import Database from 'better-sqlite3';
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
@@ -17,7 +17,12 @@ const BUSY_TIMEOUT_MS = 5000;
 
 function open(readonly: boolean) {
   const connection = new Database(databasePath, { readonly, timeout: BUSY_TIMEOUT_MS });
-  if (!readonly) connection.pragma('journal_mode = WAL');
+  if (!readonly) {
+    // Only the account running the app may read client records. SQLite gives its WAL files the
+    // same mode. Windows ignores this and uses the folder's permissions.
+    chmodSync(databasePath, 0o600);
+    connection.pragma('journal_mode = WAL');
+  }
   connection.pragma('foreign_keys = ON');
   connection.pragma('synchronous = NORMAL');
   return connection;
@@ -30,7 +35,7 @@ type Connections = {
 };
 const globalDb = globalThis as unknown as { cosecSqlite?: Connections };
 function connect(): Connections {
-  mkdirSync(dirname(databasePath), { recursive: true });
+  mkdirSync(dirname(databasePath), { recursive: true, mode: 0o700 });
   // The writer opens first so the WAL files exist before the read-only connection needs them.
   const writer = open(false);
   return {

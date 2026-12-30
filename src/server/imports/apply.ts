@@ -8,7 +8,7 @@ import * as s from '../schema';
 import { createCompany, getCompany, insertDocument, listOfficerEvents } from '../repository';
 import { withAuditSource } from '../audit-source';
 import { assertPersonVisible } from '../records/scope';
-import { assertCapability, DomainError, today } from '../../domain/access';
+import { assertCapability, assertCompany, DomainError, today } from '../../domain/access';
 import type { Actor, Company, Document } from '../../domain/model';
 import {
   byReviewer,
@@ -30,6 +30,7 @@ import {
   importFilePath,
   readImportBytes,
   readRow,
+  rowForActor,
   removeImportFiles,
   saveRow,
 } from './store';
@@ -37,7 +38,7 @@ import { companyAddress } from '../../domain/ar1/company';
 import { formatAddress } from '../../domain/address';
 import { effectiveEntries } from '../../domain/ar1/shares';
 import { directorIntervals } from '../../domain/resolution/records';
-import { safeStoragePath } from '../storage';
+import { assertDiskRoom, safeStoragePath } from '../storage';
 import type { CompanyParticularKey } from '../../domain/ar1/company';
 
 export const applyInput = z.object({
@@ -54,7 +55,6 @@ const DOC_TYPES: Record<string, string> = {
   csv: 'text/plain',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  xlsm: 'application/vnd.ms-excel.sheet.macroEnabled.12',
 };
 const ok = (error: unknown) =>
   error instanceof DomainError && error.message === 'No change to save.';
@@ -98,8 +98,12 @@ export async function applyImportCompany(
   const row = await readRow(rowId);
   if (row.importId !== importId)
     throw new DomainError('Import access is unavailable.', 'NOT_FOUND', 404);
+  // The person may have lost the company since the import began.
+  const target = row.applied?.companyId ?? (row.target.mode === 'existing' && row.target.companyId);
+  if (target) assertCompany(actor, target);
   // A retry after a lost response gets the same notes as the first reply.
-  if (row.status === 'Applied') return { ...row, notes: row.applied?.notes ?? [] };
+  if (row.status === 'Applied')
+    return { ...rowForActor(actor, row), notes: row.applied?.notes ?? [] };
   if (row.revision !== input.expectedRevision)
     throw new DomainError(
       'This company changed while you were looking. Refresh and try again.',
@@ -204,6 +208,7 @@ export async function applyImportCompany(
       await mkdir(path.dirname(destination), { recursive: true, mode: 0o700 });
       // Recorded before the write, so a half-written copy is removed too.
       files.set(id, { file, doc: null, key, bytes });
+      await assertDiskRoom(path.dirname(destination), bytes.byteLength);
       await writeFile(destination, bytes, { flag: 'wx', mode: 0o600 });
     }
   } catch (error) {
@@ -617,7 +622,7 @@ export async function applyImportCompany(
   // The row's own stored files are no longer needed; Documents holds the used ones.
   await removeRowFiles(row);
   await finishBatchIfDone(importId);
-  return { ...applied, notes };
+  return { ...rowForActor(actor, applied), notes };
 }
 
 async function removeRowFiles(row: ImportCompany) {

@@ -18,9 +18,10 @@ import {
 import { canLeaveEditing } from '@/components/edit-guard';
 import { plainIssue } from './api';
 import { CaseDocuments } from './case-documents';
+import { prepareDocument } from './case-clauses';
 import type { CaseApi } from './case-workspace';
 import { ActionFeedback, useAction } from './use-action';
-import { formDateWarnings, shortDateLabel } from '@/domain/resolution/director-change';
+import { shortDateLabel } from '@/domain/resolution/director-change';
 import { DirectorListUpdate } from './director-list';
 
 /** When the resolution was completed or cancelled: the last such entry in its history. */
@@ -50,9 +51,8 @@ function LockLine({ children }: { children: React.ReactNode }) {
  */
 function FinishProblems({ api }: { api: CaseApi }) {
   const item = api.detail.case;
-  const { gaps, gapFields, goToIssue, goToField, clauses } = api.ui;
-  const form = clauses?.form ?? null;
-  const early = form && item.state === 'Open' ? formDateWarnings(form) : [];
+  const { gaps, gapFields, goToIssue, goToField, goToAnswers } = api.ui;
+  const early = item.state === 'Open' ? api.ui.early : [];
   const items: ErrorItem[] = [
     ...early.map((warning) => ({
       key: 'early:' + warning.unit + warning.fieldId,
@@ -64,6 +64,19 @@ function FinishProblems({ api }: { api: CaseApi }) {
       text: plainIssue(issue, gapFields),
       onSelect: () => goToIssue(issue),
     })),
+    // The other documents of the set: choosing one moves the case on to it.
+    ...(api.model.data?.documentSet ?? [])
+      .filter((doc) => !doc.current && doc.missing)
+      .map((doc) => ({
+        key: 'document:' + doc.assemblyId,
+        text: `${doc.shortName}: ${doc.missing} ${doc.missing === 1 ? 'item' : 'items'} missing`,
+        onSelect: () =>
+          void api
+            .track('switch', () => prepareDocument(api, doc.assemblyVersionId))
+            .then((done) => {
+              if (done) goToAnswers();
+            }),
+      })),
   ];
   if (!items.length) return null;
   if (items.length === 1)

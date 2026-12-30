@@ -1,5 +1,6 @@
 import { requireActor } from '@/server/auth';
 import { endpoint } from '@/server/http';
+import { readJson } from '@/server/request-body';
 import { exportAudit } from '@/server/records/audit';
 import { auditFilterInput } from '@/server/records/inputs';
 
@@ -8,7 +9,7 @@ export async function POST(request: Request) {
   let csv: string | null = null;
   const failure = await endpoint(request, async () => {
     const actor = await requireActor(request);
-    const filters = auditFilterInput.parse(await request.json().catch(() => ({})));
+    const filters = auditFilterInput.parse(await readJson(request, { optional: true }));
     csv = (await exportAudit(actor, filters)).csv;
     return null;
   });

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { requireActor } from '@/server/auth';
 import { endpoint } from '@/server/http';
+import { readJson } from '@/server/request-body';
 import { createCase, listCases } from '@/server/records/cases';
 import { createCaseInput, recordId, searchParams } from '@/server/records/inputs';
 
@@ -15,6 +16,6 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   return endpoint(request, async () => {
     const actor = await requireActor(request);
-    return createCase(actor, createCaseInput.parse(await request.json()));
+    return createCase(actor, createCaseInput.parse(await readJson(request)));
   });
 }

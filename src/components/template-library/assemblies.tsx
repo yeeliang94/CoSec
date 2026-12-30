@@ -20,6 +20,7 @@ import {
   postJson,
   type AssemblyWithVersions,
   statusOf,
+  USAGE_CONTEXTS,
 } from '@/components/resolution/api';
 import { useAction } from '@/components/resolution/use-action';
 import { UsageChecks } from './clauses';
@@ -132,6 +133,39 @@ export function AssemblyLibrary({
                         if (copy) router.push('/templates/assemblies/' + copy.id);
                       },
                     },
+                    // Only a published layout can start a resolution, so only it can be the default.
+                    ...(assembly.archived || !statusOf(assembly.versions).published
+                      ? []
+                      : USAGE_CONTEXTS.filter((c) => assembly.usageContexts.includes(c.value)).map(
+                          ({ value, label }) => {
+                            const now = assembly.defaultFor ?? [];
+                            const isDefault = now.includes(value);
+                            const kind = label.toLowerCase();
+                            return {
+                              label: isDefault
+                                ? `Stop starting ${kind} with this`
+                                : `Start ${kind} with this`,
+                              onSelect: async () => {
+                                const ok = await action.run(
+                                  () =>
+                                    postJson('/api/resolution-assemblies', {
+                                      action: 'update',
+                                      requestId: newRequestId(),
+                                      id: assembly.id,
+                                      expectedRevision: assembly.revision,
+                                      defaultFor: isDefault
+                                        ? now.filter((k) => k !== value)
+                                        : [...now, value],
+                                    }),
+                                  isDefault
+                                    ? `${label} no longer start with ${assembly.name}`
+                                    : `${label} now start with ${assembly.name}`,
+                                );
+                                if (ok) await reload();
+                              },
+                            };
+                          },
+                        )),
                     {
                       label: assembly.archived ? 'Restore' : 'Archive',
                       onSelect: async () => {

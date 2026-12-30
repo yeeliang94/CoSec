@@ -9,7 +9,15 @@ import {
   type UsageContext,
 } from '@/domain/resolution/model';
 import { useDocumentTitle, useWorkspace } from '@/components/workspace';
-import { BackLink, Dropdown, Field, Pair, LoadLine, RecordUnavailable } from '@/components/ui';
+import {
+  BackLink,
+  Dropdown,
+  Field,
+  Pair,
+  LoadLine,
+  RecordUnavailable,
+  RowMenu,
+} from '@/components/ui';
 import {
   TemplateEditor,
   type SelectionContext,
@@ -114,7 +122,6 @@ function ClauseWorkbench({ page }: { page: ReturnType<typeof useTemplateVersion<
   const settingsRef = useRef<HTMLElement>(null);
   const [pendingFocus, setPendingFocus] = useState<number | null>(null);
   const [side, setSide] = useState<SideTab>('preview');
-  const [copyFrom, setCopyFrom] = useState('');
 
   useEffect(() => {
     if (pendingFocus === null) return;
@@ -188,20 +195,48 @@ function ClauseWorkbench({ page }: { page: ReturnType<typeof useTemplateVersion<
     }
   }
 
-  const previous = useMemo(() => {
-    const published = template.versions
-      .filter((v) => v.status === 'Published' || v.status === 'Superseded')
-      .filter((v) => v.id !== version.id && v.version < version.version)
-      .sort((a, b) => b.version - a.version)[0];
-    return published ?? null;
-  }, [template.versions, version]);
-
+  const { previous } = state;
   const dirty = autosave.dirty;
   const availability = template.archived
     ? ', archived'
     : template.hidden
       ? ', hidden from new resolutions'
       : '';
+  const copySources = typeList.filter((t) => t.id !== tab && draft.wordings[t.id]?.length);
+  const copyWording = async (from: string) => {
+    if (
+      draft.wordings[tab]?.length &&
+      !(await confirmAction({
+        message: `Replace the ${typeName(tab)} wording?`,
+        confirmLabel: 'Replace wording',
+      }))
+    )
+      return;
+    change({ wordings: { ...draft.wordings, [tab]: structuredClone(draft.wordings[from]) } });
+    setConvertIssues((current) => ({ ...current, [tab]: current[from] ?? [] }));
+    setRemount((n) => n + 1);
+  };
+  const removeWording = async () => {
+    if (
+      !(await confirmAction({
+        message: `Remove the ${typeName(tab)} wording? This wording will not be offered for that document type.`,
+        confirmLabel: 'Remove wording',
+      }))
+    )
+      return;
+    const next = { ...draft.wordings };
+    delete next[tab];
+    change({ wordings: next });
+    setConvertIssues((current) => ({ ...current, [tab]: [] }));
+    setRemount((n) => n + 1);
+  };
+  const wordingActions = [
+    ...copySources.map((type) => ({
+      label: `Copy from ${type.name}`,
+      onSelect: () => void copyWording(type.id),
+    })),
+    { label: 'Remove this wording', danger: true, onSelect: () => void removeWording() },
+  ];
   const hasWording = Object.values(draft.wordings).some((blocks) => blocks.length);
   return (
     <div className="tb" data-dirty={dirty ? 'true' : 'false'}>
@@ -259,6 +294,7 @@ function ClauseWorkbench({ page }: { page: ReturnType<typeof useTemplateVersion<
             editor={editorRef}
             readOnly={!editable}
             defaultScope="clause"
+            blanksIn={draft.wordings[tab]}
             reusable={reusable}
             customDefinitions={state.definitions}
             newQuestionRef={newQuestionRef}
@@ -266,45 +302,54 @@ function ClauseWorkbench({ page }: { page: ReturnType<typeof useTemplateVersion<
           />
         </section>
         <section className="tb-centre" aria-label="Wording">
-          <div className="wording-tabs tb-tabs" role="tablist" aria-label="Wording per output type">
-            {typeList.map((type) => (
-              <button
-                type="button"
-                role="tab"
-                key={type.id}
-                id={'wording-tab-' + type.id}
-                aria-selected={tab === type.id}
-                aria-controls="wording-panel"
-                tabIndex={tab === type.id ? 0 : -1}
-                className={tab === type.id ? 'active' : ''}
-                onKeyDown={(event) => {
-                  const index = typeList.findIndex((item) => item.id === type.id);
-                  const nextIndex =
-                    event.key === 'ArrowRight'
-                      ? (index + 1) % typeList.length
-                      : event.key === 'ArrowLeft'
-                        ? (index - 1 + typeList.length) % typeList.length
-                        : event.key === 'Home'
-                          ? 0
-                          : event.key === 'End'
-                            ? typeList.length - 1
-                            : null;
-                  if (nextIndex === null) return;
-                  event.preventDefault();
-                  const next = typeList[nextIndex];
-                  setTab(next.id);
-                  setSelection(null);
-                  document.getElementById('wording-tab-' + next.id)?.focus();
-                }}
-                onClick={() => {
-                  setTab(type.id);
-                  setSelection(null);
-                }}
-              >
-                {type.name}
-                {!draft.wordings[type.id]?.length ? ', no wording' : ''}
-              </button>
-            ))}
+          <div className="wording-head">
+            <div
+              className="wording-tabs tb-tabs"
+              role="tablist"
+              aria-label="Wording per output type"
+            >
+              {typeList.map((type) => (
+                <button
+                  type="button"
+                  role="tab"
+                  key={type.id}
+                  id={'wording-tab-' + type.id}
+                  aria-selected={tab === type.id}
+                  aria-controls="wording-panel"
+                  tabIndex={tab === type.id ? 0 : -1}
+                  className={tab === type.id ? 'active' : ''}
+                  onKeyDown={(event) => {
+                    const index = typeList.findIndex((item) => item.id === type.id);
+                    const nextIndex =
+                      event.key === 'ArrowRight'
+                        ? (index + 1) % typeList.length
+                        : event.key === 'ArrowLeft'
+                          ? (index - 1 + typeList.length) % typeList.length
+                          : event.key === 'Home'
+                            ? 0
+                            : event.key === 'End'
+                              ? typeList.length - 1
+                              : null;
+                    if (nextIndex === null) return;
+                    event.preventDefault();
+                    const next = typeList[nextIndex];
+                    setTab(next.id);
+                    setSelection(null);
+                    document.getElementById('wording-tab-' + next.id)?.focus();
+                  }}
+                  onClick={() => {
+                    setTab(type.id);
+                    setSelection(null);
+                  }}
+                >
+                  {type.name}
+                  {!draft.wordings[type.id]?.length ? ', no wording' : ''}
+                </button>
+              ))}
+            </div>
+            {editable && draft.wordings[tab]?.length ? (
+              <RowMenu name={`${typeName(tab)} wording`} items={wordingActions} />
+            ) : null}
           </div>
           <div
             id="wording-panel"
@@ -313,66 +358,20 @@ function ClauseWorkbench({ page }: { page: ReturnType<typeof useTemplateVersion<
             className="tb-centre-scroll"
           >
             {!editable ? <ReadOnlyNote version={version} canManage={canManage} /> : null}
-            {editable ? (
-              <div className="wording-actions">
-                <Dropdown
-                  aria-label="Copy wording from"
-                  placeholder="Copy wording from…"
-                  value={copyFrom}
-                  onChange={setCopyFrom}
-                  options={typeList
-                    .filter((t) => t.id !== tab && draft.wordings[t.id]?.length)
-                    .map((t) => ({ value: t.id, label: t.name }))}
-                />
-                <button
-                  type="button"
-                  disabled={!copyFrom}
-                  onClick={async () => {
-                    if (
-                      draft.wordings[tab]?.length &&
-                      !(await confirmAction({
-                        message: `Replace the ${typeName(tab)} wording?`,
-                        confirmLabel: 'Replace wording',
-                      }))
-                    )
-                      return;
-                    change({
-                      wordings: {
-                        ...draft.wordings,
-                        [tab]: structuredClone(draft.wordings[copyFrom]),
-                      },
-                    });
-                    setConvertIssues((current) => ({
-                      ...current,
-                      [tab]: current[copyFrom] ?? [],
-                    }));
-                    setCopyFrom('');
-                    setRemount((n) => n + 1);
-                  }}
-                >
-                  Copy
+            {editable && !draft.wordings[tab]?.length ? (
+              <div className="wording-start">
+                <button type="button" onClick={() => editorRef.current?.importWord?.()}>
+                  Import a Word file
                 </button>
-                {draft.wordings[tab]?.length ? (
-                  <button
-                    type="button"
-                    className="quiet"
-                    onClick={async () => {
-                      if (
-                        !(await confirmAction({
-                          message: `Remove the ${typeName(tab)} wording? This wording will not be offered for that document type.`,
-                          confirmLabel: 'Remove wording',
-                        }))
-                      )
-                        return;
-                      const next = { ...draft.wordings };
-                      delete next[tab];
-                      change({ wordings: next });
-                      setConvertIssues((current) => ({ ...current, [tab]: [] }));
-                      setRemount((n) => n + 1);
-                    }}
-                  >
-                    Remove this wording
-                  </button>
+                {copySources.length ? (
+                  <RowMenu
+                    name="Copy wording from"
+                    trigger="Copy other wording"
+                    items={copySources.map((type) => ({
+                      label: type.name,
+                      onSelect: () => void copyWording(type.id),
+                    }))}
+                  />
                 ) : null}
               </div>
             ) : null}

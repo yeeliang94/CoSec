@@ -97,8 +97,9 @@ export function shortDateLabel(label: string) {
   return short || label;
 }
 
-/** Every warning of a saved form, with the group each sits in ('@shared' or a wording key). */
-export function formDateWarnings(form: Pick<FormModel, 'shared' | 'clauses'>) {
+export type DateWarning = DateBeforeAppointment & { unit: string };
+/** Every warning of a form, with the group each sits in ('@shared' or a wording key). */
+export function formDateWarnings(form: Pick<FormModel, 'shared' | 'clauses'>): DateWarning[] {
   const saved = (field: FormField) => field.value;
   return [
     ...datesBeforeAppointment(form.shared, saved).map((w) => ({ ...w, unit: '@shared' })),

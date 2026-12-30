@@ -1,8 +1,8 @@
 import 'dotenv/config';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
-import { closeDatabase, db } from '../src/server/db';
+import { closeDatabase, db, writerDb } from '../src/server/db';
 import * as s from '../src/server/schema';
 import { changeUser } from '../src/server/users';
 import { queryAudit } from '../src/server/records/audit';
@@ -22,6 +22,15 @@ const admin: Actor = {
   companyIds: [],
   preferences: defaultPreferences,
 };
+beforeAll(async () => {
+  await writerDb.insert(s.user).values({
+    ...admin,
+    emailVerified: true,
+    active: true,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+});
 afterAll(() => closeDatabase());
 
 describe('user accounts', () => {

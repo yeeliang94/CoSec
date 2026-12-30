@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { hashPassword } from 'better-auth/crypto';
 import { eq } from 'drizzle-orm';
-import { db, transaction } from './db';
+import { db, transaction, type Transaction } from './db';
+import { getActorById } from './repository';
 import { user, account, session, companies } from './schema';
 import { auditChange } from './resolution/shared';
 import { assertCapability, DomainError } from '../domain/access';
@@ -68,6 +69,16 @@ export async function readUsers(actor: Actor) {
   ]);
   return { users, companies: records.map((r) => ({ id: r.id, name: r.data.name })) };
 }
+/**
+ * The actor was read before the request body arrived and the password was hashed. Checked again
+ * inside the write, so an admin removed meanwhile changes nothing. As nobody can remove their own
+ * Admin role, this also means one active admin always remains.
+ */
+async function assertStillAdmin(actor: Actor, tx: Transaction) {
+  const now = await getActorById(actor.id, tx);
+  if (!now) throw new DomainError('This account is unavailable.', 'UNAUTHENTICATED', 401);
+  assertCapability(now, 'manage_users');
+}
 export async function changeUser(actor: Actor, input: unknown) {
   assertCapability(actor, 'manage_users');
   const base = z.object({ action: z.enum(['create', 'update']) }).parse(input);
@@ -83,6 +94,7 @@ export async function changeUser(actor: Actor, input: unknown) {
       password = await hashPassword(extra.password),
       capabilities = capabilitiesOf(role, viewIdentity ?? false);
     await transaction(async (tx) => {
+      await assertStillAdmin(actor, tx);
       await tx.insert(user).values({
         id,
         name: data.name,
@@ -129,6 +141,7 @@ export async function changeUser(actor: Actor, input: unknown) {
     );
   const password = extra.password ? await hashPassword(extra.password) : null;
   await transaction(async (tx) => {
+    await assertStillAdmin(actor, tx);
     const [current] = await tx.select().from(user).where(eq(user.id, extra.id));
     if (!current) throw new DomainError('User is unavailable.', 'NOT_FOUND', 404);
     if (

@@ -63,12 +63,18 @@
   /* Room between the fields and a scrollbar, which macOS draws over the content */
   padding-right: 8px;
   padding-bottom: 24px;
+  /* The pane clips what it scrolls: room for a focus ring at its left and top edges */
+  padding-left: 4px;
+  margin-left: -4px;
+  padding-top: 4px;
+  margin-top: -4px;
+  scroll-padding: 8px;
 }
 .case-pane-body [hidden] {
   display: none;
 }
-.case-pane-body > .msg + div {
-  margin-top: 16px;
+.case-pane-body > .msg ~ div:not([hidden]) {
+  margin-top: 24px;
 }
 .case-pane-bar {
   flex: none;
@@ -317,10 +323,10 @@
 }
 /* Versions in the 480px panel: the dates and review words need more than an equal share. */
 .version-table th:nth-child(1) {
-  width: 26%;
+  width: 22%;
 }
 .version-table th:nth-child(2) {
-  width: 26%;
+  width: 30%;
 }
 .version-table th:nth-child(4) {
   width: 44px;
@@ -334,6 +340,9 @@
 }
 .version-table td a.version-download:hover {
   text-decoration-color: currentColor;
+}
+.case-finish .status-line + .case-family {
+  margin-top: 16px;
 }
 .case-family-title {
   margin: 0 0 16px;

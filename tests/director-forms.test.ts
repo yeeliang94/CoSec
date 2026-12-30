@@ -43,7 +43,11 @@ describe('person particulars in templates', () => {
       identityNumber: '900101-**-****',
       gender: 'Female',
     });
-    expect(masked.proposedPeople[0].particulars!.dateOfBirth).toBeUndefined();
+    // Hidden, but still known to be recorded; what is not recorded stays missing.
+    expect(masked.proposedPeople[0].particulars!.dateOfBirth).toBe('****-**-**');
+    expect(masked.proposedPeople[0].particulars).not.toHaveProperty('passportExpiry');
+    expect(JSON.stringify(masked)).not.toContain(appointee.particulars!.dateOfBirth!);
+    expect(personProperty(masked.proposedPeople[0], 'dateOfBirth')).toBe('****-**-**');
     expect(masked.secretaries![0].particulars!.identityNumber).toBe('850505-**-****');
     // The original context is unchanged.
     expect(ctx.proposedPeople[0].particulars!.identityNumber).toBe('900101-14-0000');

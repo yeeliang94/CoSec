@@ -5,6 +5,7 @@ import type { CaseKind, OutputType, ResolutionCase } from '@/domain/resolution/m
 import { currentDate, useWorkspace } from '@/components/workspace';
 import { canLeaveEditing } from '@/components/edit-guard';
 import { inForce } from '@/domain/resolution/lifecycle';
+import { startingLayout, startingType } from '@/domain/resolution/layouts';
 import { Drawer, Dropdown, Field, Hint, Message, LoadLine } from '@/components/ui';
 import { useLoad } from './use-load';
 import { useAction } from './use-action';
@@ -24,7 +25,8 @@ export function NewResolution({
   const [kind, setKind] = useState<CaseKind>('board');
   const [outputTypeId, setOutputTypeId] = useState('');
   const [assemblyVersionId, setAssemblyVersionId] = useState('');
-  const [title, setTitle] = useState('');
+  /** Null until typed in, so the title follows the chosen layout. */
+  const [typedTitle, setTitle] = useState<string | null>(null);
   const [requestId, setRequestId] = useState(newRequestId);
   const action = useAction();
   /** Set once the resolution exists; the drawer only waits for the page to open. */
@@ -34,7 +36,7 @@ export function NewResolution({
     () =>
       Promise.all([
         getJson<{ outputTypes: OutputType[] }>('/api/output-types'),
-        getJson<{ assemblies: AssemblyWithVersions[] }>('/api/resolution-assemblies'),
+        getJson<{ assemblies: AssemblyWithVersions[] }>('/api/resolution-assemblies?view=summary'),
       ]).then(([types, assemblies]) => ({
         outputTypes: types.outputTypes.filter((t) => t.active).sort((a, b) => a.order - b.order),
         library: assemblies.assemblies,
@@ -51,15 +53,25 @@ export function NewResolution({
       .flatMap((a) => {
         // The same rule the server applies: an earlier version stays offered until its successor's date.
         const version = inForce(a.versions, today);
-        return version ? [{ name: a.name, outputTypeId: a.outputTypeId, version }] : [];
+        return version
+          ? [{ name: a.name, outputTypeId: a.outputTypeId, defaultFor: a.defaultFor, version }]
+          : [];
       });
   }, [library, kind]);
   const types = outputTypes.filter((t) => eligible.some((a) => a.outputTypeId === t.id));
-  const chosenType = types.some((t) => t.id === outputTypeId) ? outputTypeId : types[0]?.id || '';
+  const chosenType = types.some((t) => t.id === outputTypeId)
+    ? outputTypeId
+    : startingType(
+        eligible,
+        types.map((t) => t.id),
+        kind,
+      );
   const layouts = eligible.filter((a) => a.outputTypeId === chosenType);
   const chosenLayout = layouts.some((a) => a.version.id === assemblyVersionId)
     ? assemblyVersionId
-    : layouts[0]?.version.id || '';
+    : startingLayout(layouts, kind)?.version.id || '';
+  const title =
+    typedTitle ?? layouts.find((a) => a.version.id === chosenLayout)?.name.slice(0, 300) ?? '';
   if (!data) return null;
   const close = async () => {
     if (await canLeaveEditing()) onCancel();
@@ -67,9 +79,11 @@ export function NewResolution({
   const formId = 'new-resolution-form';
   const blocked = !companyId
     ? 'Choose a company first'
-    : !title.trim()
-      ? 'Enter a title first'
-      : '';
+    : layouts.length && !chosenLayout
+      ? 'Choose a layout first'
+      : !title.trim()
+        ? 'Enter a title first'
+        : '';
   return (
     <Drawer
       title="New resolution"
@@ -94,7 +108,7 @@ export function NewResolution({
       <form
         id={formId}
         className="form"
-        data-dirty={companyId !== initialCompanyId || title ? 'true' : 'false'}
+        data-dirty={companyId !== initialCompanyId || typedTitle ? 'true' : 'false'}
         onChange={() => setRequestId(newRequestId())}
         onSubmit={async (event) => {
           event.preventDefault();
@@ -171,7 +185,7 @@ export function NewResolution({
             name="assemblyVersionId"
             value={chosenLayout}
             disabled={!layouts.length}
-            placeholder="No layout for this kind"
+            placeholder={layouts.length ? 'Choose a layout' : 'No layout for this kind'}
             options={layouts.map((layout) => ({
               value: layout.version.id,
               label: `${layout.name}, version ${layout.version.version}`,

@@ -230,16 +230,7 @@ function AssemblyWorkbench({ page }: { page: ReturnType<typeof useTemplateVersio
       }}
     />
   );
-  const previous = useMemo(
-    () =>
-      template.versions
-        .filter(
-          (v) =>
-            (v.status === 'Published' || v.status === 'Superseded') && v.version < version.version,
-        )
-        .sort((a, b) => b.version - a.version)[0] ?? null,
-    [template.versions, version.version],
-  );
+  const { previous } = state;
 
   const clauses = state.otherClauses.filter((c) => !c.archived);
   const clauseName = (cid: string) =>
@@ -354,6 +345,7 @@ function AssemblyWorkbench({ page }: { page: ReturnType<typeof useTemplateVersio
             editor={activeRef}
             readOnly={!editable}
             defaultScope="case"
+            blanksIn={draft[active]}
             customDefinitions={state.definitions}
             newQuestionRef={newQuestionRef}
             settingsRef={settingsRef}

@@ -26,6 +26,8 @@ import type {
 } from '../../domain/resolution/model';
 import { CANDIDATE_KEY } from '../../domain/resolution/model';
 import { maskContext } from '../../domain/resolution/particulars';
+import { distinctGaps, formFields } from '../../domain/resolution/gaps';
+import { shortNames } from '../../domain/resolution/layouts';
 import { answerValueSchema, FIELD_ID, LIMITS, wordingFor } from '../../domain/resolution/schema';
 import { errorsOnly, IssuesError } from '../../domain/resolution/validate';
 import { db, type Transaction } from '../db';
@@ -161,6 +163,7 @@ function available(lib: Library, rc: ResolutionCase, outputTypeId: string | null
         version: v.version,
         name: t.name,
         outputTypeId: t.outputTypeId,
+        defaultFor: t.defaultFor ?? [],
         description: t.description,
         starterClauseIds: v.starterClauseIds,
       };
@@ -254,8 +257,8 @@ export async function loadCaseTemplate(
 export const caseAsAt = (rc: ResolutionCase) => rc.resolutionDate ?? today();
 
 /**
- * Context for screens and previews: identity numbers masked, and dates of birth and passport
- * expiry dates removed, for staff without `view_identity`. Generated documents use the full
+ * Context for screens and previews: identity numbers, dates of birth and passport expiry dates
+ * masked, for staff without `view_identity`. Generated documents use the full
  * context, so they print the particulars for anyone who may generate.
  */
 export const viewable = (actor: Actor, ctx: ResolutionContext) =>
@@ -265,54 +268,164 @@ export type DocumentSetItem = {
   assemblyId: string;
   assemblyVersionId: string;
   name: string;
+  /** The name as a list of this set shows it. */
+  shortName: string;
   outputTypeId: string;
   /** The document whose wording and answers the case currently holds. */
   current: boolean;
   /** Latest generation of this document on the case, if any. */
   latest: { status: string; createdAt: string; familyId: string } | null;
+  /** How many things generating this document still needs. */
+  missing: number;
 };
 
-/**
- * The documents a director-change case prepares: every in-force assembly offered for the case's
- * kind, in display order, with the latest generation of each. A board case has no set.
- */
-async function documentSet(lib: Library, rc: ResolutionCase): Promise<DocumentSetItem[]> {
+/** The documents a case prepares together, the kind's default first. A board case has no set. */
+function setAssemblies(lib: Library, rc: ResolutionCase) {
   if (rc.kind === 'board') return [];
+  const kind = rc.kind;
   const asAt = caseAsAt(rc);
+  return lib.assemblyVersions
+    .flatMap((version) => {
+      const assembly = lib.assemblies.get(version.assemblyId);
+      return assembly && !assemblyProblem(lib, version, kind, assembly.outputTypeId, asAt)
+        ? [{ assembly, version }]
+        : [];
+    })
+    .sort(
+      (a, b) =>
+        Number(b.assembly.defaultFor?.includes(kind) ?? false) -
+          Number(a.assembly.defaultFor?.includes(kind) ?? false) ||
+        a.assembly.name.localeCompare(b.assembly.name),
+    );
+}
+
+/** One document of the set as it would be generated now, without changing the case. */
+export type SetDocument = {
+  assemblyId: string;
+  name: string;
+  shortName: string;
+  current: boolean;
+  /** The case holding this document's wording and answers; never stored. */
+  view: ResolutionCase;
+  template: LoadedCaseTemplate;
+};
+
+/** Every document of the set with its own wording and the shared answers. */
+export async function setDocuments(
+  rc: ResolutionCase,
+  tx: Reader,
+  lib?: Library,
+): Promise<SetDocument[]> {
+  const known = lib ?? (await library(tx));
+  const outputTypes = await listOutputTypes(tx);
+  const items = setAssemblies(known, rc).filter(({ assembly }) =>
+    outputTypes.some((t) => t.id === assembly.outputTypeId && t.active),
+  );
+  const names = shortNames(items.map((i) => i.assembly.name));
+  const currentVersion = rc.selection?.assemblyVersionId;
+  const currentAssembly = known.assemblyVersions.find((v) => v.id === currentVersion)?.assemblyId;
+  return items.map(({ assembly, version }, i) => {
+    const current = assembly.id === currentAssembly;
+    const view = current
+      ? rc
+      : selectWording(
+          structuredClone(rc),
+          { outputTypeId: assembly.outputTypeId, assemblyVersionId: version.id, clauses: [] },
+          known,
+          outputTypes,
+          true,
+        ).next;
+    return {
+      assemblyId: assembly.id,
+      name: assembly.name,
+      shortName: names[i],
+      current,
+      view,
+      template: templateFrom(known, outputTypes, view.selection!),
+    };
+  });
+}
+
+function templateFrom(
+  lib: Library,
+  outputTypes: Awaited<ReturnType<typeof listOutputTypes>>,
+  selection: CaseClauseSelection,
+): LoadedCaseTemplate {
+  const outputType = outputTypes.find((t) => t.id === selection.outputTypeId);
+  const version = lib.assemblyVersions.find((v) => v.id === selection.assemblyVersionId);
+  const assembly = version && lib.assemblies.get(version.assemblyId);
+  if (!outputType || !version || !assembly) throw new DomainError('The layout is unavailable.');
+  return {
+    outputType: { id: outputType.id, name: outputType.name },
+    assembly: { name: assembly.name, version },
+    clauses: selection.clauses.map((entry) => {
+      const clause = lib.clauseVersions.find((v) => v.id === entry.clauseVersionId);
+      if (!clause) throw new DomainError('A wording version is unavailable.', 'NOT_FOUND', 404);
+      return {
+        key: entry.key,
+        name: lib.clauses.get(entry.clauseId)?.name ?? 'Clause',
+        version: clause,
+      };
+    }),
+  };
+}
+
+/** How many things generating this document would refuse, counted as the page counts them. */
+export function gapCount(input: CaseInput, issues = compileDocument(input, 'final').issues) {
+  return distinctGaps(errorsOnly(issues), formFields(buildForm(input))).length;
+}
+
+/** A document that cannot be compiled at all still lists, as one thing to fix. */
+function missingCount(input: CaseInput) {
+  try {
+    return gapCount(input);
+  } catch (error) {
+    if (error instanceof DomainError) return 1;
+    throw error;
+  }
+}
+
+/**
+ * The documents a director-change case prepares, with the latest generation of each and how much
+ * each still needs.
+ */
+async function documentSet(
+  lib: Library,
+  rc: ResolutionCase,
+  ctx: ResolutionContext,
+): Promise<DocumentSetItem[]> {
+  if (rc.kind === 'board') return [];
   const rows = (
     await db
       .select({ data: s.documentGenerations.data })
       .from(s.documentGenerations)
       .where(eq(s.documentGenerations.caseId, rc.id))
   ).map((r) => r.data);
-  const currentAssemblyId = rc.selection
-    ? lib.assemblyVersions.find((v) => v.id === rc.selection!.assemblyVersionId)?.assemblyId
-    : undefined;
-  return lib.assemblyVersions
-    .filter((v) => {
-      const t = lib.assemblies.get(v.assemblyId);
-      return !!t && !assemblyProblem(lib, v, rc.kind, t.outputTypeId, asAt);
-    })
-    .map((v) => {
-      const t = lib.assemblies.get(v.assemblyId)!;
-      const versionIds = new Set(
-        lib.assemblyVersions.filter((x) => x.assemblyId === t.id).map((x) => x.id),
-      );
-      const latest = rows
-        .filter((g) => versionIds.has(g.assemblyVersionId))
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-      return {
-        assemblyId: t.id,
-        assemblyVersionId: v.id,
-        name: t.name,
-        outputTypeId: t.outputTypeId,
-        current: t.id === currentAssemblyId,
-        latest: latest
-          ? { status: latest.status, createdAt: latest.createdAt, familyId: latest.familyId }
-          : null,
-      };
-    })
-    .sort((a, b) => a.name.localeCompare(b.name));
+  return (await setDocuments(rc, db, lib)).map((doc) => {
+    const versionIds = new Set(
+      lib.assemblyVersions.filter((x) => x.assemblyId === doc.assemblyId).map((x) => x.id),
+    );
+    const latest = rows
+      .filter((g) => versionIds.has(g.assemblyVersionId))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    return {
+      assemblyId: doc.assemblyId,
+      assemblyVersionId: doc.template.assembly.version.id,
+      name: doc.name,
+      shortName: doc.shortName,
+      outputTypeId: doc.template.outputType.id,
+      current: doc.current,
+      latest: latest
+        ? { status: latest.status, createdAt: latest.createdAt, familyId: latest.familyId }
+        : null,
+      missing: missingCount({
+        ...doc.template,
+        ctx,
+        answers: doc.view.answers,
+        signers: doc.view.signers,
+      }),
+    };
+  });
 }
 
 /** Keeps editable resolution-date questions aligned when Details changes the same date. */
@@ -343,17 +456,17 @@ export async function getCaseClauses(actor: Actor, caseId: string) {
   const rc = await readCase(actor, caseId);
   const lib = await library(db);
   const outputTypes = (await listOutputTypes()).filter((t) => t.active);
+  const ctx = viewable(actor, await loadResolutionContext(actor, caseId, caseAsAt(rc)));
   if (!rc.selection)
     return {
       selection: null,
       outputTypes,
       available: available(lib, rc, null),
-      documentSet: await documentSet(lib, rc),
+      documentSet: await documentSet(lib, rc, ctx),
       form: null,
       formInput: null,
     };
   const template = await loadCaseTemplate(db, rc.selection);
-  const ctx = viewable(actor, await loadResolutionContext(actor, caseId, caseAsAt(rc)));
   const input: CaseInput = { ...template, ctx, answers: rc.answers, signers: rc.signers };
   return {
     selection: rc.selection,
@@ -361,7 +474,7 @@ export async function getCaseClauses(actor: Actor, caseId: string) {
     signers: rc.signers,
     outputTypes,
     available: available(lib, rc, rc.selection.outputTypeId),
-    documentSet: await documentSet(lib, rc),
+    documentSet: await documentSet(lib, rc, ctx),
     form: buildForm(input),
     formInput: input,
     issues: validateAnswers(input, true),
@@ -559,8 +672,20 @@ async function setSelection(
   tx: Transaction,
   starters = false,
 ) {
-  const lib = await library(tx);
-  const outputType = (await listOutputTypes(tx)).find((t) => t.id === action.outputTypeId);
+  return selectWording(current, action, await library(tx), await listOutputTypes(tx), starters);
+}
+
+function selectWording(
+  current: ResolutionCase,
+  action: Pick<
+    Extract<z.infer<typeof clauseInput>, { action: 'set_selection' }>,
+    'outputTypeId' | 'assemblyVersionId' | 'clauses'
+  >,
+  lib: Library,
+  outputTypes: Awaited<ReturnType<typeof listOutputTypes>>,
+  starters: boolean,
+) {
+  const outputType = outputTypes.find((t) => t.id === action.outputTypeId);
   if (!outputType?.active) throw new DomainError('Choose an active document type.');
   const previous = current.selection;
   const assemblyVersion = lib.assemblyVersions.find((v) => v.id === action.assemblyVersionId);
@@ -581,16 +706,27 @@ async function setSelection(
     throw new DomainError(assemblyIssue);
   let requested: { key?: string; clauseId: string; clauseVersionId: string }[] = action.clauses;
   const firstSelection = !previous?.clauses.length;
-  if ((firstSelection || starters) && !requested.length)
+  // Coming back to a document of the set restores the wording it was left with, on the versions
+  // now in force.
+  const eligible = (clauseId: string, versionId?: string) => {
+    const usable = lib.clauseVersions.filter(
+      (x) =>
+        x.clauseId === clauseId && !clauseProblem(lib, x, current.kind, action.outputTypeId, asAt),
+    );
+    return usable.find((x) => x.id === versionId) ?? usable[0];
+  };
+  const left = starters ? previous?.parked?.[assemblyVersion.assemblyId] : undefined;
+  if (left)
+    requested = left.flatMap((entry) => {
+      const version = eligible(entry.clauseId, entry.clauseVersionId);
+      return version ? [{ clauseId: entry.clauseId, clauseVersionId: version.id }] : [];
+    });
+  else if ((firstSelection || starters) && !requested.length)
     requested = assemblyVersion.starterClauseIds.flatMap((clauseId) => {
-      const v = lib.clauseVersions.find(
-        (x) =>
-          x.clauseId === clauseId &&
-          !clauseProblem(lib, x, current.kind, action.outputTypeId, asAt),
-      );
+      const v = eligible(clauseId);
       return v ? [{ clauseId, clauseVersionId: v.id }] : [];
     });
-  if (!previous || starters) {
+  if (!left && (!previous || starters)) {
     const director = defaultDirectorClause(lib, current.kind, action.outputTypeId, asAt);
     if (director && !requested.some((c) => c.clauseId === director.clauseId))
       requested = [{ clauseId: director.clauseId, clauseVersionId: director.id }, ...requested];
@@ -639,12 +775,23 @@ async function setSelection(
       clauses[entry.key] = parked[entry.clauseId];
       delete parked[entry.clauseId];
     }
+  const parkedWording = { ...(previous?.parked ?? {}) };
+  const previousAssembly = lib.assemblyVersions.find(
+    (v) => v.id === previous?.assemblyVersionId,
+  )?.assemblyId;
+  if (starters && previous && previousAssembly)
+    parkedWording[previousAssembly] = previous.clauses.map(({ clauseId, clauseVersionId }) => ({
+      clauseId,
+      clauseVersionId,
+    }));
+  delete parkedWording[assemblyVersion.assemblyId];
   current.selection = {
     revision,
     outputTypeId: action.outputTypeId,
     assemblyVersionId: assemblyVersion.id,
     clauses: entries,
     removals: previous?.removals ?? [],
+    ...(Object.keys(parkedWording).length ? { parked: parkedWording } : {}),
   };
   current.answers = {
     selectionRevision: revision,

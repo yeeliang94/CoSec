@@ -1,8 +1,8 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CLAUSE_CATEGORIES, type ClauseEntry, type OutputType } from '@/domain/resolution/model';
-import { currentDate, formatDay } from '@/components/workspace';
 import {
+  CutText,
   Disclosure,
   Dropdown,
   Empty,
@@ -14,62 +14,21 @@ import {
   Hint,
   Icon,
 } from '@/components/ui';
-import { inForce } from '@/domain/resolution/lifecycle';
+import { startingLayout, startingType } from '@/domain/resolution/layouts';
 import {
-  getJson,
   newestPerClause,
-  newRequestId,
   plainIssue,
-  postJson,
-  type AssemblyWithVersions,
   type AvailableClause,
   type ClausesResponse,
   type DocumentSetItem,
 } from './api';
 import type { CaseApi } from './case-workspace';
-import { useLoad } from './use-load';
 import { ActionFeedback, useAction } from './use-action';
 
 type Entry = { key?: string; clauseId: string; clauseVersionId: string };
 
 export function CaseClauses({ api }: { api: CaseApi }) {
-  const id = api.detail.case.id;
-  const kind = api.detail.case.kind;
-  const load = useLoad(async () => {
-    const [model, library] = await Promise.all([
-      getJson<ClausesResponse>(`/api/resolution-cases/${id}/clauses`),
-      getJson<{ assemblies: AssemblyWithVersions[] }>('/api/resolution-assemblies').catch(() => ({
-        assemblies: [] as AssemblyWithVersions[],
-      })),
-    ]);
-    // Once a selection exists the clauses endpoint lists only assemblies for the current output
-    // type. Add published assemblies of other types so the output type can be switched; the
-    // server still validates eligibility when the selection is saved.
-    const today = currentDate();
-    const known = new Set(model.available.assemblies.map((a) => a.assemblyVersionId));
-    const extra = library.assemblies
-      .filter((a) => !a.archived && a.usageContexts.includes(kind))
-      .flatMap((a) => {
-        const v = inForce(a.versions, today);
-        return v && !known.has(v.id)
-          ? [
-              {
-                assemblyId: a.id,
-                assemblyVersionId: v.id,
-                version: v.version,
-                name: a.name,
-                outputTypeId: a.outputTypeId,
-                description: a.description,
-                starterClauseIds: v.starterClauseIds,
-              },
-            ]
-          : [];
-      });
-    return {
-      ...model,
-      available: { ...model.available, assemblies: [...model.available.assemblies, ...extra] },
-    };
-  }, [id]);
+  const load = api.model;
   if (!load.data)
     return (
       <LoadLine
@@ -86,7 +45,6 @@ export function CaseClauses({ api }: { api: CaseApi }) {
       api={api}
       model={load.data}
       outputTypes={[...load.data.outputTypes].sort((a, b) => a.order - b.order)}
-      reload={load.reload}
     />
   );
 }
@@ -95,15 +53,14 @@ function ClauseSelection({
   api,
   model,
   outputTypes,
-  reload,
 }: {
   api: CaseApi;
   model: ClausesResponse;
   outputTypes: OutputType[];
-  reload: () => Promise<void>;
 }) {
   const item = api.detail.case;
-  const selection = model.selection;
+  // The saved case moves on with each change; the lists beside it follow a moment later.
+  const selection = item.selection;
   const action = useAction();
   const [search, setSearch] = useState('');
   const [adding, setAdding] = useState(false);
@@ -112,11 +69,20 @@ function ClauseSelection({
     setSearch('');
     api.ui.setCandidateVersionId(null);
   };
-  const [outputTypeId, setOutputTypeId] = useState(
-    selection?.outputTypeId || outputTypes[0]?.id || '',
-  );
+  const firstType = () =>
+    startingType(
+      model.available.assemblies,
+      outputTypes.map((t) => t.id),
+      item.kind,
+    ) ||
+    outputTypes[0]?.id ||
+    '';
+  const [outputTypeId, setOutputTypeId] = useState(() => selection?.outputTypeId || firstType());
   const firstAssembly = (typeId: string) =>
-    model.available.assemblies.find((a) => a.outputTypeId === typeId)?.assemblyVersionId || '';
+    startingLayout(
+      model.available.assemblies.filter((a) => a.outputTypeId === typeId),
+      item.kind,
+    )?.assemblyVersionId || '';
   const [assemblyVersionId, setAssemblyVersionId] = useState(
     selection?.assemblyVersionId || firstAssembly(outputTypeId),
   );
@@ -125,7 +91,7 @@ function ClauseSelection({
   const [seenRevision, setSeenRevision] = useState(revision);
   if (seenRevision !== revision) {
     setSeenRevision(revision);
-    const typeId = selection?.outputTypeId || outputTypes[0]?.id || '';
+    const typeId = selection?.outputTypeId || firstType();
     setOutputTypeId(typeId);
     setAssemblyVersionId(selection?.assemblyVersionId || firstAssembly(typeId));
   }
@@ -180,28 +146,19 @@ function ClauseSelection({
     const useEdited = applyEdited || !selection;
     const result = await action.run(
       () =>
-        api.enqueue(async () => {
-          const saved = await postJson<unknown>(`/api/resolution-cases/${item.id}/clauses`, {
-            action: 'set_selection',
-            expectedRevision: api.revision(),
-            requestId: newRequestId(),
-            outputTypeId: useEdited ? outputTypeId : selection.outputTypeId,
-            assemblyVersionId: useEdited ? assemblyVersionId : selection.assemblyVersionId,
-            clauses: clauses.map((entry) => ({
-              ...(entry.key ? { key: entry.key } : {}),
-              clauseId: entry.clauseId,
-              clauseVersionId: entry.clauseVersionId,
-            })),
-          });
-          await api.refresh();
-          return saved;
+        api.saveClauses({
+          action: 'set_selection',
+          outputTypeId: useEdited ? outputTypeId : selection.outputTypeId,
+          assemblyVersionId: useEdited ? assemblyVersionId : selection.assemblyVersionId,
+          clauses: clauses.map((entry) => ({
+            ...(entry.key ? { key: entry.key } : {}),
+            clauseId: entry.clauseId,
+            clauseVersionId: entry.clauseVersionId,
+          })),
         }),
       message,
     );
-    if (result) {
-      setAnnounce(message);
-      await reload();
-    }
+    if (result) setAnnounce(message);
     return result;
   }
 
@@ -326,13 +283,10 @@ function ClauseSelection({
         error={action.error}
         status=""
         conflict={action.conflict}
-        onReload={() => {
-          void api.reload();
-          void reload();
-        }}
+        onReload={() => void api.reload()}
       />
       {model.documentSet && model.documentSet.length > 1 ? (
-        <DocumentSet api={api} items={model.documentSet} editable={editable} reload={reload} />
+        <DocumentSet api={api} items={model.documentSet} editable={editable} />
       ) : null}
       {model.form?.conflicts.length ? (
         <div className="case-finish-lines">
@@ -475,25 +429,14 @@ function ClauseSelection({
                                         const message = `${meta.name} now uses v${newer.newerVersion}`;
                                         const ok = await action.run(
                                           () =>
-                                            api.enqueue(async () => {
-                                              const saved = await postJson(
-                                                `/api/resolution-cases/${item.id}/clauses`,
-                                                {
-                                                  action: 'accept_version',
-                                                  expectedRevision: api.revision(),
-                                                  requestId: newRequestId(),
-                                                  key: entry.key,
-                                                  clauseVersionId: newer.newerVersionId,
-                                                },
-                                              );
-                                              await api.refresh();
-                                              return saved;
+                                            api.saveClauses({
+                                              action: 'accept_version',
+                                              key: entry.key,
+                                              clauseVersionId: newer.newerVersionId,
                                             }),
                                           message,
                                         );
-                                        if (!ok) return;
-                                        setAnnounce(message);
-                                        await reload();
+                                        if (ok) setAnnounce(message);
                                       }}
                                     >
                                       Use version {newer.newerVersion}
@@ -580,10 +523,16 @@ function ClauseSelection({
   );
 }
 
+/** Moves the case on to another document of its set, with the answers so far saved first. */
+export async function prepareDocument(api: CaseApi, assemblyVersionId: string) {
+  await api.flush();
+  return api.saveClauses({ action: 'switch_document', assemblyVersionId });
+}
+
 const SET_STATUS: Record<string, string> = {
-  Ready: 'Word document ready',
-  Pending: 'Generating',
-  Failed: 'Generation failed',
+  Ready: 'Made',
+  Pending: 'Being made',
+  Failed: 'Failed',
 };
 
 /**
@@ -594,14 +543,11 @@ function DocumentSet({
   api,
   items,
   editable,
-  reload,
 }: {
   api: CaseApi;
   items: DocumentSetItem[];
   editable: boolean;
-  reload: () => Promise<void>;
 }) {
-  const item = api.detail.case;
   const action = useAction();
   return (
     <section className="document-set" aria-labelledby="document-set-heading">
@@ -610,10 +556,7 @@ function DocumentSet({
         error={action.error}
         status={action.status}
         conflict={action.conflict}
-        onReload={() => {
-          void api.reload();
-          void reload();
-        }}
+        onReload={() => void api.reload()}
       />
       <div>
         <table className="t document-set-table">
@@ -630,13 +573,23 @@ function DocumentSet({
           <tbody>
             {items.map((doc) => (
               <tr key={doc.assemblyVersionId} aria-current={doc.current || undefined}>
-                <td>{doc.name}</td>
+                <td>
+                  {doc.shortName === doc.name ? (
+                    <CutText text={doc.name} />
+                  ) : (
+                    <Hint text={doc.name} block>
+                      <span className="cut">{doc.shortName}</span>
+                    </Hint>
+                  )}
+                </td>
                 <td>
                   {doc.current
                     ? 'Preparing now'
                     : doc.latest
-                      ? `${SET_STATUS[doc.latest.status] ?? doc.latest.status} ${formatDay(doc.latest.createdAt)}`
-                      : 'Not started'}
+                      ? (SET_STATUS[doc.latest.status] ?? doc.latest.status)
+                      : doc.missing
+                        ? 'Needs answers'
+                        : 'Ready to generate'}
                 </td>
                 <td className="ctl">
                   {editable && !doc.current ? (
@@ -645,17 +598,10 @@ function DocumentSet({
                       className="compact"
                       disabled={action.pending}
                       onClick={async () => {
-                        const done = await action.run(
-                          () =>
-                            postJson(`/api/resolution-cases/${item.id}/clauses`, {
-                              action: 'switch_document',
-                              expectedRevision: item.revision,
-                              requestId: newRequestId(),
-                              assemblyVersionId: doc.assemblyVersionId,
-                            }),
-                          `Now preparing ${doc.name}`,
+                        await action.run(
+                          () => prepareDocument(api, doc.assemblyVersionId),
+                          `Now preparing ${doc.shortName}`,
                         );
-                        if (done) await Promise.all([api.reload(), reload()]);
                       }}
                     >
                       Prepare

@@ -532,6 +532,8 @@ export type StarterAssembly = {
   name: string;
   outputTypeId: string;
   usageContexts: UsageContext[];
+  /** Kinds of resolution that start from this layout unless another is chosen. */
+  defaultFor?: UsageContext[];
   description: string;
   starterKeys: string[];
   content: Pick<AssemblyVersion, 'header' | 'closing' | 'signature' | 'fields' | 'layout'>;
@@ -1103,6 +1105,7 @@ export const STARTER_ASSEMBLIES: StarterAssembly[] = [
     name: "Directors' written resolution",
     outputTypeId: 'directors_written',
     usageContexts: ['board', 'director_resignation'],
+    defaultFor: ['board'],
     description:
       'Header citing the directors’ authority, numbered clauses, directors’ signatures. Fictional sample.',
     starterKeys: [],
@@ -1179,6 +1182,7 @@ export const STARTER_ASSEMBLIES: StarterAssembly[] = [
     name: "Directors' circular resolution: appointment of director",
     outputTypeId: 'directors_written',
     usageContexts: ['director_appointment'],
+    defaultFor: ['director_appointment'],
     description:
       'Appointment of a director with authority to update the registers and lodge the change. Fictional sample.',
     starterKeys: ['appointment', 'appointment_registers'],
@@ -1259,6 +1263,7 @@ export const STARTER_ASSEMBLIES: StarterAssembly[] = [
     name: 'Director resignation resolution',
     outputTypeId: 'directors_written',
     usageContexts: ['director_resignation'],
+    defaultFor: ['director_resignation'],
     description: 'Starter: resignation of a director plus authority to sign. Fictional sample.',
     starterKeys: ['resignation', 'authority'],
     content: directorsAssembly("DIRECTORS' WRITTEN RESOLUTION"),
